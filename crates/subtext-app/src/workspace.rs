@@ -57,12 +57,12 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Anchor, AnyElement, App, AppContext as _, Context, Div, ElementId, Entity, ExternalPaths,
-    Focusable as _, Font, FontFeatures, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement as _, PinchEvent, Render, SharedString,
+    Anchor, AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Entity,
+    ExternalPaths, Focusable as _, Font, FontFeatures, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, PinchEvent, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, TestSupportExt as _, TextRun,
     Transformation, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
-    WindowOptions, div, hsla, percentage, px, rems, size,
+    WindowOptions, div, hsla, percentage, point, px, rems, size,
 };
 
 use subtext_core::completion;
@@ -1769,6 +1769,52 @@ impl Workspace {
             state = state.scroll_beyond_last_line(Some(0));
             state
         })
+    }
+
+    /// The x of the page-guide hairline, in window pixels, or `None` before the
+    /// editor has been laid out.
+    ///
+    /// The caret's own bounds give the text origin once the width of the prefix
+    /// before it is removed, which is why the gutter width never has to be
+    /// known. The prefix is measured per character in the editor's font, with
+    /// tabs advanced to the next tab stop.
+    fn page_guide_x(
+        state: &gpui_kit::base::input::EditorState,
+        column: usize,
+        tab_width: usize,
+        font_family: &str,
+        text_size: f32,
+        window: &Window,
+    ) -> Option<f32> {
+        let bounds = state.text_bounds()?;
+        let cursor = state.cursor();
+        let rope = state.text();
+        let point = RopeExt::offset_to_point(rope, cursor);
+        // `offset_to_point` gives the column as bytes into the line; the prefix
+        // before the caret is that many bytes of the line's slice.
+        let line = RopeExt::slice_line(rope, point.row).to_string();
+        let byte_col = point.column.min(line.len());
+        let prefix = &line[..byte_col];
+
+        let text_system = window.text_system();
+        let font = Font {
+            family: font_family.into(),
+            ..Default::default()
+        };
+        let font_id = text_system.resolve_font(&font);
+        let size = px(text_size);
+        let space: f32 = text_system.layout_width(font_id, size, ' ').into();
+        let tab = tab_width.max(1) as f32 * space;
+        let mut width = 0.0;
+        for ch in prefix.chars() {
+            if ch == '\t' {
+                let remainder = width % tab;
+                width += tab - remainder;
+            } else {
+                width += f32::from(text_system.layout_width(font_id, size, ch));
+            }
+        }
+        Some(f32::from(bounds.origin.x) - width + space * column as f32)
     }
 
     /// CotEditor's *Indent wrapped lines* switch, as far as gpui-base allows.
@@ -11136,26 +11182,80 @@ impl Workspace {
                     .when(self.settings.window.show_navigation_bar, |this| {
                         this.child(self.render_navigation_bar(pane, cx))
                     })
-                    .child(
-                        // `Editor`, not `Input`: the styled code editor, whose
-                        // state carries line numbers, folding and the
-                        // highlighter. `Input` only takes an `InputState`.
-                        Editor::new(&editor)
-                            .bordered(false)
-                            .p_2()
+                    .child({
+                        // The page guide is a vertical hairline at the configured
+                        // column. It is painted over the editor from the caret's
+                        // own position, so the gutter width never has to be
+                        // known: the text origin is the caret minus the measured
+                        // prefix before it.
+                        let guide = if self.settings.editor.show_page_guide {
+                            let guide_editor = editor.clone();
+                            let guide_family = font_family.clone();
+                            let guide_size: f32 = text_size.into();
+                            let guide_column = self.settings.editor.page_guide_column;
+                            let guide_tab = self.settings.edit.tab_width;
+                            Some(
+                                gpui_kit::canvas(
+                                    |_, _, _| (),
+                                    move |bounds, _, window, cx| {
+                                        let state = guide_editor.read(cx);
+                                        let Some(x) = Self::page_guide_x(
+                                            state,
+                                            guide_column,
+                                            guide_tab,
+                                            &guide_family,
+                                            guide_size,
+                                            window,
+                                        ) else {
+                                            return;
+                                        };
+                                        let x = px(x);
+                                        if x < bounds.origin.x
+                                            || x > bounds.origin.x + bounds.size.width
+                                        {
+                                            return;
+                                        }
+                                        let line = Bounds {
+                                            origin: point(x, bounds.origin.y),
+                                            size: size(px(1.), bounds.size.height),
+                                        };
+                                        window.paint_quad(gpui_kit::fill(line, cx.theme().border));
+                                    },
+                                )
+                                .absolute()
+                                .inset_0()
+                                .into_any_element(),
+                            )
+                        } else {
+                            None
+                        };
+                        div()
+                            .relative()
                             .flex_1()
                             .min_h_0()
-                            .font_family(font_family.clone())
-                            .text_size(text_size)
-                            .line_height(line_height)
-                            // Upstream's ligature switch is a font trait per
-                            // font type; off means the font's `calt` feature
-                            // is turned off.
-                            .when(!ligatures, |this| {
-                                this.font_features(FontFeatures::disable_ligatures())
-                            })
-                            .into_any_element(),
-                    )
+                            .child(
+                                // `Editor`, not `Input`: the styled code editor,
+                                // whose state carries line numbers, folding and
+                                // the highlighter. `Input` only takes an `InputState`.
+                                Editor::new(&editor)
+                                    .bordered(false)
+                                    .p_2()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .font_family(font_family.clone())
+                                    .text_size(text_size)
+                                    .line_height(line_height)
+                                    // Upstream's ligature switch is a font trait
+                                    // per font type; off turns the font's `calt`
+                                    // feature off.
+                                    .when(!ligatures, |this| {
+                                        this.font_features(FontFeatures::disable_ligatures())
+                                    })
+                                    .into_any_element(),
+                            )
+                            .children(guide)
+                            .into_any_element()
+                    })
                     .into_any_element()
             })
             .collect();

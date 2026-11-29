@@ -33,6 +33,6 @@ macOS（arm64 / x86_64）、Linux（x86_64）、Windows（x86_64）三个平台�
 
 ## 已知限制（与 0.7.0 相同）
 
-- 少数功能仍受上游 gpui-base/gpui-kit 0.11.0 接口限制：page guide 的文本区坐标、`indent_with_tab_key`、
+- 少数功能仍受上游 gpui-base/gpui-kit 0.11.0 接口限制：`indent_with_tab_key`、
   `auto_link_detection` 的点击命中、自定义悬挂缩进宽度、原生窗口外观逐窗设置。
 - 仅 macOS 由作者本机人工验证；Linux/Windows 由 CI 构建与运行测试覆盖。

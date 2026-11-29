@@ -40,7 +40,7 @@ SubText 是用 GPUI Kit 重写的跨平台纯文本编辑器，**以 CotEditor 7
 
 ## 已知限制（受 gpui 编辑器内核能力约束）
 
-- Link URL 点击、拼写/替换类开关、原生窗口外观强制、page guide、hanging indent 自定义宽度
+- Link URL 点击、拼写/替换类开关、原生窗口外观强制、hanging indent 自定义宽度
   （开关已映射到 Same/None，宽度无法设置）、
   其它标签页模式（Always/Respect/Automatically 现走标签页）：需上游 gpui-kit 能力。
 - macOS 专属：iCloud 文档、rMate/SSH、Services、AppleScript 等按项目非目标处理。

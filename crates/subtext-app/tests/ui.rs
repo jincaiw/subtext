@@ -1344,6 +1344,30 @@ fn rmate_save_writes_back_through_the_connection(cx: &mut TestAppContext) {
     );
 }
 
+/// The page guide paints over the editor without disturbing typing.
+#[gpui_kit::test]
+fn page_guide_renders_without_disturbing_the_editor(cx: &mut TestAppContext) {
+    let (window, workspace) =
+        open_workspace_with_document(cx, "page-guide", "hello world\nsecond line\n");
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.editor.show_page_guide = true;
+            workspace.settings.editor.page_guide_column = 40;
+            workspace.apply_settings(window, cx);
+        });
+        window.render_frame(cx);
+        window.render_frame(cx);
+        window.input("!", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert_eq!(text, "!hello world\nsecond line\n");
+    })
+    .expect("type with the page guide on");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
