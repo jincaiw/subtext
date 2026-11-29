@@ -235,7 +235,12 @@ fn run_inner(diagnose: bool) {
             // Reopen the last session's files when asked and nothing was named
             // on the command line; an explicit path always wins.
             let paths = settings.session_paths_to_restore(paths);
-            open_main_window(cx, syntaxes, themes, settings, paths);
+            let open_dialog_on_launch = paths.is_empty()
+                && matches!(
+                    settings.general.no_document_on_launch_option,
+                    crate::settings::NoDocumentOnLaunchOption::ShowOpenDialog
+                );
+            open_main_window(cx, syntaxes, themes, settings, paths, open_dialog_on_launch);
         });
 }
 
@@ -245,6 +250,7 @@ fn open_main_window(
     themes: subtext_theme::ThemeManager,
     settings: Settings,
     paths: Vec<PathBuf>,
+    open_dialog_on_launch: bool,
 ) {
     // Upstream's document window has no title bar of its own: the toolbar is
     // drawn *in* the title bar row, with the traffic lights at its left and the
@@ -296,6 +302,13 @@ fn open_main_window(
     let _ = handle.update(cx, |_, window, _| {
         workspace::resize_window_to_saved_size(window, &saved_size, last_size);
     });
+
+    // *Show Open Dialog* on launch: the window opens empty and asks for a file.
+    if open_dialog_on_launch {
+        let _ = handle.update(cx, |_, window, cx| {
+            workspace.update(cx, |workspace, cx| workspace.open_dialog(window, cx));
+        });
+    }
 
     // The daily update check, started where the application starts rather than
     // in the workspace constructor: `Workspace::new_with_paths` is also what

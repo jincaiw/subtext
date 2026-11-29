@@ -221,6 +221,57 @@ fn open_workspace_at_launch(
     })
 }
 
+/// *Do Nothing* on launch opens a real, empty document window: no starter is
+/// created, and the window renders without a document rather than panicking.
+#[gpui_kit::test]
+fn launch_with_do_nothing_opens_an_empty_document_window(cx: &mut TestAppContext) {
+    use subtext_app::settings::{NoDocumentOnLaunchOption, Settings};
+    use subtext_app::workspace::Workspace;
+    use subtext_app::{load_syntaxes, load_themes};
+
+    cx.update(gpui_kit::init);
+    subtext_app::resources::use_config_root(
+        std::env::temp_dir().join(format!("subtext-ui-tests-config-{}", std::process::id())),
+    );
+
+    let (window, workspace) = cx.update(move |cx| {
+        let resources = subtext_app::resources::Resources::discover();
+        let syntaxes = load_syntaxes(resources.as_ref());
+        let themes = load_themes(resources.as_ref());
+        let mut settings = Settings::default();
+        settings.general.no_document_on_launch_option = NoDocumentOnLaunchOption::DoNothing;
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(900.), px(600.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| {
+                    Workspace::new_with_paths(syntaxes, themes, settings, Vec::new(), window, cx)
+                })
+            },
+        )
+        .expect("open the test window")
+    });
+
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .expect("render an empty window");
+    workspace.update(cx, |workspace, _cx| {
+        assert_eq!(
+            workspace.document_count(),
+            0,
+            "Do Nothing should leave the window with no document",
+        );
+    });
+}
+
 /// A dialog's button is a button, not a bar across the dialog.
 ///
 /// This is the regression §22.24 fixed: `DialogClose` renders `div().size_full()`,

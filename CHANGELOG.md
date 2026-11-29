@@ -28,6 +28,9 @@
 
 ### 新增
 
+- **启动行为（On startup）三选项生效，并支持零文档窗口**：此前窗口总是新建一个未命名文档。现按
+  `no_document_on_launch_option`：*Create New Document*（默认）新建、*Do Nothing* 开空窗口、
+  *Show Open Dialog* 开空窗口并弹出打开面板。空文档窗口的编辑区渲染为空页、相关菜单自动禁用。
 - **自动保存（Enable Auto Save with Versions）**：此前该开关无效。现开启后，文件型文档在最后
   一次编辑约 2 秒后原地写回（无对话框、无状态提示）；失败（权限、编码不可表示）则保留脏标记
   交给手动保存。SubText 无版本库，故为原地保存。默认关闭。

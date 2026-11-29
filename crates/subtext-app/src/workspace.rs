@@ -93,8 +93,8 @@ use crate::resources;
 use crate::scripts;
 use crate::settings::{
     DEFAULT_FIND_RESULT_FONT_SIZE, DEFAULT_OUTLINE_FONT_SIZE, FontType, INSPECTOR_MAX_WIDTH,
-    INSPECTOR_MIN_WIDTH, InspectorPane, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, Settings,
-    SettingsPane, SidebarPane, WritingDirection,
+    INSPECTOR_MIN_WIDTH, InspectorPane, NoDocumentOnLaunchOption, SIDEBAR_MAX_WIDTH,
+    SIDEBAR_MIN_WIDTH, Settings, SettingsPane, SidebarPane, WritingDirection,
 };
 use crate::settings_window::SettingsWindow;
 use crate::sort_sheet::SortSheet;
@@ -1017,7 +1017,13 @@ impl Workspace {
     ) -> Self {
         let mut this = Self::build(syntaxes, themes, settings, window, cx);
         if paths.is_empty() {
-            this.new_document(window, cx);
+            // CotEditor's *On startup, when nothing else is open* option. A
+            // zero-document window is a real window: the editor area draws an
+            // empty page and the menus disable what needs a document.
+            match this.settings.general.no_document_on_launch_option {
+                NoDocumentOnLaunchOption::CreateNewDocument => this.new_document(window, cx),
+                NoDocumentOnLaunchOption::ShowOpenDialog | NoDocumentOnLaunchOption::DoNothing => {}
+            }
         } else {
             this.open_paths(paths, window, cx);
             // A path that cannot be read is reported in the status bar and
