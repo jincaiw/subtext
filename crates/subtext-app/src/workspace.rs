@@ -1755,6 +1755,7 @@ impl Workspace {
             state.set_soft_wrap(options.wrap_lines, window, cx);
             state.set_show_whitespaces(options.show_invisibles, window, cx);
             state.set_indent_guides(options.show_indent_guides, window, cx);
+            state.set_wrapping_indent(Self::wrapping_indent_for(&self.settings), window, cx);
             // CotEditor's *Auto indent*: keep the previous line's indentation
             // when Return is pressed. gpui calls it *smart indent*.
             state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
@@ -1768,6 +1769,20 @@ impl Workspace {
             state = state.scroll_beyond_last_line(Some(0));
             state
         })
+    }
+
+    /// CotEditor's *Indent wrapped lines* switch, as far as gpui-base allows.
+    ///
+    /// The pane also carries a width in characters; gpui-base's
+    /// `WrappingIndent` only offers `None` (flush) and `Same` (keep the first
+    /// line's indentation), so the width cannot be honoured and the switch is
+    /// mapped to those two states.
+    fn wrapping_indent_for(settings: &Settings) -> gpui_kit::base::input::WrappingIndent {
+        if settings.window.enables_hanging_indent {
+            gpui_kit::base::input::WrappingIndent::Same
+        } else {
+            gpui_kit::base::input::WrappingIndent::None
+        }
     }
 
     /// Blank rows the editor keeps below its last line, from the overscroll
@@ -5428,6 +5443,7 @@ impl Workspace {
                 state.set_soft_wrap(options.wrap_lines, window, cx);
                 state.set_show_whitespaces(options.show_invisibles, window, cx);
                 state.set_indent_guides(options.show_indent_guides, window, cx);
+                state.set_wrapping_indent(Self::wrapping_indent_for(&self.settings), window, cx);
                 state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
                 state.set_readonly(!options.editable, cx);
                 // Every pane here has been laid out at least once, so the
@@ -12825,6 +12841,23 @@ mod tests {
 
     /// The Appearance setting multiplies the font's own line height, the way
     /// CotEditor's `lineHeightMultiple` does — not its point size.
+    #[test]
+    fn hanging_indent_setting_selects_the_wrapping_indent() {
+        use gpui_kit::base::input::WrappingIndent;
+
+        let mut settings = crate::settings::Settings::default();
+        assert!(!settings.window.enables_hanging_indent);
+        assert_eq!(
+            Workspace::wrapping_indent_for(&settings),
+            WrappingIndent::None
+        );
+        settings.window.enables_hanging_indent = true;
+        assert_eq!(
+            Workspace::wrapping_indent_for(&settings),
+            WrappingIndent::Same
+        );
+    }
+
     #[test]
     fn the_line_height_multiple_is_taken_from_the_font_metrics() {
         // Menlo at 13 points: ascent 12.07 + descent 3.07, and CotEditor's

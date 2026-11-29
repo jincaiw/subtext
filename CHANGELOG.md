@@ -6,6 +6,14 @@
 
 ---
 
+## [未发布]
+
+### 修复
+
+- **Window › Indent wrapped lines**：该开关此前完全无效。现在开启时软换行续行沿用首行缩进
+  （`WrappingIndent::Same`），关闭时续行顶格（`None`）。**宽度（字符数）仍无法生效**：
+  gpui-base 0.11.0 的 `WrappingIndent` 只有 `None`/`Same` 两档。
+
 ## [0.7.0] — 2026-11-30
 
 ### 工程
