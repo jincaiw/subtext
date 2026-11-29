@@ -88,6 +88,7 @@
 | Appearance「System/Light/Dark」外观选择 | 既有 | 可移植 | ✅ 已实现（组件主题模式；原生窗口外观仍随系统） | ✅ |
 | General「Reopen windows from last session」 | 既有 | 可移植 | ✅ 已实现（记录会话文件，启动时重开） | ✅ |
 | General「Enable Auto Save with Versions」 | 既有 | 可移植 | ✅ 已实现（防抖原地保存；无版本库，默认关） | ✅ |
+| General「When document is changed by another application」 | 既有 | 可移植 | ✅ 保存时检测并处理（Keep 覆盖 / Update 重载 / Ask 中止提示；无文件监视） | ✅ |
 | 注释：Insert after indent / Add a space 两个选项 | 既有 | 可移植 | ✅ 已实现（按设置插入；默认加空格 = CE 默认） | ✅ |
 
 **判定**：7.1 的“大件”本仓已基本落地；7.2 的剩余真实缺口集中在**几个面板内交互**、

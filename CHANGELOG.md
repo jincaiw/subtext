@@ -52,6 +52,9 @@
 
 ### 修复
 
+- **「文件被其他程序修改」选项在保存时生效**：此前 `document_conflict_option` 无效。现保存时若发现
+  磁盘文件已变：*Keep SubText's version* 直接覆盖（默认，行为不变），*Update to modified version*
+  从磁盘重载该文档，*Ask how to resolve* 中止保存并在状态栏提示（再次保存即覆盖，或用 Revert 重载）。
 - **注释插入的两个选项现在生效**：Edit 面板的「Insert comment delimiters after indent」与
   「Add a space to comment delimiters」此前被硬编码（总是加空格、总在缩进后）；现按设置调整，
   且默认「加空格」改为 **true** 以对齐 CotEditor 默认。

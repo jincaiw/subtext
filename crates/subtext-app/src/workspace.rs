@@ -1990,6 +1990,38 @@ impl Workspace {
         }
     }
 
+    /// Reload one document from disk, replacing the buffer, for the *Update to
+    /// modified version* conflict choice. The encoding the document is kept in
+    /// does not move, exactly as *Revert* does it.
+    fn reload_document_from_disk(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let candidates = self.settings.detection_candidates();
+        let options = self.settings.detection_options(&candidates);
+        let Some(document) = self.documents.get_mut(index) else {
+            return;
+        };
+        match document.document.revert(&options) {
+            Ok(()) => {
+                let text = document.document.text().to_string();
+                self.loading = true;
+                for editor in document.editors() {
+                    editor.update(cx, |state, cx| state.set_value(text.clone(), window, cx));
+                }
+                self.loading = false;
+                document.modified_on_disk = false;
+                self.set_status(
+                    localization::t("Updated to the file's modified version"),
+                    cx,
+                );
+            }
+            Err(error) => self.set_status(error.to_string(), cx),
+        }
+    }
+
     /// The Open panel.
     ///
     /// The picker is the platform's own, reached through GPUI's async prompt —
@@ -2057,6 +2089,30 @@ impl Workspace {
         let Some(index) = self.find_document(id) else {
             return;
         };
+
+        // CotEditor's *When document is changed by another application* option.
+        // There is no file watcher; the check runs when a save would write over
+        // a file that moved underneath the buffer.
+        if self.documents[index].document.file_status() == subtext_core::FileStatus::Modified {
+            match self.settings.general.document_conflict_option {
+                crate::settings::DocumentConflictOption::KeepOpenVersion => {}
+                crate::settings::DocumentConflictOption::AskHowToResolve => {
+                    self.documents[index].modified_on_disk = true;
+                    self.refresh_menus(cx);
+                    self.set_status(
+                        localization::t(
+                            "This file was changed on disk. Save again to overwrite it, or use File ▸ Revert to reload it.",
+                        ),
+                        cx,
+                    );
+                    return;
+                }
+                crate::settings::DocumentConflictOption::UpdateToModifiedVersion => {
+                    self.reload_document_from_disk(index, window, cx);
+                    return;
+                }
+            }
+        }
 
         // CotEditor's *Automatically trim trailing whitespace*: clean the buffer
         // in the editor before it is written, so the file on disk and what the
