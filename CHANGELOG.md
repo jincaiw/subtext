@@ -21,9 +21,10 @@
   `design-guides.md` 三个参考文件有更新），`skills-lock.json` 的 `ref` 改为 `v0.11.0`。
 - **语法定义同步到 CotEditor 7.2.0**：26 个落后的 `.cotsyntax` 包更新（提升高亮准确度与性能）；
   核对上游 `Main.storyboard` 后确认菜单栏与 76 条快捷键与 7.2.0 完全一致。
-- **tree-sitter 查询同步**：13 个语言（Bash、C/C++、CSS、Java、JavaScript、Lua、Python、
-  Ruby、Rust、Swift、TypeScript）的高亮/大纲查询更新到 7.2.0；Kotlin 因 pinned grammar
-  缺节点保留旧查询，C#/PHP/SQL 待随 grammar 版本一起升级。
+- **tree-sitter 查询与 grammar 同步**：15 个语言（Bash、C/C++、CSS、Java、JavaScript、Lua、
+  Python、Ruby、Rust、Swift、TypeScript、C#、PHP）的高亮/大纲查询更新到 7.2.0，并把
+  tree-sitter-c-sharp 0.24.0、php 0.25.2（另 scala 0.26.14、sequel 0.3.13）对齐上游；
+  Kotlin 因 pinned grammar 缺 `null` 节点保留旧查询，SQL 因 grammar 不同暂不迁移。
 
 ### 新增
 

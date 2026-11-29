@@ -691,7 +691,7 @@ listed.
 | `tree-sitter` | 0.26.13 | MIT |
 | `tree-sitter-bash` | 0.25.1 | MIT |
 | `tree-sitter-c` | 0.24.2 | MIT |
-| `tree-sitter-c-sharp` | 0.23.5 | MIT |
+| `tree-sitter-c-sharp` | 0.24.0 | MIT |
 | `tree-sitter-cpp` | 0.23.4 | MIT |
 | `tree-sitter-css` | 0.25.0 | MIT |
 | `tree-sitter-go` | 0.25.0 | MIT |
@@ -703,12 +703,12 @@ listed.
 | `tree-sitter-lua` | 0.5.0 | MIT |
 | `tree-sitter-make` | 1.1.1 | MIT |
 | `tree-sitter-md` | 0.5.4 | MIT |
-| `tree-sitter-php` | 0.25.1 | MIT |
+| `tree-sitter-php` | 0.25.2 | MIT |
 | `tree-sitter-python` | 0.25.0 | MIT |
 | `tree-sitter-ruby` | 0.23.1 | MIT |
 | `tree-sitter-rust` | 0.24.2 | MIT |
-| `tree-sitter-scala` | 0.26.3 | MIT |
-| `tree-sitter-sequel` | 0.3.11 | MIT |
+| `tree-sitter-scala` | 0.26.14 | MIT |
+| `tree-sitter-sequel` | 0.3.13 | MIT |
 | `tree-sitter-swift` | 0.7.4 | MIT |
 | `tree-sitter-typescript` | 0.23.2 | MIT |
 | `triomphe` | 0.1.17 | MIT OR Apache-2.0 |

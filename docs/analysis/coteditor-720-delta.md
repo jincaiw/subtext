@@ -56,11 +56,11 @@
   Verilog、XML、YAML、jq、reStructuredText。
 - **tree-sitter 查询**（`resources/queries`，22 语言）：上游对应
   `Packages/Syntax/Sources/SyntaxParsers/Queries`。查询用到的语法节点名与
-  `tree-sitter-*` 语法 crate 的版本强耦合。已同步 13 语言（Bash、C、C++、CSS、Java、
-  JavaScript、Lua、Python、Ruby、Rust、Swift、TypeScript）的高亮/大纲查询到 7.2.0，
-  53 项 syntax 测试通过。Kotlin 的新查询用到本仓 `tree-sitter-kotlin-sg 0.4` 没有的
-  节点（`null`），已保留旧查询；C#、PHP、SQL 的查询要随上游 bump 的 grammar
-  （c-sharp 0.24 / php 0.25.2 / sql 0.3.13）一起升级，待后续处理。
+  `tree-sitter-*` 语法 crate 的版本强耦合。已同步 15 语言（Bash、C、C++、CSS、Java、JavaScript、Lua、Python、Ruby、Rust、
+  Swift、TypeScript、C#、PHP）的高亮/大纲查询到 7.2.0，并把这些语法 crate 对齐
+  （c-sharp 0.24.0、php 0.25.2，另 scala→0.26.14、sequel→0.3.13），53 项 syntax
+  测试通过。Kotlin 的新查询用到 `tree-sitter-kotlin-sg 0.4` 没有的 `null` 节点，保留旧
+  查询；SQL 因本仓用 `tree-sitter-sequel`、上游用 `tree-sitter-sql`（不同语法）暂不迁移。
 
 ---
 
@@ -98,8 +98,8 @@
 3. **编辑行为对齐**：词移动把 `.` `,` `:` 视为分隔、Delete 仅删自动补全的括号、
    文件夹搜索正则 `^`/`$` 逐行匹配。
 4. **设置面板交互**：对话框可缩放、语法列表拖拽删除/导入、Mode 列表右键菜单。
-5. **tree-sitter 查询同步**：✅ 已同步 13 语言（见 §3）；余下 Kotlin（需
-   `tree-sitter-kotlin` 支持 `null` 节点）与 C#/PHP/SQL（需随 grammar 版本一起 bump）。
+5. **tree-sitter 查询同步**：✅ 已同步 15 语言并 bump grammar（见 §3）；余下 Kotlin（需
+   支持 `null` 节点的 grammar）与 SQL（本仓 `tree-sitter-sequel` 与上游 `tree-sitter-sql` 不同语法）。
 6. **本地化**：hu（可选）。
 
 macOS 专属、不追求跨平台一致：iCloud 设置副本、rmate/SSH、Services、AppleScript 字典、
