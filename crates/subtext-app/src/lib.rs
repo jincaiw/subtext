@@ -181,11 +181,10 @@ fn run_inner(diagnose: bool) {
                 .and_then(|name| themes.by_name(name))
                 .cloned()
                 .unwrap_or_else(|| themes.default_theme().clone());
-            let mode = if theme.is_dark() {
-                gpui_kit::component::ThemeMode::Dark
-            } else {
-                gpui_kit::component::ThemeMode::Light
-            };
+            let mode = settings
+                .appearance
+                .document_appearance
+                .theme_mode(theme.is_dark());
             gpui_kit::component::Theme::change(mode, None, cx);
             highlighter::project_theme(
                 &theme,

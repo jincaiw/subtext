@@ -194,6 +194,25 @@ impl DocumentAppearance {
             DocumentAppearance::Dark => "Dark",
         }
     }
+
+    /// The component theme mode this preference asks for, given whether the
+    /// theme in force is dark. `System` follows the theme (the previous
+    /// behaviour); `Light`/`Dark` force the chrome. CotEditor's Appearance
+    /// pane, which was a switch that did nothing.
+    pub fn theme_mode(self, theme_is_dark: bool) -> gpui_kit::component::ThemeMode {
+        use gpui_kit::component::ThemeMode;
+        match self {
+            DocumentAppearance::Light => ThemeMode::Light,
+            DocumentAppearance::Dark => ThemeMode::Dark,
+            DocumentAppearance::System => {
+                if theme_is_dark {
+                    ThemeMode::Dark
+                } else {
+                    ThemeMode::Light
+                }
+            }
+        }
+    }
 }
 
 /// How new windows decide whether to open documents in tabs.
@@ -1522,6 +1541,18 @@ mod tests {
 
     /// The General pane's *Export…* and *Import…* are a round trip through the
     /// portable JSON, so a copy imported on another machine is the same settings.
+    #[test]
+    fn document_appearance_maps_to_a_theme_mode() {
+        use gpui_kit::component::ThemeMode;
+        assert_eq!(DocumentAppearance::Light.theme_mode(true), ThemeMode::Light);
+        assert_eq!(DocumentAppearance::Dark.theme_mode(false), ThemeMode::Dark);
+        assert_eq!(DocumentAppearance::System.theme_mode(true), ThemeMode::Dark);
+        assert_eq!(
+            DocumentAppearance::System.theme_mode(false),
+            ThemeMode::Light
+        );
+    }
+
     #[test]
     fn portable_settings_json_round_trips() {
         let mut settings = Settings::default();

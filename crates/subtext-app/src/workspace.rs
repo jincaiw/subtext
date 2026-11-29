@@ -5015,6 +5015,22 @@ impl Workspace {
                 cx.notify();
             });
         }
+        // The Appearance pane's System/Light/Dark preference forces the
+        // component theme mode; re-project afterwards so the colours are the
+        // ones the (possibly reloaded) component theme expects.
+        let mode = self
+            .settings
+            .appearance
+            .document_appearance
+            .theme_mode(self.theme.is_dark());
+        gpui_kit::component::Theme::change(mode, None, cx);
+        highlighter::project_theme(
+            &self.theme,
+            self.applied_window_alpha,
+            self.settings.editor.highlight_current_line,
+            cx,
+        );
+
         let _ = self.settings.save();
         cx.notify();
     }
@@ -5792,11 +5808,11 @@ impl Workspace {
         self.theme = theme.clone();
         self.settings.theme = Some(theme.name.clone());
 
-        let mode = if theme.is_dark() {
-            gpui_kit::component::ThemeMode::Dark
-        } else {
-            gpui_kit::component::ThemeMode::Light
-        };
+        let mode = self
+            .settings
+            .appearance
+            .document_appearance
+            .theme_mode(theme.is_dark());
         gpui_kit::component::Theme::change(mode, None, cx);
         // The document pane is a component `Editor`, which re-applies its own
         // style from the component theme every frame — so the colours have to

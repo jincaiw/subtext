@@ -46,6 +46,9 @@
 
 ### 修复
 
+- **Appearance ▸ System/Light/Dark 现在生效**：此前该单选只写设置、不改变界面；现按
+  `document_appearance` 选择组件主题模式（System 跟随主题，Light/Dark 强制），并在设置变化时
+  重新投影。原生窗口外观仍随系统（公开 API 无 per-window setter）。
 - **「Current line: Change background color」开关无效**：此前编辑器的当前行背景恒由主题绘制，
   与设置无关；现按 `highlight_current_line` 决定是否绘制（Window 面板开关现在真的生效）。
 

@@ -85,6 +85,7 @@
 | 「Highlight instances of selected text」高亮所选文本的全部实例（含 Delay） | 既有 | 可移植 | ✅ 已实现行为：默认开、0.5s 延迟，独立装饰集合，不干扰查找/警告标记 | ✅ |
 | 「Link URLs in document」文档内 URL 链接 | 既有 | 可移植但重 | 仅有开关，行为未接 | 待做 |
 | 「Automatically trim trailing whitespace」保存时去行尾空白（含仅空白行） | 既有 | 可移植 | ✅ 已实现（保存时按设置清理） | ✅ |
+| Appearance「System/Light/Dark」外观选择 | 既有 | 可移植 | ✅ 已实现（组件主题模式；原生窗口外观仍随系统） | ✅ |
 
 **判定**：7.1 的“大件”本仓已基本落地；7.2 的剩余真实缺口集中在**几个面板内交互**、
 **可自定义的编辑命令快捷键**、以及**若干编辑行为细节**。iCloud / rmate 属 macOS 生态，
