@@ -603,6 +603,34 @@ mod tests {
         );
     }
 
+    /// The HTML highlighter must pull the JavaScript highlight query in through
+    /// the injection, so a `<script>` body is coloured, not left plain.
+    #[test]
+    fn html_script_is_coloured_as_javascript() {
+        let syntax = syntax("HTML");
+        assert!(!syntax.has_highlight_file, "HTML must have no rule file");
+        assert!(
+            syntax.injection_query().is_some(),
+            "queries/HTML/injections.scm must reach the highlighter"
+        );
+        let mut highlighter = CotHighlighter::new(&syntax);
+        let text = "<script>let x = 1;</script>";
+        highlighter.rehighlight_text(text);
+
+        let resolver = CotStyleResolver::new(&Theme::builtin_light());
+        let runs = highlighter.styled_runs(&(0..text.len()), &resolver);
+        let plain = HighlightStyle::default();
+        let styled: Vec<&str> = runs
+            .iter()
+            .filter(|(_, style)| *style != plain)
+            .map(|(range, _)| &text[range.clone()])
+            .collect();
+        assert!(
+            styled.contains(&"let"),
+            "the JavaScript keyword inside <script> should be coloured, got {styled:?}"
+        );
+    }
+
     #[test]
     fn latex_highlights_through_its_bundled_query() {
         let syntax = syntax("LaTeX");
