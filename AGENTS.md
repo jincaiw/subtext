@@ -29,7 +29,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 它是唯一能抓住「按钮在那儿，但点了没反应」的检查。
 
 工具链钉在 `rust-toolchain.toml`（1.99.1 + rustfmt/clippy），不要改 `channel`——
-`gpui-pre 0.3.10` 依赖 1.99 才稳定的 `Option::map_or_default`。
+gpui-kit 0.11.0 绑定的 `gpui-pre 0.3.14` 以 1.99.1 验证过。
 
 ---
 
@@ -128,7 +128,7 @@ tools/peek-overlay.sh 0 /tmp/surround.png            # 对话框（Custom Surrou
   没验证过，别声称「支持」。
 - **不提交 `dist/`、`target/`、`.refs/`**——`.gitignore` 已经挡住。
 - **`.agents/skills/`、`.claude/skills/`（符号链接）、`skills-lock.json` 三者一起进版本控制。**
-  技能来自 `npx skills add longbridge/gpui-kit#v0.8.1`，锁文件里的 `ref` 就是那个 tag。
+  技能来自 `npx skills add longbridge/gpui-kit#v0.11.0`，锁文件里的 `ref` 就是那个 tag。
   只提交锁文件、不提交 `.agents/` 会让新克隆里的链接全部悬空，所以整组都跟踪。
   升级技能是「改锁文件里的 `ref` + 重装 + 提交这三处」，不是手改 `.agents/` 里的文件。
 

@@ -208,7 +208,6 @@ listed.
 | `flate2` | 1.1.10 | MIT OR Apache-2.0 |
 | `float-cmp` | 0.9.0 | MIT |
 | `float-ord` | 0.3.2 | MIT / Apache-2.0 |
-| `float_next_after` | 1.0.0 | MIT |
 | `fluent-uri` | 0.1.4 | MIT |
 | `flume` | 0.12.0 | Apache-2.0/MIT |
 | `fnv` | 1.0.7 | Apache-2.0 / MIT |
@@ -251,34 +250,44 @@ listed.
 | `glow` | 0.17.0 | MIT OR Apache-2.0 OR Zlib |
 | `glutin_wgl_sys` | 0.6.1 | Apache-2.0 |
 | `gpu-allocator` | 0.28.0 | MIT OR Apache-2.0 |
-| `gpui-base` | 0.8.1 | Apache-2.0 |
-| `gpui-component` | 0.8.1 | Apache-2.0 |
-| `gpui-component-macros` | 0.8.1 | Apache-2.0 |
-| `gpui-kit` | 0.8.1 | Apache-2.0 |
-| `gpui-kit-assets` | 0.8.1 | Apache-2.0 |
-| `gpui-pre` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-apple` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-collections` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-derive-refineable` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-http-client` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-http-client-tls` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-ios` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-linux` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-macos` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-macros` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-platform` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-refineable` | 0.3.10 | Apache-2.0 |
+| `gpui-base` | 0.11.0 | Apache-2.0 |
+| `gpui-component` | 0.11.0 | Apache-2.0 |
+| `gpui-component-macros` | 0.11.0 | Apache-2.0 |
+| `gpui-fast` | 0.1.19 | Apache-2.0 |
+| `gpui-fast-apple` | 0.1.19 | Apache-2.0 |
+| `gpui-fast-linux` | 0.1.19 | Apache-2.0 |
+| `gpui-fast-macos` | 0.1.19 | Apache-2.0 |
+| `gpui-fast-macros` | 0.1.19 | Apache-2.0 |
+| `gpui-fast-platform` | 0.1.19 | Apache-2.0 |
+| `gpui-fast-scheduler` | 0.1.19 | Apache-2.0 |
+| `gpui-fast-web` | 0.1.19 | Apache-2.0 |
+| `gpui-fast-wgpu` | 0.1.19 | Apache-2.0 |
+| `gpui-fast-windows` | 0.1.19 | Apache-2.0 |
+| `gpui-kit` | 0.11.0 | Apache-2.0 |
+| `gpui-kit-assets` | 0.11.0 | Apache-2.0 |
+| `gpui-pre` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-apple` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-collections` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-derive-refineable` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-http-client` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-http-client-tls` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-ios` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-linux` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-macos` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-macros` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-platform` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-refineable` | 0.3.14 | Apache-2.0 |
 | `gpui-pre-reqwest` | 0.12.15 | MIT OR Apache-2.0 |
-| `gpui-pre-reqwest-client` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-scheduler` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-shared-string` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-sum-tree` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-util` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-web` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-wgpu` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-windows` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-ztracing` | 0.3.10 | Apache-2.0 |
-| `gpui-pre-ztracing-macro` | 0.3.10 | Apache-2.0 |
+| `gpui-pre-reqwest-client` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-scheduler` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-shared-string` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-sum-tree` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-util` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-web` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-wgpu` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-windows` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-ztracing` | 0.3.14 | Apache-2.0 |
+| `gpui-pre-ztracing-macro` | 0.3.14 | Apache-2.0 |
 | `granit-parser` | 1.3.0 | MIT OR Apache-2.0 |
 | `h2` | 0.4.20 | MIT |
 | `half` | 2.7.1 | MIT OR Apache-2.0 |
@@ -305,13 +314,17 @@ listed.
 | `hyper-util` | 0.1.21 | MIT |
 | `iana-time-zone` | 0.1.65 | MIT OR Apache-2.0 |
 | `iana-time-zone-haiku` | 0.1.2 | MIT OR Apache-2.0 |
-| `icu_collections` | 2.3.0 | Unicode-3.0 |
-| `icu_locale_core` | 2.3.0 | Unicode-3.0 |
-| `icu_normalizer` | 2.3.0 | Unicode-3.0 |
-| `icu_normalizer_data` | 2.3.0 | Unicode-3.0 |
-| `icu_properties` | 2.3.0 | Unicode-3.0 |
-| `icu_properties_data` | 2.3.0 | Unicode-3.0 |
-| `icu_provider` | 2.3.1 | Unicode-3.0 |
+| `icu_collections` | 2.4.0 | Unicode-3.0 |
+| `icu_locale_core` | 2.4.0 | Unicode-3.0 |
+| `icu_locale_fallback` | 2.4.0 | Unicode-3.0 |
+| `icu_locale_fallback_data` | 2.4.0 | Unicode-3.0 |
+| `icu_normalizer` | 2.4.0 | Unicode-3.0 |
+| `icu_normalizer_data` | 2.4.0 | Unicode-3.0 |
+| `icu_properties` | 2.4.0 | Unicode-3.0 |
+| `icu_properties_data` | 2.4.0 | Unicode-3.0 |
+| `icu_provider` | 2.4.0 | Unicode-3.0 |
+| `icu_segmenter` | 2.4.0 | Unicode-3.0 |
+| `icu_segmenter_data` | 2.4.0 | Unicode-3.0 |
 | `idna` | 1.1.0 | MIT OR Apache-2.0 |
 | `idna_adapter` | 1.2.2 | Apache-2.0 OR MIT |
 | `ignore` | 0.4.33 | Unlicense OR MIT |
@@ -336,8 +349,13 @@ listed.
 | `itertools` | 0.14.0 | MIT OR Apache-2.0 |
 | `itoa` | 1.0.18 | MIT OR Apache-2.0 |
 | `jiff` | 0.2.38 | Unlicense OR MIT |
+| `jiff` | 1.0.3 | Unlicense OR MIT |
 | `jiff-core` | 0.1.1 | Unlicense OR MIT |
+| `jiff-core` | 1.0.2 | Unlicense OR MIT |
 | `jiff-static` | 0.2.38 | Unlicense OR MIT |
+| `jiff-static` | 1.0.3 | Unlicense OR MIT |
+| `jiff-tzdb` | 1.0.0 | Unlicense OR MIT |
+| `jiff-tzdb-platform` | 1.0.0 | Unlicense OR MIT |
 | `jni` | 0.22.4 | MIT OR Apache-2.0 |
 | `jni-macros` | 0.22.4 | MIT OR Apache-2.0 |
 | `jni-sys` | 0.3.1 | MIT OR Apache-2.0 |
@@ -369,11 +387,8 @@ listed.
 | `loop9` | 0.1.5 | MIT |
 | `lru-slab` | 0.1.3 | MIT OR Apache-2.0 OR Zlib |
 | `lsp-types` | 0.97.0 | MIT |
-| `lyon` | 1.0.19 | MIT OR Apache-2.0 |
-| `lyon_algorithms` | 1.0.21 | MIT OR Apache-2.0 |
 | `lyon_geom` | 1.0.19 | MIT OR Apache-2.0 |
 | `lyon_path` | 1.0.19 | MIT OR Apache-2.0 |
-| `lyon_tessellation` | 1.0.22 | MIT OR Apache-2.0 |
 | `mac` | 0.1.1 | MIT/Apache-2.0 |
 | `mac-notification-sys` | 0.6.15 | MIT/Apache-2.0 |
 | `mach2` | 0.6.0 | BSD-2-Clause OR MIT OR Apache-2.0 |
@@ -386,7 +401,6 @@ listed.
 | `memchr` | 2.8.3 | Unlicense OR MIT |
 | `memmap2` | 0.9.11 | MIT OR Apache-2.0 |
 | `memoffset` | 0.9.1 | MIT |
-| `metal` | 0.33.0 | MIT OR Apache-2.0 |
 | `mime` | 0.3.17 | MIT OR Apache-2.0 |
 | `mime_guess` | 2.0.5 | MIT |
 | `miniz_oxide` | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
@@ -444,6 +458,7 @@ listed.
 | `objc2-quartz-core` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-security` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-ui-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| `objc2-uniform-type-identifiers` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-user-notifications` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc_exception` | 0.1.2 | MIT |
 | `objc_id` | 0.1.1 | MIT |
@@ -652,7 +667,7 @@ listed.
 | `tiny-keccak` | 2.0.2 | CC0-1.0 |
 | `tiny-skia` | 0.11.4 | BSD-3-Clause |
 | `tiny-skia-path` | 0.11.4 | BSD-3-Clause |
-| `tinystr` | 0.8.4 | Unicode-3.0 |
+| `tinystr` | 0.8.5 | Unicode-3.0 |
 | `tinyvec` | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
 | `tokio` | 1.53.3 | MIT |
 | `tokio-rustls` | 0.26.6 | MIT OR Apache-2.0 |
@@ -854,7 +869,7 @@ listed.
 | `y4m` | 0.8.0 | MIT |
 | `yazi` | 0.2.1 | Apache-2.0 OR MIT |
 | `yeslogic-fontconfig-sys` | 6.0.1 | MIT |
-| `yoke` | 0.8.3 | Unicode-3.0 |
+| `yoke` | 0.8.4 | Unicode-3.0 |
 | `yoke-derive` | 0.8.4 | Unicode-3.0 |
 | `zbus` | 5.19.0 | MIT |
 | `zbus-lockstep` | 0.5.2 | MIT |
@@ -874,8 +889,8 @@ listed.
 | `zeroize` | 1.9.1 | Apache-2.0 OR MIT |
 | `zeroize_derive` | 1.5.0 | Apache-2.0 OR MIT |
 | `zerotrie` | 0.2.5 | Unicode-3.0 |
-| `zerovec` | 0.11.8 | Unicode-3.0 |
-| `zerovec-derive` | 0.11.6 | Unicode-3.0 |
+| `zerovec` | 0.11.9 | Unicode-3.0 |
+| `zerovec-derive` | 0.11.7 | Unicode-3.0 |
 | `zlib-rs` | 0.6.8 | Zlib |
 | `zmij` | 1.0.23 | MIT |
 | `zune-core` | 0.4.12 | MIT OR Apache-2.0 OR Zlib |

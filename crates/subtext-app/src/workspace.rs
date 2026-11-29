@@ -3666,6 +3666,7 @@ impl Workspace {
                     size: gpui_kit::size(px(width), px(height)),
                 }),
                 None => WindowBounds::centered(
+                    None,
                     gpui_kit::size(px(FIND_PANEL_WIDTH), px(FIND_PANEL_HEIGHT)),
                     cx,
                 ),
@@ -6638,6 +6639,7 @@ impl Workspace {
             // Platform window geometry, not design scale: a window size is a
             // constraint on the OS window, so it stays in pixels.
             window_bounds: Some(WindowBounds::centered(
+                None,
                 gpui_kit::size(px(620.), px(540.)),
                 cx,
             )),
@@ -6700,6 +6702,7 @@ impl Workspace {
             // bound the window opens at the default document size, which turns
             // a small panel into a mostly-empty sheet.
             window_bounds: Some(WindowBounds::centered(
+                None,
                 gpui_kit::size(px(551.), px(320.)),
                 cx,
             )),
@@ -6896,6 +6899,7 @@ impl Workspace {
             // Upstream's 560-point content width, with room for the icon,
             // the two paragraphs and the links.
             window_bounds: Some(WindowBounds::centered(
+                None,
                 gpui_kit::size(px(560.), px(380.)),
                 cx,
             )),
@@ -6935,6 +6939,7 @@ impl Workspace {
             // Upstream's panel opens at 360 × 200 — an OS window geometry, not
             // a design measurement, so it stays in pixels.
             window_bounds: Some(WindowBounds::centered(
+                None,
                 gpui_kit::size(px(360.), px(200.)),
                 cx,
             )),
@@ -6994,6 +6999,7 @@ impl Workspace {
         // empty bar and grows as the query brings results in. The metrics come
         // from this window because the two share a theme.
         let bounds = WindowBounds::centered(
+            None,
             gpui_kit::size(
                 window.rem_size() * command_bar::WIDTH,
                 command_bar::window_height(0, window),

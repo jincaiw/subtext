@@ -44,6 +44,7 @@ pub mod encoding_list_sheet;
 pub mod find_panel;
 pub mod folder_find;
 pub mod fonts;
+pub mod github;
 pub mod highlighter;
 pub mod http;
 pub mod keymap;

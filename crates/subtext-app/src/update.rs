@@ -27,9 +27,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::github::{GithubRelease, latest_github_release};
 use anyhow::Context as _;
 use futures::AsyncReadExt as _;
-use gpui_kit::http_client::github::{GithubRelease, latest_github_release};
 use gpui_kit::http_client::{AsyncBody, HttpClient, HttpRequestExt as _, RedirectPolicy, Request};
 use gpui_kit::{App, BorrowAppContext as _, Global};
 
@@ -423,7 +423,7 @@ pub fn finish(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::http_client::github::GithubReleaseAsset;
+    use crate::github::GithubReleaseAsset;
     use gpui_kit::http_client::{Response, Url};
 
     fn release(tag: &str, prerelease: bool) -> GithubRelease {

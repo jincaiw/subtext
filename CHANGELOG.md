@@ -6,6 +6,22 @@
 
 ---
 
+## [未发布]
+
+### 工程
+
+- **UI 框架升到 gpui-kit 0.11.0**（底层 `gpui-pre` 0.3.10 → 0.3.14、`gpui-fast` 0.1.12 →
+  0.1.19）。跨 0.9.0 / 0.9.1 / 0.10.0 / 0.11.0 四个版本，收益集中在编辑器本体与组件：光标与
+  IME、软件键盘、大文档软换行、Diff 与 Markdown 渲染、DataTable / Tabs / Menu 等。完整评估与
+  改动清单见 `docs/UPGRADE-GPUI-0.11.md`。
+- **更新检查自带 GitHub 客户端**。gpui-kit 0.11.0 移除了 `http_client::github`（Zed 的
+  `gpui-pre-http-client` 0.3.14 不再提供），`crates/subtext-app/src/github.rs` 收下
+  `latest_github_release` 与两个 release 类型，行为不变。
+- **技能同步到 v0.11.0**：`.agents/skills` 重新安装（仅 `coding-guides.md`、`usage.md`、
+  `design-guides.md` 三个参考文件有更新），`skills-lock.json` 的 `ref` 改为 `v0.11.0`。
+
+---
+
 ## [0.6.2] — 2026-11-10
 
 ### 修复
