@@ -345,6 +345,41 @@ mod tests {
     }
 
     #[test]
+    fn every_bundled_injection_query_parses() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/queries");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(&root).expect("queries/") {
+            let directory = entry.expect("entry").path();
+            let name = directory
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if !directory.join("injections.scm").is_file() {
+                continue;
+            }
+            let source = std::fs::read_to_string(directory.join("injections.scm")).expect("query");
+            let language = ts_outline::language(&name)
+                .unwrap_or_else(|| panic!("{name} has an injections.scm but no grammar mapped"));
+            Query::new(&language, &source).unwrap_or_else(|error| panic!("{name}: {error}"));
+            checked += 1;
+        }
+        assert_eq!(checked, 4, "expected four bundled injection queries");
+    }
+
+    #[test]
+    fn bundled_injections_build_a_child_set() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/syntaxes");
+        let manager = crate::SyntaxManager::load_from_directory(&dir).expect("syntax bundles");
+        for name in ["HTML", "PHP", "Rust", "Makefile"] {
+            let syntax = manager.by_name(name).expect(name);
+            assert!(
+                build_injection_set(syntax).is_some(),
+                "{name} should build an injection set"
+            );
+        }
+    }
+
+    #[test]
     fn overlay_removes_covered_parent_bytes() {
         let base = vec![TokenSpan {
             range: 0..10,
