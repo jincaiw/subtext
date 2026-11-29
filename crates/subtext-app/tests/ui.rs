@@ -743,6 +743,41 @@ fn window_tabbing_respect_opens_a_second_document_as_a_tab(cx: &mut TestAppConte
     );
 }
 
+/// *Update to modified version* reloads the buffer from disk instead of writing.
+#[gpui_kit::test]
+fn saving_with_update_to_modified_reloads_the_buffer(cx: &mut TestAppContext) {
+    use subtext_app::settings::DocumentConflictOption;
+
+    let (window, workspace) = open_workspace_with_document(cx, "conflict-update", "original");
+    let path = std::env::temp_dir()
+        .join("subtext-ui-tests-conflict-update")
+        .join("a.txt");
+    std::fs::write(&path, "external update").expect("external write");
+
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.general.document_conflict_option =
+                DocumentConflictOption::UpdateToModifiedVersion;
+        })
+    });
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.save(false, window, cx));
+    })
+    .expect("save under Update");
+
+    let text = cx.update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)));
+    assert_eq!(
+        text.as_deref(),
+        Some("external update"),
+        "Update should reload the buffer from disk"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read"),
+        "external update",
+        "Update must not write the stale buffer over the file"
+    );
+}
+
 /// With autosave on, a file-backed document is written in place a couple of
 /// seconds after the last edit.
 #[gpui_kit::test]
