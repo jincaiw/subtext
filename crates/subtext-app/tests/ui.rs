@@ -618,6 +618,30 @@ fn mode_pane_switches_stay_on_one_line(cx: &mut TestAppContext) {
     .expect("render the Mode pane");
 }
 
+/// Opening a file records it in the last-session list; closing it removes it.
+#[gpui_kit::test]
+fn session_list_tracks_opened_and_closed_documents(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "session-list", "abc");
+
+    let listed = |cx: &mut TestAppContext| {
+        cx.update(|cx| workspace.read(cx).settings.last_session_documents.clone())
+    };
+    assert!(
+        listed(cx).iter().any(|path| path.ends_with("a.txt")),
+        "the opened file should be in the session list"
+    );
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.close_active(window, cx));
+    })
+    .expect("close the active document");
+
+    assert!(
+        !listed(cx).iter().any(|path| path.ends_with("a.txt")),
+        "a closed file must leave the session list"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
