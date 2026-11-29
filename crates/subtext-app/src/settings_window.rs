@@ -3879,8 +3879,8 @@ impl SettingsWindow {
             .child(div().pl_5().child(note(
                 localization::t(
                     "Allow remote files to be opened in SubText over the rmate protocol. \
-                         Incoming files open as documents; saving changes back to the remote host \
-                         is not supported yet.",
+                         Incoming files open as documents, and saving writes them back to the \
+                         remote host.",
                 ),
                 cx,
             )));

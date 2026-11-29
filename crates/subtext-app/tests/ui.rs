@@ -1201,10 +1201,10 @@ fn importing_an_invalid_file_leaves_settings_unchanged(cx: &mut TestAppContext) 
     assert_eq!(after, before, "a malformed import must not change settings");
 }
 
-/// A document opened by rmate shows its remote text, and in-place saving is
-/// refused (Save As still works) rather than writing to a local path.
+/// A document opened by rmate shows its remote text; saving without a live
+/// connection reports the failure instead of writing a local file.
 #[gpui_kit::test]
-fn rmate_file_opens_and_in_place_save_is_refused(cx: &mut TestAppContext) {
+fn rmate_file_opens_and_save_without_connection_is_reported(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "rmate-open", "");
 
     cx.update_window(window, |_, window, cx| {
@@ -1212,6 +1212,7 @@ fn rmate_file_opens_and_in_place_save_is_refused(cx: &mut TestAppContext) {
             workspace.open_remote_file(
                 "/tmp/remote-note.txt".to_string(),
                 "hello remote".to_string(),
+                None,
                 window,
                 cx,
             );

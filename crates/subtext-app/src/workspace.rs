@@ -307,9 +307,10 @@ pub struct OpenDocument {
     /// menu's Tab Width/Expand Tabs. Sits between a mode's override and the Edit
     /// pane's defaults.
     pub indent_override: Option<(bool, usize)>,
-    /// Opened by the rmate remote-edit server. In-place saving is not supported
-    /// yet, so it is refused rather than written to a local path.
+    /// Opened by the rmate remote-edit server.
     pub remote: bool,
+    /// The handle that saves this remote document back to its client.
+    remote_control: Option<crate::rmate::RmateControl>,
     /// The status bar's three counts, kept from the last time the text changed.
     ///
     /// Counting a megabyte of text takes 24 ms in release — and the status bar
@@ -1603,6 +1604,7 @@ impl Workspace {
             modified_on_disk: false,
             indent_override,
             remote: false,
+            remote_control: None,
             // Filled on the first repaint: `push_document` has just read the
             // text, and counting it there would put a megabyte's worth of work
             // in front of the window appearing.
@@ -1630,6 +1632,7 @@ impl Workspace {
         &mut self,
         path: String,
         text: String,
+        control: Option<crate::rmate::RmateControl>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1649,6 +1652,7 @@ impl Workspace {
         self.push_document(document, syntax, window, cx);
         if let Some(document) = self.documents.get_mut(self.active) {
             document.remote = true;
+            document.remote_control = control;
         }
         self.set_status(
             localization::tf("Opened remote file via rmate: {}", &[&path]),
@@ -1686,7 +1690,13 @@ impl Workspace {
                     .update(cx, |_, window, cx| {
                         this.update(cx, |workspace, cx| {
                             for file in files {
-                                workspace.open_remote_file(file.path, file.text, window, cx);
+                                workspace.open_remote_file(
+                                    file.path,
+                                    file.text,
+                                    Some(file.control),
+                                    window,
+                                    cx,
+                                );
                             }
                         })
                         .is_ok()
@@ -2273,13 +2283,27 @@ impl Workspace {
             return;
         };
 
-        // rmate files have no local path to write: saving in place would either
-        // fail or hit an unrelated file, so say so instead. Save As still works.
+        // rmate files have no local path: saving in place writes back to the
+        // remote client instead. Save As still writes a local copy.
         if self.documents[index].remote && !as_new_path {
-            self.set_status(
-                localization::t("Remote (rmate) files cannot be saved in place yet"),
-                cx,
-            );
+            let text = self.documents[index].editor().read(cx).value().to_string();
+            let control = self.documents[index].remote_control.clone();
+            let result = match control {
+                Some(control) => control.save(&text),
+                None => Err("the rmate connection is closed".to_string()),
+            };
+            match result {
+                Ok(()) => {
+                    if let Some(document) = self.documents.get_mut(index) {
+                        document.document.set_text(text, false);
+                    }
+                    self.set_status(localization::t("Saved to the remote host"), cx);
+                }
+                Err(error) => self.set_status(
+                    localization::tf("Could not save the remote file: {}", &[&error]),
+                    cx,
+                ),
+            }
             return;
         }
 
