@@ -696,6 +696,40 @@ fn session_list_tracks_opened_and_closed_documents(cx: &mut TestAppContext) {
     );
 }
 
+/// With autosave on, a file-backed document is written in place a couple of
+/// seconds after the last edit.
+#[gpui_kit::test]
+fn autosave_writes_the_file_after_the_last_edit(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "autosave", "orig");
+    let path = std::env::temp_dir()
+        .join("subtext-ui-tests-autosave")
+        .join("a.txt");
+
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.general.enables_autosave_in_place = true;
+        })
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.input("x", cx);
+        window.render_frame(cx);
+    })
+    .expect("type");
+
+    // Let the 2-second debounce elapse and run the scheduled save.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    cx.run_until_parked();
+
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read"),
+        "xorig",
+        "autosave should write the buffer in place"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
