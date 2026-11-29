@@ -3142,6 +3142,7 @@ impl Workspace {
             self.theme.name.clone(),
             scripts.clone(),
             self.settings.recent_documents.clone(),
+            self.settings.hidden_syntaxes.clone(),
             self.menu_gates,
         );
         if self.menus_built_for.as_ref() == Some(&signature) {
@@ -3288,6 +3289,7 @@ impl Workspace {
             document: self.menu_document(),
             theme: self.theme.name.clone(),
             syntaxes: self.syntax_names(),
+            hidden_syntaxes: self.settings.hidden_syntaxes.clone(),
             themes: self.theme_names(),
             encoding_list: self.settings.encoding_list.clone(),
             snippets: self.settings.snippets.clone(),
@@ -7445,6 +7447,17 @@ impl Workspace {
                 } else {
                     localization::t("Syntax").to_string()
                 };
+                // *Customize Syntax Menu* hides syntaxes from this pop-up too,
+                // but the one in force stays reachable so a document can always
+                // switch away from a syntax it already uses.
+                let visible_names: Vec<String> = names
+                    .iter()
+                    .filter(|name| {
+                        !self.settings.hidden_syntaxes.contains(*name)
+                            || name.as_str() == current.as_str()
+                    })
+                    .cloned()
+                    .collect();
                 let workspace = cx.entity().downgrade();
                 // Upstream's `.syntax` item is an `NSPopUpButton` with
                 // `bezelStyle = .toolbar`: a bordered capsule holding just the
@@ -7491,7 +7504,7 @@ impl Workspace {
                                 }),
                         );
                         menu = menu.separator();
-                        for name in names.iter() {
+                        for name in visible_names.iter() {
                             let workspace = workspace.clone();
                             let chosen = name.clone();
                             menu = menu.item(

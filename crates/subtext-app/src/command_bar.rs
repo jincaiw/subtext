@@ -626,6 +626,7 @@ mod tests {
             }),
             theme: "Solarized Dark".into(),
             syntaxes: vec!["HTML".into(), "Markdown".into(), "Ruby".into()],
+            hidden_syntaxes: Vec::new(),
             themes: vec!["Solarized Dark".into(), "Solarized Light".into()],
             encoding_list: subtext_core::encoding::EncodingList::defaults(),
             snippets: Vec::new(),

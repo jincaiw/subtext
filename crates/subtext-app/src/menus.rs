@@ -302,6 +302,8 @@ pub struct MenuState {
     pub theme: String,
     /// Every syntax, in the order the Format ▸ Syntax submenu lists them.
     pub syntaxes: Vec<String>,
+    /// The syntaxes the user hid from that submenu (*Customize Syntax Menu*).
+    pub hidden_syntaxes: Vec<String>,
     /// Every theme, in the order the Format ▸ Theme submenu lists them.
     pub themes: Vec<String>,
     /// The user's encoding priority list, in the order the Format ▸ Text
@@ -346,6 +348,8 @@ pub struct MenuSignature {
     theme: String,
     scripts: Vec<ScriptItem>,
     recent_documents: Vec<PathBuf>,
+    /// The syntaxes the user hid from the Format ▸ Syntax menu.
+    hidden_syntaxes: Vec<String>,
     /// The editor conditions the bar was built against.
     ///
     /// All of them, not just the one that changes most often: the outline pair
@@ -363,6 +367,7 @@ impl MenuSignature {
         theme: impl Into<String>,
         scripts: Vec<ScriptItem>,
         recent_documents: Vec<PathBuf>,
+        hidden_syntaxes: Vec<String>,
         gates: MenuGates,
     ) -> Self {
         Self {
@@ -370,6 +375,7 @@ impl MenuSignature {
             theme: theme.into(),
             scripts,
             recent_documents,
+            hidden_syntaxes,
             gates,
         }
     }
@@ -383,6 +389,7 @@ impl MenuState {
             self.theme.clone(),
             self.scripts.clone(),
             self.recent_documents.clone(),
+            self.hidden_syntaxes.clone(),
             self.gates,
         )
     }
@@ -812,8 +819,9 @@ fn recent_document_name(path: &Path) -> String {
 /// reading as just another language. The one the document uses is checked.
 ///
 /// Upstream also hides the syntaxes the user has asked not to see, and greys the
-/// whole menu out when no document can take a syntax. SubText has no per-syntax
-/// visibility setting, so the second half is all that applies.
+/// whole menu out when no document can take a syntax. Both apply: the hidden
+/// list is the Format pane's per-row switch, and a hidden syntax simply loses
+/// its entry here (a document already using it keeps working).
 fn syntaxes(state: &MenuState) -> Vec<MenuItem> {
     let current = state
         .document
@@ -832,14 +840,20 @@ fn syntaxes(state: &MenuState) -> Vec<MenuItem> {
         .disabled(current.is_none()),
     );
     items.push(MenuItem::separator());
-    items.extend(state.syntaxes.iter().map(|name| {
-        MenuItem::action(
-            name.clone(),
-            actions::format::ChangeSyntax { name: name.clone() },
-        )
-        .checked(current == Some(name.as_str()))
-        .disabled(current.is_none())
-    }));
+    items.extend(
+        state
+            .syntaxes
+            .iter()
+            .filter(|name| !state.hidden_syntaxes.contains(name))
+            .map(|name| {
+                MenuItem::action(
+                    name.clone(),
+                    actions::format::ChangeSyntax { name: name.clone() },
+                )
+                .checked(current == Some(name.as_str()))
+                .disabled(current.is_none())
+            }),
+    );
     items
 }
 
@@ -994,6 +1008,7 @@ mod tests {
             document: Some(document()),
             theme: "Solarized Dark".into(),
             syntaxes: vec!["HTML".into(), "Markdown".into(), "Ruby".into()],
+            hidden_syntaxes: Vec::new(),
             themes: vec!["Solarized Dark".into(), "Solarized Light".into()],
             encoding_list: EncodingList::defaults(),
             snippets: Vec::new(),
@@ -1179,6 +1194,19 @@ mod tests {
             ["None", "―", "HTML", "Markdown", "Ruby"]
         );
         assert_eq!(checked(&menus, SYNTAX_MENU).as_deref(), Some("Markdown"));
+    }
+
+    /// *Customize Syntax Menu*: a hidden syntax loses its entry, the rest keep
+    /// their order, and the check/None row are untouched. A document already
+    /// using the hidden syntax keeps working — only the menu entry goes.
+    #[test]
+    fn hidden_syntaxes_are_left_out_of_the_syntax_menu() {
+        let mut state = state();
+        state.hidden_syntaxes = vec!["Ruby".into()];
+        assert_eq!(
+            labels(&build(&state), SYNTAX_MENU),
+            ["None", "―", "HTML", "Markdown"]
+        );
     }
 
     #[test]

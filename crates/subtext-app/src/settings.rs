@@ -725,6 +725,13 @@ pub struct Settings {
     pub default_encoding: String,
     pub default_line_ending: LineEnding,
     pub default_syntax: Option<String>,
+    /// The syntaxes the user asked to hide from the Format ▸ Syntax menu.
+    ///
+    /// CotEditor's *Customize Syntax Menu*, moved from its Format settings pane
+    /// onto the syntax list itself here. A hidden syntax still works for a
+    /// document that names it; only its menu entry goes. Names, not offsets, so
+    /// a syntax this build no longer ships simply stops matching.
+    pub hidden_syntaxes: Vec<String>,
     /// Honour the encoding declared in the file rather than guessing.
     pub refer_to_encoding_tag: bool,
 
@@ -933,6 +940,7 @@ impl Default for Settings {
             default_encoding: TextEncoding::UTF8.identifier().to_string(),
             default_line_ending: LineEnding::LF,
             default_syntax: None,
+            hidden_syntaxes: Vec::new(),
             refer_to_encoding_tag: true,
             // Upstream's `DefaultSettings.encodings`, which is the menu's
             // groups with a separator between each pair.
@@ -1502,6 +1510,7 @@ mod tests {
         settings.window.show_sidebar = true;
         settings.appearance.line_height = 1.4;
         settings.recent_documents.push(PathBuf::from("/tmp/a.txt"));
+        settings.hidden_syntaxes.push("Ruby".into());
 
         let json = serde_json::to_vec(&settings).unwrap();
         let restored: Settings = serde_json::from_slice(&json).unwrap();

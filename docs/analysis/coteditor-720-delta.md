@@ -67,7 +67,7 @@
 | 按 Mode 设缩进样式/宽度 | 7.1.0 | 可移植 | 已有 ModeIndent | ✅ |
 | Appearance「Status bar」背景 Tinted/Opaque | 7.1.0 | 可移植 | 已有 status-bar-background 单选 | ✅ |
 | 新主题 Classic (Dark) | 7.1.2 | 资源 | 已随主题同步 | ✅ |
-| Format「Available syntaxes」自定义/隐藏语法（Customize Syntax Menu） | 7.1.0 | 可移植 | 未见隐藏语法 | 待做 |
+| Format「Available syntaxes」自定义/隐藏语法（Customize Syntax Menu） | 7.1.0 | 可移植 | ✅ 已实现：Format 面板每行开关，隐藏后从 Format ▸ Syntax 与工具栏语法弹层移除（当前语法仍可见） | ✅ |
 | 设置对话框可缩放、拖拽删/导入语法、Mode 列表右键、语法编辑器错误徽章 | 7.1.0 | 可移植 | 多为 UI/交互，待核 | 待做 |
 | 远程编辑 rmate over SSH（Integration 面板，端口） | 7.2.0 | 可移植但重 | 未见 | 待评估 |
 | iCloud 设置副本（General，「Keep a copy in iCloud」） | 7.2.0 | macOS 专属 | — | 不移植 |
@@ -86,8 +86,9 @@
 
 ## 5. 可移植 backlog（按价值/成本排序，供后续轮次）
 
-1. **Format 面板：隐藏语法（Customize Syntax Menu）**——设置里维护“隐藏的语法”集合，
-   语法菜单与选择器过滤掉它们。
+1. ~~**Format 面板：隐藏语法（Customize Syntax Menu）**~~ —— ✅ 已在第 2 轮实现
+   （`settings.hidden_syntaxes` + Format 面板每行 Checkbox；Format ▸ Syntax 与工具栏语法
+   弹层都过滤，当前语法始终保留）。
 2. **Shortcuts：文本编辑命令可自定义 + 单项恢复默认 + 撤销**——把移动光标/删除等
    编辑命令接入现有快捷键表，支持逐条改键与恢复。
 3. **编辑行为对齐**：词移动把 `.` `,` `:` 视为分隔、Delete 仅删自动补全的括号、

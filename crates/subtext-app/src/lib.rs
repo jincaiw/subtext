@@ -213,6 +213,7 @@ fn run_inner(diagnose: bool) {
                     .iter()
                     .map(|syntax| syntax.name.clone())
                     .collect(),
+                hidden_syntaxes: settings.hidden_syntaxes.clone(),
                 themes: themes
                     .all()
                     .iter()

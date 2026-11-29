@@ -374,6 +374,24 @@ impl SettingsWindow {
         }
     }
 
+    /// Show or hide a syntax in Format ▸ Syntax — CotEditor's *Customize Syntax
+    /// Menu*. Hiding only drops the menu entry; a document already using the
+    /// syntax keeps highlighting with it.
+    fn set_syntax_visible(&mut self, name: String, visible: bool, cx: &mut Context<Self>) {
+        if self.edit_workspace(cx, move |workspace, window, cx| {
+            let hidden = &mut workspace.settings.hidden_syntaxes;
+            if visible {
+                hidden.retain(|existing| existing != &name);
+            } else if !hidden.iter().any(|existing| existing == &name) {
+                hidden.push(name.clone());
+            }
+            workspace.apply_settings(window, cx);
+            workspace.rebuild_menus(cx);
+        }) {
+            cx.notify();
+        }
+    }
+
     /// Commit the Window pane's size fields when editing ends.
     ///
     /// Upstream's text fields apply on end editing, and so do these: half a
@@ -2396,8 +2414,9 @@ impl SettingsWindow {
 
         // Upstream's `SyntaxListView`: a fixed 260 × 140 box, one row per
         // syntax. Its add/remove/edit accessories belong to CotEditor's syntax
-        // manager, which SubText does not have; the box is a list here, not a
-        // pair of buttons that would do nothing.
+        // manager, which SubText does not have; instead each row is the switch
+        // for CotEditor's *Customize Syntax Menu* — checking a syntax shows it
+        // in Format ▸ Syntax, unchecking hides it.
         let mut available = v_flex()
             .id("available-syntaxes")
             .w(rems(16.25))
@@ -2408,13 +2427,17 @@ impl SettingsWindow {
             .rounded_md()
             .border_1()
             .border_color(cx.theme().border);
+        let hidden = settings.hidden_syntaxes.clone();
         for name in &syntaxes {
+            let shown = !hidden.iter().any(|hidden| hidden == name);
+            let name_for_click = name.clone();
             available = available.child(
-                div()
-                    .px_2()
-                    .py_1()
-                    .text_sm()
-                    .child(SharedString::from(name.clone())),
+                Checkbox::new(SharedString::from(format!("syntax-visible:{name}")))
+                    .checked(shown)
+                    .label(SharedString::from(name.clone()))
+                    .on_click(cx.listener(move |this, checked, _, cx| {
+                        this.set_syntax_visible(name_for_click.clone(), *checked, cx);
+                    })),
             );
         }
 

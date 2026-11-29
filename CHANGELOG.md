@@ -19,6 +19,14 @@
   `latest_github_release` 与两个 release 类型，行为不变。
 - **技能同步到 v0.11.0**：`.agents/skills` 重新安装（仅 `coding-guides.md`、`usage.md`、
   `design-guides.md` 三个参考文件有更新），`skills-lock.json` 的 `ref` 改为 `v0.11.0`。
+- **语法定义同步到 CotEditor 7.2.0**：26 个落后的 `.cotsyntax` 包更新（提升高亮准确度与性能）；
+  核对上游 `Main.storyboard` 后确认菜单栏与 76 条快捷键与 7.2.0 完全一致。
+
+### 新增
+
+- **可隐藏语法菜单项（Customize Syntax Menu）**：Format 设置面板的「Available syntaxes」每行
+  变为开关，取消勾选的语法从 Format ▸ Syntax 菜单和工具栏语法弹层中移除；当前文档所用的
+  语法始终保留，隐藏只影响菜单、不影响已使用它的文档。对应 CotEditor 7.1 的同名功能。
 
 ---
 
