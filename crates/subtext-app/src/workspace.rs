@@ -2480,6 +2480,15 @@ impl Workspace {
         });
     }
 
+    /// CotEditor's two comment-insertion options, read where a comment command
+    /// runs.
+    pub(crate) fn comment_options(&self) -> textops::CommentOptions {
+        textops::CommentOptions {
+            insert_after_indent: self.settings.edit.inserts_comment_delimiters_after_indent,
+            append_space: self.settings.edit.appends_comment_spacer,
+        }
+    }
+
     /// Run a text operation over the active document's selection.
     ///
     /// The work is deferred to the end of the effect cycle so the editor's

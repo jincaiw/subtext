@@ -467,7 +467,7 @@ impl EditOptions {
             auto_trims_trailing_whitespace: false,
             trims_whitespace_only_lines: false,
             inserts_comment_delimiters_after_indent: true,
-            appends_comment_spacer: false,
+            appends_comment_spacer: true,
             auto_link_detection: true,
             highlight_braces: true,
             highlight_selection_instance: true,

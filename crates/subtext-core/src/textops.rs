@@ -349,16 +349,43 @@ fn map_selected_lines(
     }
 }
 
+/// How CotEditor spells comment insertion: whether the marker goes after the
+/// line's indentation, and whether a space follows it.
+#[derive(Clone, Copy, Debug)]
+pub struct CommentOptions {
+    pub insert_after_indent: bool,
+    pub append_space: bool,
+}
+
+impl Default for CommentOptions {
+    fn default() -> Self {
+        Self {
+            insert_after_indent: true,
+            append_space: true,
+        }
+    }
+}
+
+/// Toggle line or block comments with CotEditor's defaults.
+pub fn toggle_comment(
+    text: &str,
+    selection: &Range<usize>,
+    delimiters: &CommentDelimiters,
+) -> Edit {
+    toggle_comment_with(text, selection, delimiters, CommentOptions::default())
+}
+
 /// Toggle line or block comments over the selection.
 ///
 /// CotEditor's rule: if every selected line already carries the inline
 /// prefix, remove it; otherwise add it. When the syntax has no inline
 /// comment, the block delimiters are wrapped around the whole selection
 /// instead, and unwrapped if they are already there.
-pub fn toggle_comment(
+pub fn toggle_comment_with(
     text: &str,
     selection: &Range<usize>,
     delimiters: &CommentDelimiters,
+    options: CommentOptions,
 ) -> Edit {
     if let Some(inline) = &delimiters.inline {
         let (start, end) = (
@@ -391,16 +418,30 @@ pub fn toggle_comment(
                 let stripped = body[indent..]
                     .strip_prefix(inline.as_str())
                     .unwrap_or(&body[indent..]);
-                // also eat the single space CotEditor inserts after the marker
-                let stripped = stripped.strip_prefix(' ').unwrap_or(stripped);
+                // Remove the single space CotEditor puts after the marker only
+                // when that is configured.
+                let stripped = if options.append_space {
+                    stripped.strip_prefix(' ').unwrap_or(stripped)
+                } else {
+                    stripped
+                };
                 out.push_str(&body[..indent]);
                 out.push_str(stripped);
             } else {
                 let indent = body.len() - body.trim_start().len();
-                out.push_str(&body[..indent]);
-                out.push_str(inline);
-                out.push(' ');
-                out.push_str(&body[indent..]);
+                let marker = if options.append_space {
+                    format!("{inline} ")
+                } else {
+                    inline.to_string()
+                };
+                if options.insert_after_indent {
+                    out.push_str(&body[..indent]);
+                    out.push_str(&marker);
+                    out.push_str(&body[indent..]);
+                } else {
+                    out.push_str(&marker);
+                    out.push_str(body);
+                }
             }
             out.push_str(newline);
         }
@@ -2864,6 +2905,38 @@ mod tests {
             toggle_comment(text, &all(text), &delimiters).text,
             "# def f():\n    # return 1"
         );
+    }
+
+    /// The two Edit-pane comment options: no spacer puts the marker tight
+    /// against the text, and disabling "after indentation" puts it before the
+    /// indent instead of after.
+    #[test]
+    fn comment_options_control_spacer_and_indent() {
+        let delimiters = CommentDelimiters {
+            inline: Some("//".into()),
+            block: None,
+        };
+        let text = "  x";
+        let no_space = toggle_comment_with(
+            text,
+            &all(text),
+            &delimiters,
+            CommentOptions {
+                insert_after_indent: true,
+                append_space: false,
+            },
+        );
+        assert_eq!(no_space.text, "  //x");
+        let before_indent = toggle_comment_with(
+            text,
+            &all(text),
+            &delimiters,
+            CommentOptions {
+                insert_after_indent: false,
+                append_space: true,
+            },
+        );
+        assert_eq!(before_indent.text, "//   x");
     }
 
     #[test]

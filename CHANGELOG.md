@@ -46,6 +46,9 @@
 
 ### 修复
 
+- **注释插入的两个选项现在生效**：Edit 面板的「Insert comment delimiters after indent」与
+  「Add a space to comment delimiters」此前被硬编码（总是加空格、总在缩进后）；现按设置调整，
+  且默认「加空格」改为 **true** 以对齐 CotEditor 默认。
 - **Appearance ▸ System/Light/Dark 现在生效**：此前该单选只写设置、不改变界面；现按
   `document_appearance` 选择组件主题模式（System 跟随主题，Light/Dark 强制），并在设置变化时
   重新投影。原生窗口外观仍随系统（公开 API 无 per-window setter）。

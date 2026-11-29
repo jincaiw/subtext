@@ -288,28 +288,40 @@ impl Workspace {
             }
 
             // ---- text --------------------------------------------------
-            "ToggleComment" => self.text_op(window, cx, |text, selection, delimiters| {
-                textops::toggle_comment(text, selection, delimiters)
-            }),
-            "InlineCommentOut" => self.text_op(window, cx, |text, selection, delimiters| {
-                let inline = textops::CommentDelimiters {
-                    inline: delimiters.inline.clone(),
-                    block: None,
-                };
-                textops::toggle_comment(text, selection, &inline)
-            }),
-            "BlockCommentOut" => self.text_op(window, cx, |text, selection, delimiters| {
-                let block = textops::CommentDelimiters {
-                    inline: None,
-                    block: delimiters.block.clone(),
-                };
-                textops::toggle_comment(text, selection, &block)
-            }),
-            "Uncomment" => self.text_op(window, cx, |text, selection, delimiters| {
-                // Uncomment is Toggle Comment applied to already-commented
-                // lines, which is exactly what the toggle does.
-                textops::toggle_comment(text, selection, delimiters)
-            }),
+            "ToggleComment" => {
+                let options = self.comment_options();
+                self.text_op(window, cx, move |text, selection, delimiters| {
+                    textops::toggle_comment_with(text, selection, delimiters, options)
+                })
+            }
+            "InlineCommentOut" => {
+                let options = self.comment_options();
+                self.text_op(window, cx, move |text, selection, delimiters| {
+                    let inline = textops::CommentDelimiters {
+                        inline: delimiters.inline.clone(),
+                        block: None,
+                    };
+                    textops::toggle_comment_with(text, selection, &inline, options)
+                })
+            }
+            "BlockCommentOut" => {
+                let options = self.comment_options();
+                self.text_op(window, cx, move |text, selection, delimiters| {
+                    let block = textops::CommentDelimiters {
+                        inline: None,
+                        block: delimiters.block.clone(),
+                    };
+                    textops::toggle_comment_with(text, selection, &block, options)
+                })
+            }
+            "Uncomment" => {
+                let options = self.comment_options();
+                self.text_op(window, cx, move |text, selection, delimiters| {
+                    // Uncomment is Toggle Comment applied to already-commented
+                    // lines, which is exactly what the toggle does.
+                    textops::toggle_comment_with(text, selection, delimiters, options)
+                })
+            }
             "ShiftRight" => {
                 let indent = self.settings.indent_unit();
                 self.text_op(window, cx, move |text, selection, _| {
