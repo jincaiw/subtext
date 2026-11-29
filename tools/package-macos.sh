@@ -242,8 +242,20 @@ make_dmg() {
         rm -f "$DMG"
         if [ "$attempt" -ge 3 ]; then
             rm -rf "$stage"
-            echo "error: hdiutil create failed $attempt times" >&2
-            return 1
+            # A DMG needs to attach a disk image, which some sandboxes and
+            # locked-down CI runners forbid outright ("operation not permitted")
+            # even though the .app and .zip are perfectly good. The DMG is a
+            # convenience over the zip, so a machine that cannot make one warns
+            # and keeps the artifacts that did build — unless
+            # SUBTEXT_REQUIRE_DMG says the release needs it.
+            if [ -n "${SUBTEXT_REQUIRE_DMG:-}" ]; then
+                echo "error: hdiutil create failed $attempt times (SUBTEXT_REQUIRE_DMG set)" >&2
+                return 1
+            fi
+            echo "warning: could not build the DMG here (hdiutil unavailable in this" >&2
+            echo "         environment); the .app and .zip above are complete. Set" >&2
+            echo "         SUBTEXT_REQUIRE_DMG=1 to make this fatal." >&2
+            return 0
         fi
         attempt=$((attempt + 1))
         echo "hdiutil failed; retrying ($attempt/3)" >&2
@@ -278,5 +290,7 @@ echo
 echo "done."
 echo "  bundle:  $APP"
 echo "  archive: $ZIP"
-echo "  disk:    $DMG"
+if [ -f "$DMG" ]; then
+    echo "  disk:    $DMG"
+fi
 echo "  run:     open '$APP'"

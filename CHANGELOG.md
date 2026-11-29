@@ -58,6 +58,9 @@
 
 ### 修复
 
+- **打包：DMG 在受限环境优雅降级**：当 `hdiutil` 不可用（沙箱/受限 CI 会拒绝挂载镜像）时，
+  `tools/package-macos.sh` 现在打印警告并保留已生成的 `.app` 与 `.zip`，不再整体失败；
+  设置 `SUBTEXT_REQUIRE_DMG=1` 可恢复为强制失败（正式发布用）。
 - **「文件被其他程序修改」选项在保存时生效**：此前 `document_conflict_option` 无效。现保存时若发现
   磁盘文件已变：*Keep SubText's version* 直接覆盖（默认，行为不变），*Update to modified version*
   从磁盘重载该文档，*Ask how to resolve* 中止保存并在状态栏提示（再次保存即覆盖，或用 Revert 重载）。
