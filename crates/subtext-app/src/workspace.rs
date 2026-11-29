@@ -4268,7 +4268,10 @@ impl Workspace {
             return;
         }
         self.matching_bracket = pair.clone();
-        if let Some(range) = pair {
+        // *Highlight braces* gates the matching-brace cue. The pair is still
+        // tracked so turning the setting back on does not wait for the caret to
+        // leave and re-enter it.
+        if let Some(range) = pair.filter(|_| self.settings.edit.highlight_braces) {
             self.flash_find_indicator(range, cx);
         }
     }
