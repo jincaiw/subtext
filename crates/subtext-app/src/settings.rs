@@ -1013,6 +1013,18 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Serialise the settings for the General pane's *Export…* — a portable
+    /// JSON copy the user can keep or move to another Mac, as CotEditor's
+    /// settings export does.
+    pub fn to_portable_json(&self) -> Result<Vec<u8>, serde_json::Error> {
+        serde_json::to_vec_pretty(self)
+    }
+
+    /// Parse a settings file chosen by *Import…*.
+    pub fn from_portable_json(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        serde_json::from_slice(bytes)
+    }
+
     /// The encoding new documents are created with.
     pub fn encoding(&self) -> TextEncoding {
         self.default_file_encoding().encoding
@@ -1506,6 +1518,20 @@ mod tests {
                 width: 4
             })
         );
+    }
+
+    /// The General pane's *Export…* and *Import…* are a round trip through the
+    /// portable JSON, so a copy imported on another machine is the same settings.
+    #[test]
+    fn portable_settings_json_round_trips() {
+        let mut settings = Settings::default();
+        settings.edit.tab_width = 8;
+        settings
+            .command_shortcuts
+            .insert("File > Save".into(), "ctrl-shift-s".into());
+        let bytes = settings.to_portable_json().expect("serialisable");
+        let restored = Settings::from_portable_json(&bytes).expect("parses");
+        assert_eq!(restored, settings);
     }
 
     #[test]

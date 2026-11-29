@@ -156,6 +156,8 @@ pub struct SettingsWindow {
     command_shortcut_error: Option<String>,
     /// One snapshot per command-shortcut edit, newest last, for the pane's Undo.
     shortcut_undo: Vec<std::collections::BTreeMap<String, String>>,
+    /// The result of the last settings export/import, shown under the buttons.
+    transfer_message: Option<String>,
     /// Row identity for both tables, monotonic for the life of the window.
     next_row_id: u64,
     /// The Window pane's two size fields.
@@ -233,6 +235,7 @@ impl SettingsWindow {
             snippet_error: None,
             command_shortcut_error: None,
             shortcut_undo: Vec::new(),
+            transfer_message: None,
             next_row_id: 1,
             window_width: window_width.clone(),
             window_height: window_height.clone(),
@@ -396,6 +399,93 @@ impl SettingsWindow {
         }) {
             cx.notify();
         }
+    }
+
+    /// General pane *Export…*: write a portable settings copy to a chosen file.
+    fn export_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let settings = self.settings(cx);
+        let directory = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
+        let suggested = "SubText Settings.json".to_string();
+        let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
+        let handle = window.window_handle();
+        let this = cx.entity().downgrade();
+        cx.spawn(async move |_, cx| {
+            let Ok(Ok(Some(path))) = receiver.await else {
+                return;
+            };
+            let message = match settings
+                .to_portable_json()
+                .map_err(|error| error.to_string())
+                .and_then(|bytes| std::fs::write(&path, bytes).map_err(|error| error.to_string()))
+            {
+                Ok(()) => format!("Exported settings to {}", path.display()),
+                Err(error) => format!("Export failed: {error}"),
+            };
+            let _ = handle.update(cx, move |_, _, cx| {
+                this.update(cx, |this, cx| this.note_transfer(message, cx))
+                    .ok();
+            });
+        })
+        .detach();
+    }
+
+    /// General pane *Import…*: replace the settings with a chosen file's.
+    fn import_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Import".into()),
+        });
+        let handle = window.window_handle();
+        let workspace = self.workspace.clone();
+        let this = cx.entity().downgrade();
+        cx.spawn(async move |_, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let message = match std::fs::read(&path)
+                .map_err(|error| format!("Read failed: {error}"))
+                .and_then(|bytes| {
+                    Settings::from_portable_json(&bytes)
+                        .map_err(|error| format!("Invalid settings file: {error}"))
+                }) {
+                Err(error) => error,
+                Ok(imported) => {
+                    let shown = path.display().to_string();
+                    let applied = handle
+                        .update(cx, move |_, window, cx| {
+                            workspace
+                                .update(cx, |workspace, cx| {
+                                    workspace.settings = imported;
+                                    workspace.apply_settings(window, cx);
+                                    workspace.rebuild_menus(cx);
+                                    let _ = workspace.settings.save();
+                                })
+                                .is_ok()
+                        })
+                        .unwrap_or(false);
+                    if applied {
+                        format!("Imported settings from {shown}")
+                    } else {
+                        "Import failed.".to_string()
+                    }
+                }
+            };
+            let _ = handle.update(cx, move |_, _, cx| {
+                this.update(cx, |this, cx| this.note_transfer(message, cx))
+                    .ok();
+            });
+        })
+        .detach();
+    }
+
+    fn note_transfer(&mut self, message: String, cx: &mut Context<Self>) {
+        self.transfer_message = Some(message);
+        cx.notify();
     }
 
     /// Commit the Window pane's size fields when editing ends.
@@ -924,7 +1014,7 @@ impl SettingsWindow {
                     ))),
             );
 
-        let transfers = v_flex()
+        let mut transfers = v_flex()
             .gap_1()
             .child(
                 h_flex()
@@ -933,19 +1023,29 @@ impl SettingsWindow {
                         Button::new("settings-export")
                             .small()
                             .label(localization::t("Export…"))
-                            .disabled(true),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.export_settings(window, cx)),
+                            ),
                     )
                     .child(
                         Button::new("settings-import")
                             .small()
                             .label(localization::t("Import…"))
-                            .disabled(true),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.import_settings(window, cx)),
+                            ),
                     ),
             )
-            .child(note(localization::t("Not implemented yet. The settings file can be edited directly, at the path below."),
+            .child(note(
+                localization::t(
+                    "Export a portable copy of these settings, or import one from a file.",
+                ),
                 cx,
             ))
             .child(note(Settings::path().display().to_string(), cx));
+        if let Some(message) = &self.transfer_message {
+            transfers = transfers.child(note(SharedString::from(message.clone()), cx));
+        }
 
         let warnings = v_flex()
             .gap_1()

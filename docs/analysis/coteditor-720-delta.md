@@ -77,7 +77,7 @@
 | iCloud 设置副本（General，「Keep a copy in iCloud」） | 7.2.0 | macOS 专属 | — | 不移植 |
 | Shortcuts 面板：菜单命令快捷键可自定义、单项恢复默认、恢复全部、撤销 | 7.2.0 | 可移植 | ✅ 已实现（对话框输入 + 冲突校验；生成表新增 bindings_with_overrides） | ✅ |
 | Shortcuts：`文本编辑命令`（移动光标/删除等）也可自定义 | 7.2.0 | 可移植 | 未纳入（这些不是菜单 action，需另一套键位覆盖） | 待做 |
-| 设置导入/导出从 File 菜单移到 General 面板 | 7.2.0 | 可移植 | 待核（原位置） | 待做 |
+| 设置导入/导出从 File 菜单移到 General 面板 | 7.2.0 | 可移植 | ✅ 已实现：General 面板 Export…/Import… 用系统文件对话框导出/导入可移植 JSON | ✅ |
 | Donation 移到独立窗口 | 7.2.0 | — | 已有 DonationView | ✅ |
 | 行为：Ctrl-Opt-F/B 把 . , : 当词分隔；Delete 只删自动插入的括号；文件夹搜索 ^$ 逐行 | 7.2.0 | 可移植 | 待核 | 待做 |
 | 匈牙利语本地化 | 7.2.0 | 可移植 | 缺 | 待做（可选） |
