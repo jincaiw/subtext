@@ -984,15 +984,14 @@ impl SettingsWindow {
                         });
                     })),
             )
-            // Upstream's note describes autosaving and version history, which
-            // is a system feature (`NSDocument` + NSDocumentController's
-            // versions menu). The toggle is stored like every other preference,
-            // but nothing reads it yet, so the sentence above it has to say that
-            // rather than promise a Revert To item that lists one version.
+            // Upstream's note describes autosaving and version history. SubText
+            // saves in place a couple of seconds after the last edit but keeps no
+            // version store, so the sentence says that rather than promise a
+            // Revert To list it cannot show.
             .child(div().pl_5().child(note(
                 localization::t(
-                    "Not implemented yet. SubText writes a file only when you save, and \
-                         keeps no earlier versions to revert to.",
+                    "SubText saves the file in place a couple of seconds after the last edit. \
+                         It keeps no earlier versions to revert to.",
                 ),
                 cx,
             )));
@@ -1070,8 +1069,8 @@ impl SettingsWindow {
             )
             .child(note(
                 localization::t(
-                    "Not implemented yet. CotEditor lets you switch off each dialog it can show; \
-                     SubText shows no such dialogs.",
+                    "CotEditor manages each warning here; SubText has no per-warning settings UI \
+                     yet. The inconsistent-line-endings notice is toggled in General.",
                 ),
                 cx,
             ));
