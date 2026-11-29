@@ -1201,6 +1201,47 @@ fn importing_an_invalid_file_leaves_settings_unchanged(cx: &mut TestAppContext) 
     assert_eq!(after, before, "a malformed import must not change settings");
 }
 
+/// A document opened by rmate shows its remote text, and in-place saving is
+/// refused (Save As still works) rather than writing to a local path.
+#[gpui_kit::test]
+fn rmate_file_opens_and_in_place_save_is_refused(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "rmate-open", "");
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.open_remote_file(
+                "/tmp/remote-note.txt".to_string(),
+                "hello remote".to_string(),
+                window,
+                cx,
+            );
+        });
+    })
+    .expect("open remote file");
+    cx.run_until_parked();
+
+    let text = cx
+        .update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)))
+        .unwrap_or_default();
+    assert_eq!(text, "hello remote");
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.dispatch("SaveDocument", window, cx);
+        });
+    })
+    .expect("save");
+    cx.run_until_parked();
+
+    let message = cx
+        .update(|cx| workspace.read(cx).status_message())
+        .unwrap_or_default();
+    assert!(
+        message.contains("Remote") || message.contains("rmate"),
+        "in-place save of a remote file should be refused, got {message:?}"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]

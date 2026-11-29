@@ -3878,9 +3878,9 @@ impl SettingsWindow {
             )
             .child(div().pl_5().child(note(
                 localization::t(
-                    "Allow remote files to be opened in SubText over the rmate protocol. The \
-                         port is stored, but the listener is not implemented yet: no socket is \
-                         opened and no remote file can be received.",
+                    "Allow remote files to be opened in SubText over the rmate protocol. \
+                         Incoming files open as documents; saving changes back to the remote host \
+                         is not supported yet.",
                 ),
                 cx,
             )));

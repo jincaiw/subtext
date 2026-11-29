@@ -28,6 +28,8 @@
 
 ### 新增
 
+- **rmate 远程文件接收（只读打开）**：Integration 面板开启后，rmate 客户端送来的文件会在 SubText 中
+  作为文档打开（显示远程文件名）。**回写远程主机尚未支持**，原地保存会被拒绝并提示（可用另存为）。
 - **开文档到标签页/新窗口（Open documents in tabs）**：Window 面板该选项的 *Never* 生效——已有文档的
   窗口中再打开文件会开**新窗口**而非新标签；其余选项遵循标签页行为。
 - **内嵌语言高亮（tree-sitter injections）**：按各语法的 `injections.scm` 叠加子语言高亮——

@@ -307,6 +307,9 @@ pub struct OpenDocument {
     /// menu's Tab Width/Expand Tabs. Sits between a mode's override and the Edit
     /// pane's defaults.
     pub indent_override: Option<(bool, usize)>,
+    /// Opened by the rmate remote-edit server. In-place saving is not supported
+    /// yet, so it is refused rather than written to a local path.
+    pub remote: bool,
     /// The status bar's three counts, kept from the last time the text changed.
     ///
     /// Counting a megabyte of text takes 24 ms in release — and the status bar
@@ -1287,6 +1290,7 @@ impl Workspace {
             this.remember_window_size(window, cx);
         }));
 
+        this.start_rmate(window, cx);
         this
     }
 
@@ -1598,6 +1602,7 @@ impl Workspace {
             syntax: SharedString::from(syntax_name),
             modified_on_disk: false,
             indent_override,
+            remote: false,
             // Filled on the first repaint: `push_document` has just read the
             // text, and counting it there would put a megabyte's worth of work
             // in front of the window appearing.
@@ -1618,6 +1623,81 @@ impl Workspace {
         self.focus_active_editor(window, cx);
         self.apply_overscroll_when_settled(window, cx);
         cx.notify();
+    }
+
+    /// Open a file offered by the rmate server as a remote document.
+    pub fn open_remote_file(
+        &mut self,
+        path: String,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let decoded = subtext_core::encoding::DecodedFile {
+            text,
+            encoding: subtext_core::encoding::TextEncoding::UTF8,
+            bom: subtext_core::encoding::Bom::None,
+            detection: subtext_core::encoding::Detection::Default,
+        };
+        let document =
+            subtext_core::Document::from_decoded(Some(std::path::PathBuf::from(&path)), decoded);
+        let syntax = self
+            .syntaxes
+            .syntax_for_path(std::path::Path::new(&path))
+            .name
+            .clone();
+        self.push_document(document, syntax, window, cx);
+        if let Some(document) = self.documents.get_mut(self.active) {
+            document.remote = true;
+        }
+        self.set_status(
+            localization::tf("Opened remote file via rmate: {}", &[&path]),
+            cx,
+        );
+    }
+
+    /// Start the rmate listener when the Integration pane turns it on, and poll
+    /// its channel on the UI thread to open each offered file.
+    fn start_rmate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.settings.enables_remote_editing {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        if crate::rmate::start(self.settings.remote_editing_port, tx).is_err() {
+            return;
+        }
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(200))
+                    .await;
+                let mut files = Vec::new();
+                while let Ok(file) = rx.try_recv() {
+                    files.push(file);
+                }
+                if files.is_empty() {
+                    if this.update(cx, |_, _| {}).is_err() {
+                        break;
+                    }
+                    continue;
+                }
+                let alive = handle
+                    .update(cx, |_, window, cx| {
+                        this.update(cx, |workspace, cx| {
+                            for file in files {
+                                workspace.open_remote_file(file.path, file.text, window, cx);
+                            }
+                        })
+                        .is_ok()
+                    })
+                    .unwrap_or(false);
+                if !alive {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     /// Put the caret in the active document's focused pane.
@@ -2192,6 +2272,16 @@ impl Workspace {
         let Some(index) = self.find_document(id) else {
             return;
         };
+
+        // rmate files have no local path to write: saving in place would either
+        // fail or hit an unrelated file, so say so instead. Save As still works.
+        if self.documents[index].remote && !as_new_path {
+            self.set_status(
+                localization::t("Remote (rmate) files cannot be saved in place yet"),
+                cx,
+            );
+            return;
+        }
 
         // CotEditor's *When document is changed by another application* option.
         // There is no file watcher; the check runs when a save would write over
