@@ -20,9 +20,11 @@ from __future__ import annotations
 
 import math
 import os
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -240,10 +242,18 @@ def main():
     icns = os.path.join(OUT, "SubText.icns")
     if sys.platform == "darwin":
         print(f"==> iconutil -> {icns}")
-        subprocess.run(
-            ["iconutil", "-c", "icns", ICONSET, "-o", icns],
-            check=True,
-        )
+        # iconutil refuses to write its output onto some external/network
+        # volumes (it needs extended attributes the volume rejects, and reports
+        # only "Failed to generate ICNS."). Build it in the system temp
+        # directory, then copy the bytes into place — reading the .iconset
+        # from the volume is fine, only writing the .icns is not.
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = os.path.join(tmp, "SubText.icns")
+            subprocess.run(
+                ["iconutil", "-c", "icns", ICONSET, "-o", staged],
+                check=True,
+            )
+            shutil.copyfile(staged, icns)
         print(f"    {os.path.getsize(icns)} bytes")
     else:
         print("note: iconutil is macOS-only; the .iconset is ready to convert elsewhere")
