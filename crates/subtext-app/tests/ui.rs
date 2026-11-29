@@ -951,6 +951,53 @@ fn auto_indent_indents_the_line_after_an_open_brace(cx: &mut TestAppContext) {
     .expect("type with auto indent on");
 }
 
+/// The Edit pane's two comment options reach the actual comment command:
+/// default inserts after the indentation with a space; both off puts the marker
+/// tight against the text before the indentation.
+#[gpui_kit::test]
+fn comment_insertion_honours_its_two_options(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "comment-options", "  a\n");
+    let text_now = |cx: &mut TestAppContext| {
+        cx.update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)))
+            .unwrap_or_default()
+    };
+    let toggle = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            workspace.update(cx, |workspace, cx| {
+                workspace.dispatch("ToggleComment", window, cx);
+            });
+        })
+        .expect("toggle");
+        cx.run_until_parked();
+    };
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.set_syntax("Rust", window, cx));
+    })
+    .expect("set syntax");
+
+    // Default: after the indentation, with a space.
+    toggle(cx);
+    assert_eq!(text_now(cx), "  // a\n", "default comment insertion");
+
+    // Remove it again.
+    toggle(cx);
+    assert_eq!(text_now(cx), "  a\n");
+
+    // Both options off: marker before the indent, no space.
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.edit.appends_comment_spacer = false;
+            workspace
+                .settings
+                .edit
+                .inserts_comment_delimiters_after_indent = false;
+        })
+    });
+    toggle(cx);
+    assert_eq!(text_now(cx), "//  a\n", "marker before indent, no space");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
