@@ -259,11 +259,22 @@ struct Pane {
     /// flash is a moment, the marks last as long as the thing that asked for
     /// them.
     marks: gpui_kit::base::input::TextDecorationCollection,
+    /// The collection the selection-instance highlights paint into.
+    ///
+    /// A third collection, separate from `marks`, so highlighting the selected
+    /// text's instances never clears the find/warning marks and vice versa.
+    instances: gpui_kit::base::input::TextDecorationCollection,
     _subscription: Subscription,
     /// The editor's repaint observer, which is how caret and selection moves
     /// reach the menu bar.
     _observed: Subscription,
 }
+
+/// Cap on how many instances are painted, so a one-letter selection in a huge
+/// file cannot ask for an unbounded decoration list.
+const INSTANCE_HIGHLIGHT_LIMIT: usize = 5000;
+/// A selected string longer than this is not treated as an instance needle.
+const INSTANCE_SELECTION_LIMIT: usize = 200;
 
 /// How large a buffer can be before the navigation bar stops extracting its
 /// outline inside a frame.
@@ -815,6 +826,17 @@ pub struct Workspace {
     /// Upstream cancels and restarts its `findTask` on every keystroke in the
     /// find field; a `Task` dropped is a task cancelled.
     incremental_auto: Option<gpui_kit::Task<()>>,
+    /// The pending *highlight instances of selected text* timer.
+    ///
+    /// Replacing it cancels the previous timer, like the find debouncer.
+    instance_task: Option<gpui_kit::Task<()>>,
+    /// The selection the pending/applied instance highlight was asked for.
+    instance_selection: Option<Range<usize>>,
+    /// A generation so a superseded timer does not paint a stale selection.
+    instance_generation: u64,
+    /// The ranges currently painted by the instance highlight, so clearing is
+    /// skipped when there is nothing to clear.
+    instance_ranges: Vec<Range<usize>>,
     /// The incompatible-character scan, memoised.
     ///
     /// The scan is a codec round trip per chunk, so it cannot run on every
@@ -1174,6 +1196,10 @@ impl Workspace {
             completion_auto: None,
             find_indicator: 0,
             incremental_auto: None,
+            instance_task: None,
+            instance_selection: None,
+            instance_generation: 0,
+            instance_ranges: Vec::new(),
             incompatible_cache: std::cell::RefCell::new(None),
             outline_generation: 0,
             menu_gates: menus::MenuGates {
@@ -1649,11 +1675,15 @@ impl Workspace {
         let marks = editor.update(cx, |state, cx| {
             state.create_decorations_collection(Vec::new(), cx)
         });
+        let instances = editor.update(cx, |state, cx| {
+            state.create_decorations_collection(Vec::new(), cx)
+        });
         let (subscription, observed) = self.subscribe_pane(&editor, window, cx);
         Pane {
             editor,
             indicator,
             marks,
+            instances,
             _subscription: subscription,
             _observed: observed,
         }
@@ -1690,6 +1720,7 @@ impl Workspace {
                     // change, not only on an edit — and the editor notifies on
                     // exactly that (see the note above).
                     workspace.flash_matching_bracket(cx);
+                    workspace.refresh_selection_instances(cx);
                 })
                 .ok();
             });
@@ -4062,6 +4093,137 @@ impl Workspace {
     fn clear_editor_marks(&mut self, cx: &mut Context<Self>) {
         if let Some(marks) = self.marks_collection() {
             marks.clear(cx);
+        }
+    }
+    /// The active pane's instance-highlight collection.
+    fn instances_collection(&self) -> Option<gpui_kit::base::input::TextDecorationCollection> {
+        self.documents
+            .get(self.active)
+            .map(|document| document.panes[document.active_pane].instances.clone())
+    }
+
+    /// Paint the ranges with the selection-instance tint.
+    fn set_editor_instances(&mut self, ranges: &[Range<usize>], cx: &mut Context<Self>) {
+        let style = gpui_kit::HighlightStyle {
+            background_color: Some(cx.theme().yellow),
+            ..Default::default()
+        };
+        let Some(collection) = self.instances_collection() else {
+            return;
+        };
+        collection.set(
+            ranges
+                .iter()
+                .cloned()
+                .map(|range| gpui_kit::base::input::TextDecoration::new(range, style))
+                .collect(),
+            cx,
+        );
+        self.instance_ranges = ranges.to_vec();
+    }
+
+    /// Drop the instance highlights, if any are painted.
+    fn clear_editor_instances(&mut self, cx: &mut Context<Self>) {
+        if self.instance_ranges.is_empty() {
+            return;
+        }
+        if let Some(collection) = self.instances_collection() {
+            collection.clear(cx);
+        }
+        self.instance_ranges.clear();
+    }
+
+    /// Every occurrence of the selected text but the selection itself, left to
+    /// right and non-overlapping, capped at INSTANCE_HIGHLIGHT_LIMIT.
+    fn instance_ranges(text: &str, selection: &Range<usize>) -> Vec<Range<usize>> {
+        let Some(needle) = text.get(selection.clone()) else {
+            return Vec::new();
+        };
+        if needle.is_empty() {
+            return Vec::new();
+        }
+        text.match_indices(needle)
+            .map(|(start, _)| start..start + needle.len())
+            .filter(|range| range != selection)
+            .take(INSTANCE_HIGHLIGHT_LIMIT)
+            .collect()
+    }
+
+    /// CotEditor's invalidateInstanceHighlights + delayed highlightInstances.
+    ///
+    /// Runs on every selection change (the editor repaints, and the pane's
+    /// observer defers to here). Schedules a timer that paints every instance of
+    /// the selected text after the settings' delay, replacing any timer still
+    /// pending; a superseded timer is dropped (cancelled), so only the newest
+    /// selection paints.
+    fn refresh_selection_instances(&mut self, cx: &mut Context<Self>) {
+        if !self.settings.edit.highlight_selection_instance {
+            self.instance_task = None;
+            self.instance_selection = None;
+            self.clear_editor_instances(cx);
+            return;
+        }
+        let selection = self.active_selection(cx);
+        // The same selection as the last request keeps its pending/applied paint.
+        if !selection.is_empty() && self.instance_selection.as_ref() == Some(&selection) {
+            return;
+        }
+        let qualifies = !selection.is_empty()
+            && selection.end.saturating_sub(selection.start) <= INSTANCE_SELECTION_LIMIT
+            && self
+                .active_text(cx)
+                .and_then(|text| {
+                    text.get(selection.clone())
+                        .map(|selected| !selected.chars().any(char::is_whitespace))
+                })
+                .unwrap_or(false);
+        if !qualifies {
+            self.instance_task = None;
+            self.instance_selection = None;
+            self.clear_editor_instances(cx);
+            return;
+        }
+        self.instance_selection = Some(selection);
+        self.instance_generation = self.instance_generation.wrapping_add(1);
+        let generation = self.instance_generation;
+        let delay = self
+            .settings
+            .edit
+            .selection_instance_highlight_delay
+            .max(0.0);
+        self.instance_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs_f32(delay))
+                .await;
+            this.update(cx, |workspace, cx| {
+                workspace.apply_instance_highlight(generation, cx);
+            })
+            .ok();
+        }));
+    }
+
+    /// The timer's callback: paint the instances if it is still the newest
+    /// selection and the settings still ask for them.
+    fn apply_instance_highlight(&mut self, generation: u64, cx: &mut Context<Self>) {
+        if generation != self.instance_generation
+            || !self.settings.edit.highlight_selection_instance
+        {
+            return;
+        }
+        let Some(expected) = self.instance_selection.clone() else {
+            return;
+        };
+        if self.active_selection(cx) != expected {
+            return;
+        }
+        let Some(text) = self.active_text(cx) else {
+            return;
+        };
+        let ranges = Self::instance_ranges(&text, &expected);
+        if ranges.is_empty() {
+            self.clear_editor_instances(cx);
+        } else {
+            self.set_editor_instances(&ranges, cx);
         }
     }
 
@@ -12291,6 +12453,20 @@ mod tests {
         assert_eq!((walk.top, walk.bottom), (1, 2));
 
         assert_eq!(column_target(text, walk, 4, true), None, "no line above");
+    }
+
+    /// The instance highlight finds every occurrence of the selected text but
+    /// the selection itself, left to right.
+    #[test]
+    fn instance_ranges_skip_the_selection_and_find_every_occurrence() {
+        let text = "let x = x + x;";
+        // The first "x" (byte 4) is the selection; the other two are instances.
+        assert_eq!(
+            Workspace::instance_ranges(text, &(4..5)),
+            vec![8..9, 12..13]
+        );
+        // A selection that occurs only once has no other instance.
+        assert!(Workspace::instance_ranges(text, &(0..3)).is_empty());
     }
 
     #[test]

@@ -451,8 +451,8 @@ impl EditOptions {
             appends_comment_spacer: false,
             auto_link_detection: true,
             highlight_braces: true,
-            highlight_selection_instance: false,
-            selection_instance_highlight_delay: 0.25,
+            highlight_selection_instance: true,
+            selection_instance_highlight_delay: 0.5,
             save_utf8_bom: false,
             editable: true,
         }

@@ -28,6 +28,9 @@
 
 ### 新增
 
+- **高亮所选文本的全部实例（Highlight instances of selected text）**：此前 Edit 面板已有开关与
+  Delay 却无行为；现补上——选中单词后在设定延迟（默认 0.5s）内高亮全文所有同名实例，用独立
+  装饰集合绘制，不影响查找/警告标记；默认值对齐 CotEditor（开启、0.5s）。
 - **可隐藏语法菜单项（Customize Syntax Menu）**：Format 设置面板的「Available syntaxes」每行
   变为开关，取消勾选的语法从 Format ▸ Syntax 菜单和工具栏语法弹层中移除；当前文档所用的
   语法始终保留，隐藏只影响菜单、不影响已使用它的文档。对应 CotEditor 7.1 的同名功能。
