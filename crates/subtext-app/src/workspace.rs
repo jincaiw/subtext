@@ -380,7 +380,8 @@ impl OpenDocument {
 
     /// Which of the two Appearance fonts this window draws with.
     fn type_in_use(&self, settings: &Settings) -> FontType {
-        self.font_type.unwrap_or(settings.mode.font_type)
+        self.font_type
+            .unwrap_or(settings.mode_for(Some(self.syntax.as_ref())).font_type)
     }
 
     /// The Appearance pane's family, size and ligature flag for the font type
@@ -2522,6 +2523,18 @@ impl Workspace {
 
     fn active_document(&self) -> Option<&OpenDocument> {
         self.documents.get(self.active)
+    }
+
+    /// The active document's syntax name, if a document is open.
+    fn active_syntax(&self) -> Option<String> {
+        self.active_document()
+            .map(|document| document.syntax.to_string())
+    }
+
+    /// The indentation unit the active document's mode uses.
+    pub(crate) fn indent_unit_for_active(&self) -> String {
+        self.settings
+            .indent_unit_for(self.active_syntax().as_deref())
     }
 
     fn set_status(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
@@ -5904,7 +5917,8 @@ impl Workspace {
 
     /// Step through the tab widths CotEditor offers: 2, 4, 8.
     pub fn cycle_tab_width(&mut self, cx: &mut Context<Self>) {
-        let width = match self.settings.tab_width {
+        let syntax = self.active_syntax();
+        let width = match self.settings.effective_indentation_for(syntax.as_deref()).1 {
             2 => 4,
             4 => 8,
             _ => 2,
@@ -5918,19 +5932,20 @@ impl Workspace {
     /// offers (2, 4, 8); *Custom…* still cycles, which is what the Format menu
     /// does until there is a custom-width sheet.
     pub fn set_tab_width(&mut self, width: usize, cx: &mut Context<Self>) {
-        let uses_spaces = self.settings.uses_spaces_for_indentation;
-        self.settings.set_effective_indentation(uses_spaces, width);
+        let syntax = self.active_syntax();
+        let uses_spaces = self.settings.effective_indentation_for(syntax.as_deref()).0;
+        self.settings
+            .set_effective_indentation_for(syntax.as_deref(), uses_spaces, width);
         let _ = self.settings.save();
-        self.set_status(
-            localization::tf("Tab width: {}", &[&self.settings.tab_width]),
-            cx,
-        );
+        self.set_status(localization::tf("Tab width: {}", &[&width]), cx);
     }
 
     pub fn toggle_auto_expand_tabs(&mut self, cx: &mut Context<Self>) {
-        let uses_spaces = !self.settings.uses_spaces_for_indentation;
-        let width = self.settings.tab_width;
-        self.settings.set_effective_indentation(uses_spaces, width);
+        let syntax = self.active_syntax();
+        let (uses_spaces, width) = self.settings.effective_indentation_for(syntax.as_deref());
+        let uses_spaces = !uses_spaces;
+        self.settings
+            .set_effective_indentation_for(syntax.as_deref(), uses_spaces, width);
         let _ = self.settings.save();
         self.set_status(
             if uses_spaces {
@@ -6487,10 +6502,12 @@ impl Workspace {
 
     /// Which sources the Mode pane has switched on.
     fn completion_sources(&self) -> completion::CompletionSources {
+        let syntax = self.active_syntax();
+        let mode = self.settings.mode_for(syntax.as_deref());
         completion::CompletionSources {
-            standard: self.settings.mode.completion_standard_words,
-            document: self.settings.mode.completion_document_words,
-            syntax: self.settings.mode.completion_syntax_words,
+            standard: mode.completion_standard_words,
+            document: mode.completion_document_words,
+            syntax: mode.completion_syntax_words,
         }
     }
 
@@ -6513,7 +6530,13 @@ impl Workspace {
     /// Everything it asks for is asked of the live buffer, so the same check
     /// gates the timer and validates it once it fires.
     fn automatic_completion_ready(&self, cx: &App) -> bool {
-        if !self.settings.mode.automatic_completion || !self.completion_sources().any() {
+        let syntax = self.active_syntax();
+        if !self
+            .settings
+            .mode_for(syntax.as_deref())
+            .automatic_completion
+            || !self.completion_sources().any()
+        {
             return false;
         }
         // Upstream refuses while a selection is up: completing would replace

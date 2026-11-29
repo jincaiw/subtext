@@ -323,13 +323,13 @@ impl Workspace {
                 })
             }
             "ShiftRight" => {
-                let indent = self.settings.indent_unit();
+                let indent = self.indent_unit_for_active();
                 self.text_op(window, cx, move |text, selection, _| {
                     textops::shift_right(text, selection, &indent)
                 })
             }
             "ShiftLeft" => {
-                let indent = self.settings.indent_unit();
+                let indent = self.indent_unit_for_active();
                 self.text_op(window, cx, move |text, selection, _| {
                     textops::shift_left(text, selection, &indent)
                 })

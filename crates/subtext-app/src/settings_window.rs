@@ -57,8 +57,8 @@ use crate::keymap;
 use crate::localization::{self, Language};
 use crate::settings::{
     AppearanceOptions, DocumentAppearance, DocumentConflictOption, EditOptions, FontType,
-    ModeIndent, NoDocumentOnLaunchOption, Settings, SettingsPane, WindowTabbing, WritingDirection,
-    clamp_window_alpha,
+    ModeIndent, ModeOptions, NoDocumentOnLaunchOption, Settings, SettingsPane, WindowTabbing,
+    WritingDirection, clamp_window_alpha,
 };
 use crate::snippet_pane::{
     CommandColumn, FileDropColumn, FileDropRow, SnippetRow, Tab as SnippetTab, header, unique_name,
@@ -158,6 +158,10 @@ pub struct SettingsWindow {
     shortcut_undo: Vec<std::collections::BTreeMap<String, String>>,
     /// The result of the last settings export/import, shown under the buttons.
     transfer_message: Option<String>,
+    /// Which mode the Mode pane edits: `None` is General, `Some(name)` a syntax.
+    mode_selection: Option<String>,
+    /// The syntax names the Mode pane lists as selectable modes.
+    mode_syntaxes: Vec<String>,
     /// Row identity for both tables, monotonic for the life of the window.
     next_row_id: u64,
     /// The Window pane's two size fields.
@@ -199,6 +203,9 @@ impl SettingsWindow {
         let settings = workspace
             .read_with(cx, |workspace, _| workspace.settings.clone())
             .unwrap_or_default();
+        let mode_syntaxes = workspace
+            .read_with(cx, |workspace, _| workspace.syntax_names())
+            .unwrap_or_default();
 
         // No placeholders: upstream's editor is an empty white field until an
         // item is selected, and its prompt is drawn by the pane, not by the
@@ -236,6 +243,8 @@ impl SettingsWindow {
             command_shortcut_error: None,
             shortcut_undo: Vec::new(),
             transfer_message: None,
+            mode_selection: None,
+            mode_syntaxes,
             next_row_id: 1,
             window_width: window_width.clone(),
             window_height: window_height.clone(),
@@ -1964,7 +1973,7 @@ impl SettingsWindow {
     /// The Mode pane: a list of modes on the left, that mode's options on the
     /// right, as `ModeSettingsView.swift` lays it out.
     fn render_mode(&self, settings: &Settings, cx: &mut Context<Self>) -> AnyElement {
-        let mode = settings.mode;
+        let mode = *settings.mode_for(self.mode_selection.as_deref());
 
         let options = v_flex()
             .gap_4()
@@ -1981,7 +1990,10 @@ impl SettingsWindow {
                         } else {
                             FontType::Standard
                         };
-                        this.edit(cx, move |settings| settings.mode.font_type = font);
+                        let sel = this.mode_selection.clone();
+                        this.edit(cx, move |settings| {
+                            settings.mode_for_mut(sel.as_deref()).font_type = font;
+                        });
                     }),
                 ),
             ))
@@ -1990,13 +2002,13 @@ impl SettingsWindow {
                 MODE_LABEL_COLUMN,
                 v_flex()
                     .gap_2()
-                    .child(mode_switch(
+                    .child(mode_switch_sel(
                         "smart-insert-delete",
                         localization::t("Smart copy/paste"),
                         mode.smart_insert_delete,
-                        false,
                         cx,
-                        |settings, checked| settings.mode.smart_insert_delete = checked,
+                        self.mode_selection.clone(),
+                        |mode, checked| mode.smart_insert_delete = checked,
                     ))
                     .child(mode_switch(
                         "smart-quotes",
@@ -2096,32 +2108,30 @@ impl SettingsWindow {
                                     settings.mode.completion_standard_words = checked
                                 },
                             ))
-                            .child(mode_switch(
+                            .child(mode_switch_sel(
                                 "completion-document",
                                 localization::t("Words in document"),
                                 mode.completion_document_words,
-                                false,
                                 cx,
-                                |settings, checked| {
-                                    settings.mode.completion_document_words = checked
-                                },
+                                self.mode_selection.clone(),
+                                |mode, checked| mode.completion_document_words = checked,
                             ))
-                            .child(mode_switch(
+                            .child(mode_switch_sel(
                                 "completion-syntax",
                                 localization::t("Words defined in syntax"),
                                 mode.completion_syntax_words,
-                                false,
                                 cx,
-                                |settings, checked| settings.mode.completion_syntax_words = checked,
+                                self.mode_selection.clone(),
+                                |mode, checked| mode.completion_syntax_words = checked,
                             )),
                     )
-                    .child(mode_switch(
+                    .child(mode_switch_sel(
                         "automatic-completion",
                         localization::t("Suggest completions while typing"),
                         mode.automatic_completion,
-                        false,
                         cx,
-                        |settings, checked| settings.mode.automatic_completion = checked,
+                        self.mode_selection.clone(),
+                        |mode, checked| mode.automatic_completion = checked,
                     )),
             ))
             // Upstream's `ModeIndentOptionsView`. Turning the switch on copies
@@ -2140,11 +2150,14 @@ impl SettingsWindow {
                             .label(localization::t("Use custom settings"))
                             .on_click(cx.listener(|this, checked: &bool, _, cx| {
                                 let checked = *checked;
+                                let sel = this.mode_selection.clone();
                                 this.edit(cx, move |settings| {
-                                    settings.mode.indent = if checked {
+                                    let (spaces, width) =
+                                        (settings.edit.auto_expand_tab, settings.edit.tab_width);
+                                    settings.mode_for_mut(sel.as_deref()).indent = if checked {
                                         Some(ModeIndent {
-                                            expands_tab: settings.edit.auto_expand_tab,
-                                            width: settings.edit.tab_width,
+                                            expands_tab: spaces,
+                                            width,
                                         })
                                     } else {
                                         None
@@ -2189,13 +2202,16 @@ impl SettingsWindow {
                                         enabled,
                                         cx.listener(|this, index: &usize, _, cx| {
                                             let uses_spaces = *index == 0;
+                                            let sel = this.mode_selection.clone();
                                             this.edit(cx, move |settings| {
-                                                // The mode's own width, not the
-                                                // Edit pane's: the two can differ
-                                                // once the override is on.
-                                                let width = settings.effective_indentation().1;
-                                                settings
-                                                    .set_effective_indentation(uses_spaces, width);
+                                                let width = settings
+                                                    .effective_indentation_for(sel.as_deref())
+                                                    .1;
+                                                settings.set_effective_indentation_for(
+                                                    sel.as_deref(),
+                                                    uses_spaces,
+                                                    width,
+                                                );
                                             });
                                         }),
                                     )),
@@ -2211,20 +2227,24 @@ impl SettingsWindow {
                                         enabled,
                                         cx,
                                         |this, cx| {
-                                            this.edit(cx, |settings| {
-                                                let (spaces, width) =
-                                                    settings.effective_indentation();
-                                                settings.set_effective_indentation(
+                                            let sel = this.mode_selection.clone();
+                                            this.edit(cx, move |settings| {
+                                                let (spaces, width) = settings
+                                                    .effective_indentation_for(sel.as_deref());
+                                                settings.set_effective_indentation_for(
+                                                    sel.as_deref(),
                                                     spaces,
                                                     width.saturating_sub(1).max(1),
                                                 );
                                             })
                                         },
                                         |this, cx| {
-                                            this.edit(cx, |settings| {
-                                                let (spaces, width) =
-                                                    settings.effective_indentation();
-                                                settings.set_effective_indentation(
+                                            let sel = this.mode_selection.clone();
+                                            this.edit(cx, move |settings| {
+                                                let (spaces, width) = settings
+                                                    .effective_indentation_for(sel.as_deref());
+                                                settings.set_effective_indentation_for(
+                                                    sel.as_deref(),
                                                     spaces,
                                                     (width + 1).min(99),
                                                 );
@@ -2236,7 +2256,7 @@ impl SettingsWindow {
                     }),
             ));
 
-        let modes = v_flex()
+        let mut modes = v_flex()
             .id("mode-list")
             .gap_0p5()
             .p_1()
@@ -2246,27 +2266,39 @@ impl SettingsWindow {
             .rounded_md()
             .border_1()
             .border_color(cx.theme().border)
+            .max_h(rems(18.))
+            .overflow_y_scroll()
             .child(
                 Button::new("mode-general")
                     .ghost()
                     .small()
                     .w_full()
-                    .selected(true)
+                    .selected(self.mode_selection.is_none())
                     .label(localization::t("General"))
-                    .accessibility_label(localization::t("General mode")),
-            )
-            .child(
-                Button::new("mode-code")
+                    .accessibility_label(localization::t("General mode"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.mode_selection = None;
+                        cx.notify();
+                    })),
+            );
+        for (index, name) in self.mode_syntaxes.iter().enumerate() {
+            let selected = self.mode_selection.as_deref() == Some(name.as_str());
+            let value = name.clone();
+            let label = name.clone();
+            modes = modes.child(
+                Button::new(SharedString::from(format!("mode-syntax-{index}")))
                     .ghost()
                     .small()
                     .w_full()
-                    .selected(false)
-                    .disabled(true)
-                    .label(localization::t("Code"))
-                    .tooltip(localization::t(
-                        "Per-syntax modes arrive with the syntax editor",
-                    )),
+                    .selected(selected)
+                    .label(SharedString::from(label))
+                    .accessibility_label(SharedString::from(format!("{name} mode")))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.mode_selection = Some(value.clone());
+                        cx.notify();
+                    })),
             );
+        }
 
         // Upstream groups the options in a `GroupBox` beside the list, and has
         // no prose above them. The paragraph that used to sit here explained
@@ -4284,6 +4316,29 @@ fn mode_switch(
         .on_click(cx.listener(move |this, checked, _, cx| {
             let checked = *checked;
             this.edit(cx, move |settings| apply(settings, checked));
+        }))
+        .into_any_element()
+}
+
+/// The Mode pane's switch for an *enabled* control, whose value belongs to the
+/// mode being edited (General, or a syntax's own mode).
+fn mode_switch_sel(
+    id: &'static str,
+    label: &'static str,
+    checked: bool,
+    cx: &mut Context<SettingsWindow>,
+    selection: Option<String>,
+    apply: fn(&mut ModeOptions, bool),
+) -> AnyElement {
+    Checkbox::new(id)
+        .checked(checked)
+        .label(label)
+        .on_click(cx.listener(move |this, checked, _, cx| {
+            let checked = *checked;
+            let sel = selection.clone();
+            this.edit(cx, move |settings| {
+                apply(settings.mode_for_mut(sel.as_deref()), checked);
+            });
         }))
         .into_any_element()
 }

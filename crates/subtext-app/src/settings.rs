@@ -706,6 +706,11 @@ pub struct Settings {
     pub editor: EditorOptions,
     pub edit: EditOptions,
     pub mode: ModeOptions,
+
+    /// Per-syntax mode overrides, keyed by syntax name. A language present here
+    /// uses this `ModeOptions` instead of the General `mode`.
+    #[serde(default)]
+    pub syntax_modes: std::collections::BTreeMap<String, ModeOptions>,
     pub window: WindowOptions,
     pub sidebar_pane: SidebarPane,
     pub inspector_pane: InspectorPane,
@@ -958,6 +963,7 @@ impl Default for Settings {
             editor: EditorOptions::coteditor_defaults(),
             edit,
             mode: ModeOptions::default(),
+            syntax_modes: std::collections::BTreeMap::new(),
             window: WindowOptions::coteditor_defaults(),
             sidebar_pane: SidebarPane::default(),
             inspector_pane: InspectorPane::default(),
@@ -1170,6 +1176,66 @@ impl Settings {
         } else {
             "\t".to_string()
         }
+    }
+
+    /// The mode a document with `syntax` uses: its own configured mode if any,
+    /// the General `mode` otherwise.
+    pub fn mode_for(&self, syntax: Option<&str>) -> &ModeOptions {
+        syntax
+            .and_then(|name| self.syntax_modes.get(name))
+            .unwrap_or(&self.mode)
+    }
+
+    /// The mutable form of [`Self::mode_for`]; creating an entry copies the
+    /// General mode so a new mode starts from the current defaults.
+    pub fn mode_for_mut(&mut self, syntax: Option<&str>) -> &mut ModeOptions {
+        match syntax {
+            Some(name) => {
+                let base = self.mode;
+                self.syntax_modes.entry(name.to_string()).or_insert(base)
+            }
+            None => &mut self.mode,
+        }
+    }
+
+    /// The indentation in force for a document with `syntax`: its mode's own if
+    /// it has one, the Edit pane's otherwise.
+    pub fn effective_indentation_for(&self, syntax: Option<&str>) -> (bool, usize) {
+        match self.mode_for(syntax).indent {
+            Some(indent) => (indent.expands_tab, indent.width.clamp(1, 99)),
+            None => (self.edit.auto_expand_tab, self.edit.tab_width.clamp(1, 99)),
+        }
+    }
+
+    /// The whitespace one indentation step is made of, for `syntax`.
+    pub fn indent_unit_for(&self, syntax: Option<&str>) -> String {
+        let (uses_spaces, width) = self.effective_indentation_for(syntax);
+        if uses_spaces {
+            " ".repeat(width)
+        } else {
+            "\t".to_string()
+        }
+    }
+
+    /// Change `syntax`'s indentation: the mode's override when it has one, the
+    /// Edit pane otherwise.
+    pub fn set_effective_indentation_for(
+        &mut self,
+        syntax: Option<&str>,
+        uses_spaces: bool,
+        tab_width: usize,
+    ) {
+        let width = tab_width.clamp(1, 99);
+        if self.mode_for(syntax).indent.is_some() {
+            if let Some(indent) = &mut self.mode_for_mut(syntax).indent {
+                indent.expands_tab = uses_spaces;
+                indent.width = width;
+            }
+        } else {
+            self.edit.auto_expand_tab = uses_spaces;
+            self.edit.tab_width = width;
+        }
+        self.sync_indentation();
     }
 
     /// The options the find bar should start from.
@@ -1564,6 +1630,32 @@ mod tests {
 
     /// The General pane's *Export…* and *Import…* are a round trip through the
     /// portable JSON, so a copy imported on another machine is the same settings.
+    #[test]
+    fn per_syntax_mode_overrides_indentation_and_font() {
+        let mut settings = Settings::default();
+        let general_font = settings.mode.font_type;
+        // No entry yet: the syntax falls back to the General mode.
+        assert_eq!(settings.mode_for(Some("Swift")).font_type, general_font);
+        // Editing the syntax's mode creates an isolated override.
+        settings.mode_for_mut(Some("Swift")).font_type = FontType::Monospaced;
+        settings.mode_for_mut(Some("Swift")).indent = Some(ModeIndent {
+            expands_tab: false,
+            width: 8,
+        });
+        assert_eq!(
+            settings.mode_for(Some("Swift")).font_type,
+            FontType::Monospaced
+        );
+        assert_eq!(
+            settings.effective_indentation_for(Some("Swift")),
+            (false, 8)
+        );
+        assert_eq!(settings.indent_unit_for(Some("Swift")), "\t");
+        // The General mode is untouched.
+        assert_eq!(settings.mode_for(None).font_type, general_font);
+        assert_eq!(settings.mode_for(Some("Rust")).font_type, general_font);
+    }
+
     #[test]
     fn session_restore_honours_the_setting_and_the_cli() {
         let mut settings = Settings::default();
