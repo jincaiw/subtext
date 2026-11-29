@@ -765,6 +765,64 @@ fn autosave_writes_the_file_after_the_last_edit(cx: &mut TestAppContext) {
     );
 }
 
+/// Turning *Detect indent style* off leaves the document without an inferred
+/// indent, so the mode / Edit pane defaults apply.
+#[gpui_kit::test]
+fn indent_detection_can_be_switched_off(cx: &mut TestAppContext) {
+    use subtext_app::settings::Settings;
+    use subtext_app::workspace::Workspace;
+    use subtext_app::{load_syntaxes, load_themes};
+
+    cx.update(gpui_kit::init);
+    subtext_app::resources::use_config_root(
+        std::env::temp_dir().join(format!("subtext-ui-tests-config-{}", std::process::id())),
+    );
+
+    let dir = std::env::temp_dir().join("subtext-ui-tests-detect-off");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let path = dir.join("a.txt");
+    std::fs::write(&path, "  a\n    b\n").expect("write");
+
+    let workspace = cx.update(move |cx| {
+        let resources = subtext_app::resources::Resources::discover();
+        let syntaxes = load_syntaxes(resources.as_ref());
+        let themes = load_themes(resources.as_ref());
+        let mut settings = Settings::default();
+        settings.edit.detects_indent_style = false;
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(900.), px(600.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| {
+                    Workspace::new_with_paths(
+                        syntaxes,
+                        themes,
+                        settings,
+                        vec![path.clone()],
+                        window,
+                        cx,
+                    )
+                })
+            },
+        )
+        .expect("open")
+        .1
+    });
+    cx.run_until_parked();
+
+    let detected = cx.update(|cx| workspace.read(cx).active_indent_override());
+    assert_eq!(
+        detected, None,
+        "detection off must not record a document indent override"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
