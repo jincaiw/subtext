@@ -904,6 +904,53 @@ fn indent_detection_can_be_switched_off(cx: &mut TestAppContext) {
     );
 }
 
+/// *Auto indent* keeps the previous line's indentation on Return; off, the new
+/// line starts flush.
+#[gpui_kit::test]
+fn auto_indent_indents_the_line_after_an_open_brace(cx: &mut TestAppContext) {
+    // Off: a new line after "{" starts at column zero.
+    let (window, workspace) = open_workspace_with_document(cx, "autoindent-off", "");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.edit.auto_indent = false;
+            workspace.apply_settings(window, cx);
+        });
+        window.render_frame(cx);
+        window.input("{", cx);
+        window.press("enter", cx);
+        window.input("x", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert_eq!(
+            text, "{\nx}",
+            "auto indent off should not indent the new line"
+        );
+    })
+    .expect("type with auto indent off");
+
+    // On (the default): the new line is indented.
+    let (window, workspace) = open_workspace_with_document(cx, "autoindent-on", "");
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.input("{", cx);
+        window.press("enter", cx);
+        window.input("x", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert!(text.starts_with("{\n"), "text {text:?}");
+        let second = text.lines().nth(1).unwrap_or("");
+        assert!(
+            second.starts_with(' ') || second.starts_with('\t'),
+            "auto indent on should indent the new line: {text:?}"
+        );
+    })
+    .expect("type with auto indent on");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
