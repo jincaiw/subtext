@@ -782,8 +782,14 @@ fn a_syntax_mode_edits_only_that_syntax(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn opening_detects_the_indent_style(cx: &mut TestAppContext) {
     let (_document, workspace) = open_workspace_with_document(cx, "detect-indent", "  a\n    b\n");
-    let unit = cx.update(|cx| workspace.read(cx).active_indent_unit());
-    assert_eq!(unit, "  ", "a two-space file should indent by two spaces");
+    // Assert the detection recorded on the document itself, so a same-process
+    // mode override loaded from a shared settings file cannot mask it.
+    let detected = cx.update(|cx| workspace.read(cx).active_indent_override());
+    assert_eq!(
+        detected,
+        Some((true, 2)),
+        "a two-space file should record a two-space indent"
+    );
 }
 
 /// Moving the opacity slider in the settings window reaches the document.

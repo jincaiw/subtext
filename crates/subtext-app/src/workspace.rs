@@ -1619,6 +1619,9 @@ impl Workspace {
             state.set_soft_wrap(options.wrap_lines, window, cx);
             state.set_show_whitespaces(options.show_invisibles, window, cx);
             state.set_indent_guides(options.show_indent_guides, window, cx);
+            // CotEditor's *Auto indent*: keep the previous line's indentation
+            // when Return is pressed. gpui calls it *smart indent*.
+            state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
             state.set_readonly(!options.editable, cx);
             // Upstream leaves no blank space below the last line unless the
             // Window pane's overscroll rate asks for some. GPUI's `None`
@@ -2549,6 +2552,12 @@ impl Workspace {
     /// tests.
     pub fn active_indent_unit(&self) -> String {
         self.indent_unit_for_active()
+    }
+
+    /// The indentation detection recorded on the active document, if any.
+    pub fn active_indent_override(&self) -> Option<(bool, usize)> {
+        self.active_document()
+            .and_then(|document| document.indent_override)
     }
 
     /// The indentation unit the active document's mode uses.
@@ -5217,6 +5226,7 @@ impl Workspace {
                 state.set_soft_wrap(options.wrap_lines, window, cx);
                 state.set_show_whitespaces(options.show_invisibles, window, cx);
                 state.set_indent_guides(options.show_indent_guides, window, cx);
+                state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
                 state.set_readonly(!options.editable, cx);
                 // Every pane here has been laid out at least once, so the
                 // viewport's row count is known and the new rate applies
