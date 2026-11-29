@@ -1,0 +1,109 @@
+# CotEditor 7.2.0 对比基线
+
+> 目标：CotEditor **7.2.0**（2026-11-21 发布，系统要求 macOS 26+）。
+> 对比日期：2026-11-29。上游源码解包在 `.refs/CotEditor-7.2.0`（已 gitignore）。
+> 关联：[功能对照表](../FEATURE-MATRIX.md) · [升级评估](../UPGRADE-GPUI-0.11.md)
+
+---
+
+## 1. 菜单与快捷键：已一致（本仓无需改动）
+
+用脚本把上游 `CotEditor/Storyboards/Base.lproj/Main.storyboard` 还原成与
+`resources/menu.json` 相同的行结构（path / title / key / mods / action），逐项比对：
+
+| 指标 | CotEditor 7.2.0 | SubText menu.json | 结果 |
+| --- | --- | --- | --- |
+| 顶层菜单 | 10 | 10 | 同序同名 ✅ |
+| 菜单行（含分隔符） | 258 | 258 | ✅ |
+| 菜单行（不含分隔符） | 206 | 206 | ✅ |
+| 新增 / 删除项 | — | — | **0 / 0** ✅ |
+
+三处看似“键位不同”的地方，实为 storyboard 把特殊键写成 base64 UTF-8：
+`CA` = 退格（Delete、Delete Line）、`Gw` = Escape（Complete）。本仓 menu.json
+已按 §8.20 还原，属于既有正确处理，不是缺口。
+
+**结论：0.8.1 → 7.2.0 的菜单栏结构与 76 条快捷键已完全对齐，不需要改 `resources/menu.json`。**
+
+---
+
+## 2. 设置面板：9/9 齐备
+
+上游 `Sources/Settings Window/Panes/` 的九块面板，本仓 `settings_window.rs` 一一对应：
+
+| 面板 | 上游 7.2.0 | SubText | 状态 |
+| --- | --- | --- | --- |
+| General | GeneralSettingsView | render_general | ✅ 面板在，选项见 §4 |
+| Appearance | AppearanceSettingsView | render_appearance | ✅ |
+| Window | WindowSettingsView | render_window | ✅ |
+| Edit | EditSettingsView | render_edit | ✅ |
+| Mode | ModeSettingsView | render_mode（含 ModeIndent） | ✅ |
+| Format | FormatSettingsView | render_format | ✅ |
+| Snippets | SnippetsSettingsView | render_snippets | ✅ |
+| Shortcuts | ShortcutsSettingsView | render_shortcuts | ✅ |
+| Integration | IntegrationSettingsView | render_integration | ✅ |
+
+面板数量与名称一致；差异在**面板内部的选项**与**交互**（§4）。
+
+---
+
+## 3. 资源
+
+- **主题**：14/14 与 7.2.0 **逐字节一致**（含 7.1.2 新增的 Classic (Dark)）。无需改动。
+- **语法**：70/70 齐备。其中 **26 个**定义落后于 7.2.0，已同步（见下），53 项
+  `cargo test -p subtext-syntax` 全过。
+  刷新清单：AppleScript、BBCode、C#、CoffeeScript、D、DTD、Dart、Erlang、Fortran、
+  Git Config、INI、JSON、Julia、Lua、Markdown、Perl、Python、R、SVG、Swift、Tcl、
+  Verilog、XML、YAML、jq、reStructuredText。
+- **tree-sitter 查询**（`resources/queries`，22 语言）：上游对应
+  `Packages/Syntax/Sources/SyntaxParsers/Queries`。查询用到的语法节点名与
+  `tree-sitter-*` 语法 crate 的版本强耦合，需先配对 grammar 版本再同步（见 backlog）。
+
+---
+
+## 4. 7.1.0 – 7.2.0 功能增量与处置
+
+| 变更 | 版本 | 类型 | SubText 现状 | 处置 |
+| --- | --- | --- | --- | --- |
+| 按 Mode 设缩进样式/宽度 | 7.1.0 | 可移植 | 已有 ModeIndent | ✅ |
+| Appearance「Status bar」背景 Tinted/Opaque | 7.1.0 | 可移植 | 已有 status-bar-background 单选 | ✅ |
+| 新主题 Classic (Dark) | 7.1.2 | 资源 | 已随主题同步 | ✅ |
+| Format「Available syntaxes」自定义/隐藏语法（Customize Syntax Menu） | 7.1.0 | 可移植 | 未见隐藏语法 | 待做 |
+| 设置对话框可缩放、拖拽删/导入语法、Mode 列表右键、语法编辑器错误徽章 | 7.1.0 | 可移植 | 多为 UI/交互，待核 | 待做 |
+| 远程编辑 rmate over SSH（Integration 面板，端口） | 7.2.0 | 可移植但重 | 未见 | 待评估 |
+| iCloud 设置副本（General，「Keep a copy in iCloud」） | 7.2.0 | macOS 专属 | — | 不移植 |
+| Shortcuts 面板重设计：文本编辑命令可自定义、单项恢复默认、撤销 | 7.2.0 | 可移植 | 待核 | 待做 |
+| 设置导入/导出从 File 菜单移到 General 面板 | 7.2.0 | 可移植 | 待核（原位置） | 待做 |
+| Donation 移到独立窗口 | 7.2.0 | — | 已有 DonationView | ✅ |
+| 行为：Ctrl-Opt-F/B 把 . , : 当词分隔；Delete 只删自动插入的括号；文件夹搜索 ^$ 逐行 | 7.2.0 | 可移植 | 待核 | 待做 |
+| 匈牙利语本地化 | 7.2.0 | 可移植 | 缺 | 待做（可选） |
+| 20 种语法的定义更新（性能/准确性） | 7.2.0 | 资源 | 已随 26 包同步 | ✅ |
+
+**判定**：7.1 的“大件”本仓已基本落地；7.2 的剩余真实缺口集中在**几个面板内交互**、
+**可自定义的编辑命令快捷键**、以及**若干编辑行为细节**。iCloud / rmate 属 macOS 生态，
+跨平台不追求逐字一致（与既有非目标一致：Services、AppleScript、Sparkle 同理）。
+
+---
+
+## 5. 可移植 backlog（按价值/成本排序，供后续轮次）
+
+1. **Format 面板：隐藏语法（Customize Syntax Menu）**——设置里维护“隐藏的语法”集合，
+   语法菜单与选择器过滤掉它们。
+2. **Shortcuts：文本编辑命令可自定义 + 单项恢复默认 + 撤销**——把移动光标/删除等
+   编辑命令接入现有快捷键表，支持逐条改键与恢复。
+3. **编辑行为对齐**：词移动把 `.` `,` `:` 视为分隔、Delete 仅删自动补全的括号、
+   文件夹搜索正则 `^`/`$` 逐行匹配。
+4. **设置面板交互**：对话框可缩放、语法列表拖拽删除/导入、Mode 列表右键菜单。
+5. **tree-sitter 查询同步**：先对齐 `tree-sitter-*` grammar 版本，再更新
+   `resources/queries`。
+6. **本地化**：hu（可选）。
+
+macOS 专属、不追求跨平台一致：iCloud 设置副本、rmate/SSH、Services、AppleScript 字典、
+Sparkle 自动更新。
+
+---
+
+## 6. 本轮验证
+
+- `cargo test -p subtext-syntax --locked`：**53 passed**（资源刷新后）。
+- `cargo test --workspace --locked`：见本轮日志（资源更新后全量）。
+- 菜单比对脚本为一次性 Python（`/tmp/menudiff2.py`），不入库。
