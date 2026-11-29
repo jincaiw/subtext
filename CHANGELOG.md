@@ -66,6 +66,8 @@
 
 ### 修复
 
+- **General「Manage Warnings…」可用**：打开弹窗，提供「Inconsistent line endings」告警开关（写入
+  `suppresses_inconsistent_line_ending_alert`）；此前按钮禁用。新增 UI 测试。
 - **General「Inconsistent line endings」开关生效**：打开行尾不一致的文件时在状态栏提示（CotEditor 为弹窗，
   SubText 用状态栏），关闭该开关即不再提示。
 - **Edit「Auto indent」开关生效**：此前无行为；现映射到编辑器的智能缩进——开启时回车保留上一行缩进，

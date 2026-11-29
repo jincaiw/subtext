@@ -1064,13 +1064,15 @@ impl SettingsWindow {
                     Button::new("manage-warnings")
                         .small()
                         .label(localization::t("Manage Warnings…"))
-                        .disabled(true),
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.manage_warnings(window, cx)),
+                        ),
                 ),
             )
             .child(note(
                 localization::t(
-                    "CotEditor manages each warning here; SubText has no per-warning settings UI \
-                     yet. The inconsistent-line-endings notice is toggled in General.",
+                    "CotEditor manages each warning here; SubText currently offers the \
+                     inconsistent-line-endings notice as a warning.",
                 ),
                 cx,
             ));
@@ -3752,6 +3754,43 @@ impl SettingsWindow {
                         .ok();
                     true
                 })
+        });
+    }
+
+    /// The *Manage Warnings* dialog: CotEditor's per-warning switches. SubText
+    /// has one warning it can raise — an open file whose line endings are
+    /// inconsistent — so that is the one switch, and it is live.
+    fn manage_warnings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let settings = self.settings(cx);
+        let show_inconsistent = !settings.general.suppresses_inconsistent_line_ending_alert;
+        let workspace = self.workspace.clone();
+        window.open_dialog(cx, move |dialog, window, _| {
+            let workspace = workspace.clone();
+            dialog
+                .title(localization::t("Manage Warnings"))
+                .w(window.rem_size() * 26.)
+                .child(
+                    v_flex().gap_2().child(
+                        Checkbox::new("warning-inconsistent-line-endings")
+                            .checked(show_inconsistent)
+                            .label(localization::t("Inconsistent line endings"))
+                            .on_click(move |checked, _, cx| {
+                                let checked = *checked;
+                                workspace
+                                    .update(cx, |workspace, _cx| {
+                                        workspace
+                                            .settings
+                                            .general
+                                            .suppresses_inconsistent_line_ending_alert = !checked;
+                                        let _ = workspace.settings.save();
+                                    })
+                                    .ok();
+                            }),
+                    ),
+                )
+                .footer(DialogFooter::new().child(
+                    DialogClose::new().trigger(|button| button.label(localization::t("Done"))),
+                ))
         });
     }
 

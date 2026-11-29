@@ -618,6 +618,61 @@ fn mode_pane_switches_stay_on_one_line(cx: &mut TestAppContext) {
     .expect("render the Mode pane");
 }
 
+/// *Manage Warnings* opens and its one switch writes the line-ending notice
+/// preference.
+#[gpui_kit::test]
+fn manage_warnings_toggles_the_line_ending_notice(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "manage-warnings", "abc");
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace
+                .settings
+                .general
+                .suppresses_inconsistent_line_ending_alert = false;
+        })
+    });
+
+    let window = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(580.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::General), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        window.click("manage-warnings", cx);
+        window.render_frame(cx);
+        window.click("warning-inconsistent-line-endings", cx);
+        window.render_frame(cx);
+        assert!(
+            workspace
+                .read(cx)
+                .settings
+                .general
+                .suppresses_inconsistent_line_ending_alert,
+            "unchecking the warning should suppress the notice"
+        );
+    })
+    .expect("drive Manage Warnings");
+}
+
 /// The Mode pane's *Use custom settings* switch arms its own indentation rows.
 ///
 /// Upstream's `ModeIndentOptionsView` disables the inner group while the switch
