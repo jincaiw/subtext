@@ -299,6 +299,24 @@ pub fn trim_trailing_whitespace(text: &str, selection: &Range<usize>) -> Edit {
     map_selected_lines(text, selection, |line| line.trim_end().to_string())
 }
 
+/// CotEditor's *Automatically trim trailing whitespace*, with the *Including
+/// whitespace-only lines* half: a normal line always loses its trailing run,
+/// but a line that is nothing but whitespace is left alone unless
+/// `include_whitespace_only` says otherwise.
+pub fn trim_trailing_whitespace_lines(
+    text: &str,
+    selection: &Range<usize>,
+    include_whitespace_only: bool,
+) -> Edit {
+    map_selected_lines(text, selection, |line| {
+        if include_whitespace_only || !line.trim().is_empty() {
+            line.trim_end().to_string()
+        } else {
+            line.to_string()
+        }
+    })
+}
+
 fn map_selected_lines(
     text: &str,
     selection: &Range<usize>,
@@ -3559,6 +3577,16 @@ mod tests {
     fn surround_and_trim() {
         let text = "a  \nb  ";
         assert_eq!(trim_trailing_whitespace(text, &all(text)).text, "a\nb");
+        // A whitespace-only line keeps its indentation unless the option asks.
+        let dotted = "a  \n   \nb\t\n";
+        assert_eq!(
+            trim_trailing_whitespace_lines(dotted, &all(dotted), false).text,
+            "a\n   \nb\n"
+        );
+        assert_eq!(
+            trim_trailing_whitespace_lines(dotted, &all(dotted), true).text,
+            "a\n\nb\n"
+        );
     }
 
     /// Upstream's own fixture for `String.surround(in:begin:end:)`.

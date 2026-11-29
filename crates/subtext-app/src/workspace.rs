@@ -1993,6 +1993,37 @@ impl Workspace {
             return;
         };
 
+        // CotEditor's *Automatically trim trailing whitespace*: clean the buffer
+        // in the editor before it is written, so the file on disk and what the
+        // reader sees agree. Deferred because replacing the editor's text here
+        // would re-enter this workspace through its change subscription.
+        if self.settings.edit.auto_trims_trailing_whitespace {
+            let editor = self.documents[index].editor().clone();
+            let current = editor.read(cx).value().to_string();
+            if !current.is_empty() {
+                let trimmed = textops::trim_trailing_whitespace_lines(
+                    &current,
+                    &(0..current.len()),
+                    self.settings.edit.trims_whitespace_only_lines,
+                )
+                .text;
+                if trimmed != current {
+                    let workspace = cx.entity().downgrade();
+                    window.defer(cx, move |window, cx| {
+                        editor.update(cx, |state, cx| {
+                            state.replace_all(trimmed, window, cx);
+                        });
+                        workspace
+                            .update(cx, |workspace, cx| {
+                                workspace.save_document(id, as_new_path, close_after, window, cx)
+                            })
+                            .ok();
+                    });
+                    return;
+                }
+            }
+        }
+
         // Pull the buffer back out of the editor before writing.
         let text = self.documents[index].editor().read(cx).value().to_string();
         self.documents[index].document.set_text(text, true);
