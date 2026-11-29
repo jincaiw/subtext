@@ -218,10 +218,14 @@ pub fn highlights_with_injections(
 
     let mut cursor = QueryCursor::new();
     let mut child_spans: Vec<TokenSpan> = Vec::new();
+    // PHP's `(#set! injection.combined)` asks that all its text nodes be parsed
+    // as one document, so HTML split across `<?php ?>` blocks reads together.
+    let mut combined: std::collections::BTreeMap<String, Vec<Range<usize>>> =
+        std::collections::BTreeMap::new();
     let mut matches = cursor.matches(&injection_query, tree.root_node(), text.as_bytes());
     while let Some(matched) = matches.next() {
-        let Some(id) = injection_query
-            .property_settings(matched.pattern_index)
+        let properties = injection_query.property_settings(matched.pattern_index);
+        let Some(id) = properties
             .iter()
             .find(|property| property.key.as_ref() == "injection.language")
             .and_then(|property| property.value.as_deref())
@@ -246,8 +250,14 @@ pub fn highlights_with_injections(
         if range.start >= range.end || range.end > text.len() {
             continue;
         }
-        let sub = &text[range.clone()];
-        if let Ok(spans) = highlights(&child.1, sub, &child.2) {
+        if properties
+            .iter()
+            .any(|property| property.key.as_ref() == "injection.combined")
+        {
+            combined.entry(child.1.clone()).or_default().push(range);
+            continue;
+        }
+        if let Ok(spans) = highlights(&child.1, &text[range.clone()], &child.2) {
             for span in spans {
                 child_spans.push(TokenSpan {
                     range: range.start + span.range.start..range.start + span.range.end,
@@ -256,6 +266,42 @@ pub fn highlights_with_injections(
             }
         }
     }
+
+    for (child_name, mut ranges) in combined {
+        let Some((_, _, child_query)) = injections
+            .children
+            .iter()
+            .find(|(_, name, _)| name == &child_name)
+        else {
+            continue;
+        };
+        ranges.sort_by_key(|range| range.start);
+        let mut buffer = String::new();
+        // (combined_start, original_start, len) for each piece of the buffer.
+        let mut pieces: Vec<(usize, usize, usize)> = Vec::new();
+        let mut combined_start = 0;
+        for range in &ranges {
+            let sub = &text[range.clone()];
+            pieces.push((combined_start, range.start, sub.len()));
+            buffer.push_str(sub);
+            combined_start += sub.len();
+        }
+        if let Ok(spans) = highlights(&child_name, &buffer, child_query) {
+            for span in spans {
+                for (cstart, ostart, len) in &pieces {
+                    let start = span.range.start.max(*cstart);
+                    let end = span.range.end.min(*cstart + *len);
+                    if start < end {
+                        child_spans.push(TokenSpan {
+                            range: ostart + (start - *cstart)..ostart + (end - *cstart),
+                            token: span.token,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     Ok(overlay(base, child_spans))
 }
 
@@ -377,6 +423,30 @@ mod tests {
                 "{name} should build an injection set"
             );
         }
+    }
+
+    #[test]
+    fn php_combined_injections_stay_well_formed() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/syntaxes");
+        let manager = crate::SyntaxManager::load_from_directory(&dir).expect("syntax bundles");
+        let php = manager.by_name("PHP").expect("PHP syntax");
+        let set = build_injection_set(php).expect("PHP injections");
+        // HTML split around PHP blocks exercises the `injection.combined` path.
+        let text = "<div class=\"<?php echo $x; ?>\">hi</div>\n<?php echo 1; ?>\n";
+        let spans =
+            highlights_with_injections("PHP", text, &query("PHP"), &set).expect("highlights");
+        for pair in spans.windows(2) {
+            assert!(
+                pair[0].range.end <= pair[1].range.start,
+                "combined spans overlap: {:?} {:?}",
+                pair[0].range,
+                pair[1].range
+            );
+        }
+        assert!(
+            !text_with(text, &spans, HighlightToken::Keywords).is_empty(),
+            "PHP keywords should still be coloured"
+        );
     }
 
     #[test]
