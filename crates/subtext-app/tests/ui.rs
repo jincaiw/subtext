@@ -696,6 +696,41 @@ fn session_list_tracks_opened_and_closed_documents(cx: &mut TestAppContext) {
     );
 }
 
+/// With tabbed opening (the default, non-Never), a second file joins the
+/// current window as a tab rather than opening a new window.
+#[gpui_kit::test]
+fn window_tabbing_respect_opens_a_second_document_as_a_tab(cx: &mut TestAppContext) {
+    use subtext_app::settings::WindowTabbing;
+
+    let (window, workspace) = open_workspace_with_document(cx, "tabs-respect", "abc");
+    let before = cx.update(|cx| workspace.read(cx).document_count());
+
+    let dir = std::env::temp_dir().join("subtext-ui-tests-tabs-respect-second");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let path = dir.join("b.txt");
+    std::fs::write(&path, "def").expect("write");
+
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.window.window_tabbing = WindowTabbing::RespectSystem;
+        })
+    });
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.open_path(path.clone(), window, cx)
+        });
+    })
+    .expect("open the second file");
+    cx.run_until_parked();
+
+    let after = cx.update(|cx| workspace.read(cx).document_count());
+    assert_eq!(
+        after,
+        before + 1,
+        "Respect/system tabbing should add the file as a tab in this window"
+    );
+}
+
 /// With autosave on, a file-backed document is written in place a couple of
 /// seconds after the last edit.
 #[gpui_kit::test]
