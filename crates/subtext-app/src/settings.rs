@@ -852,6 +852,11 @@ pub struct Settings {
     /// The most recently opened documents, newest first.
     pub recent_documents: Vec<PathBuf>,
 
+    /// The file-backed documents open when the app last ran, for
+    /// *Reopen windows from last session*. Untitled documents are not kept —
+    /// there is no file to reopen.
+    pub last_session_documents: Vec<PathBuf>,
+
     /// Folder Find's *Text / Regular Expression* menu.
     ///
     /// CotEditor keeps the four switches below in `UserDefaults` and restores
@@ -992,6 +997,7 @@ impl Default for Settings {
             // CotEditor's `colorCodeType` default is `1`, which is `Hex`.
             color_code_type: subtext_core::colorcode::ColorCodeType::default().raw_value(),
             recent_documents: Vec::new(),
+            last_session_documents: Vec::new(),
             folder_find_uses_regular_expression: false,
             // CotEditor's `folderFindIgnoresCase` default is `false`, so the
             // folder pane starts case sensitive.
@@ -1032,6 +1038,23 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The documents to open at launch: the command line wins; otherwise, when
+    /// *Reopen windows from last session* is on, the files from last time that
+    /// still exist.
+    pub fn session_paths_to_restore(&self, cli: Vec<PathBuf>) -> Vec<PathBuf> {
+        if !cli.is_empty() {
+            return cli;
+        }
+        if !self.general.quit_always_keeps_windows {
+            return Vec::new();
+        }
+        self.last_session_documents
+            .iter()
+            .filter(|path| path.exists())
+            .cloned()
+            .collect()
+    }
+
     /// Serialise the settings for the General pane's *Export…* — a portable
     /// JSON copy the user can keep or move to another Mac, as CotEditor's
     /// settings export does.
@@ -1541,6 +1564,24 @@ mod tests {
 
     /// The General pane's *Export…* and *Import…* are a round trip through the
     /// portable JSON, so a copy imported on another machine is the same settings.
+    #[test]
+    fn session_restore_honours_the_setting_and_the_cli() {
+        let mut settings = Settings::default();
+        let existing = std::env::current_exe().expect("a current exe");
+        settings.last_session_documents = vec![existing.clone(), PathBuf::from("/no/such/file")];
+        // Off by default: nothing restored.
+        assert!(settings.session_paths_to_restore(Vec::new()).is_empty());
+        settings.general.quit_always_keeps_windows = true;
+        // Only files that still exist are restored.
+        assert_eq!(
+            settings.session_paths_to_restore(Vec::new()),
+            vec![existing.clone()]
+        );
+        // A path on the command line wins over the session.
+        let cli = vec![PathBuf::from("on-the-command-line.txt")];
+        assert_eq!(settings.session_paths_to_restore(cli.clone()), cli);
+    }
+
     #[test]
     fn document_appearance_maps_to_a_theme_mode() {
         use gpui_kit::component::ThemeMode;

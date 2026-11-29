@@ -86,6 +86,7 @@
 | 「Link URLs in document」文档内 URL 链接 | 既有 | 可移植但重 | 仅有开关，行为未接 | 待做 |
 | 「Automatically trim trailing whitespace」保存时去行尾空白（含仅空白行） | 既有 | 可移植 | ✅ 已实现（保存时按设置清理） | ✅ |
 | Appearance「System/Light/Dark」外观选择 | 既有 | 可移植 | ✅ 已实现（组件主题模式；原生窗口外观仍随系统） | ✅ |
+| General「Reopen windows from last session」 | 既有 | 可移植 | ✅ 已实现（记录会话文件，启动时重开） | ✅ |
 | 注释：Insert after indent / Add a space 两个选项 | 既有 | 可移植 | ✅ 已实现（按设置插入；默认加空格 = CE 默认） | ✅ |
 
 **判定**：7.1 的“大件”本仓已基本落地；7.2 的剩余真实缺口集中在**几个面板内交互**、

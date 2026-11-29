@@ -1912,6 +1912,7 @@ impl Workspace {
                 self.settings.note_recent(&path);
                 let _ = self.settings.save();
                 self.push_document(document, syntax_name, window, cx);
+                self.persist_session();
                 self.set_status(localization::tf("Opened {}", &[&path.display()]), cx);
             }
             Err(error) => self.set_status(error.to_string(), cx),
@@ -1922,6 +1923,20 @@ impl Workspace {
     pub fn open_paths(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         for path in paths {
             self.open_path(path, window, cx);
+        }
+    }
+
+    /// Record the file-backed open documents so the next launch can reopen them
+    /// (*Reopen windows from last session*).
+    fn persist_session(&mut self) {
+        let paths: Vec<PathBuf> = self
+            .documents
+            .iter()
+            .filter_map(|document| document.document.path().map(std::path::Path::to_path_buf))
+            .collect();
+        if self.settings.last_session_documents != paths {
+            self.settings.last_session_documents = paths;
+            let _ = self.settings.save();
         }
     }
 
@@ -2086,6 +2101,9 @@ impl Workspace {
                     self.settings.note_recent(&path);
                     let _ = self.settings.save();
                 }
+                // A Save As changed a document's path (or gave it one), so the
+                // session list may have changed.
+                self.persist_session();
                 self.documents[index].modified_on_disk = false;
                 let name = self.documents[index].document.display_name();
                 self.set_status(localization::tf("Saved {}", &[&name]), cx);
@@ -2382,6 +2400,7 @@ impl Workspace {
             return;
         }
         self.documents.remove(index);
+        self.persist_session();
         // Keep the selection on the same document where possible, and on the
         // neighbour that took its place when the closed one was selected.
         self.active = self.active.min(self.documents.len() - 1);

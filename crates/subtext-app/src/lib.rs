@@ -232,6 +232,9 @@ fn run_inner(diagnose: bool) {
             };
             menus::install(cx, &menu_state);
 
+            // Reopen the last session's files when asked and nothing was named
+            // on the command line; an explicit path always wins.
+            let paths = settings.session_paths_to_restore(paths);
             open_main_window(cx, syntaxes, themes, settings, paths);
         });
 }
