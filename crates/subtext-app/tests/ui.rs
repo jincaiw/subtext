@@ -998,6 +998,36 @@ fn comment_insertion_honours_its_two_options(cx: &mut TestAppContext) {
     assert_eq!(text_now(cx), "//  a\n", "marker before indent, no space");
 }
 
+/// A syntax's own mode indentation drives the indent command, over the Edit
+/// pane's default.
+#[gpui_kit::test]
+fn syntax_mode_indent_drives_shift_right(cx: &mut TestAppContext) {
+    use subtext_app::settings::ModeIndent;
+
+    let (window, workspace) = open_workspace_with_document(cx, "mode-indent-shift", "  a\n");
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.set_syntax("Rust", window, cx);
+            workspace.settings.mode_for_mut(Some("Rust")).indent = Some(ModeIndent {
+                expands_tab: true,
+                width: 2,
+            });
+            workspace.dispatch("ShiftRight", window, cx);
+        });
+    })
+    .expect("shift right");
+    cx.run_until_parked();
+
+    let text = cx
+        .update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)))
+        .unwrap_or_default();
+    assert_eq!(
+        text, "    a\n",
+        "the syntax mode's two-space indent should add two spaces"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
