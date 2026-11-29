@@ -51,9 +51,9 @@
 | 存储 | `save(false)` | ✅ |
 | 存储为… | `save(true)` | ✅ |
 | 复原到已存储 | `revert` | ✅ |
-| 自动保存与版本 | `enables_autosave_in_place` | 🔁 开关在 General 面板里可设、会保存，但没有代码读它：保存仍只发生在 *Save* / *Save As*，没有版本历史，*Revert To* 不列旧版本。界面说明已写明「尚未实现」（§22.60） |
-| 启动时会话与空启动选项 | `quit_always_keeps_windows` / `no_document_on_launch_option` | 🔁 两个选项都可设、会保存，但启动路径不读它们：不还原上次会话，空启动恒为新建文稿（§22.60） |
-| 文稿被其他应用更改时 | `document_conflict_option` | 🔁 三选一可设、会保存，但没有文件监听，因此从不触发（§22.60） |
+| 自动保存与版本 | `enables_autosave_in_place` | ✅ 已实现原地保存（最后编辑约 2 秒后去抖写回，默认关）；无版本库与 *Revert To* 旧版本列表（版本历史属平台受限） |
+| 启动时会话与空启动选项 | `quit_always_keeps_windows` / `no_document_on_launch_option` | ✅ 已实现：记录并重开上次会话的文件；启动三选项（Create New / Show Open Dialog / Do Nothing），支持零文档窗口 |
+| 文稿被其他应用更改时 | `document_conflict_option` | ✅ 已实现：保存时按 Keep / Update to modified / Ask 处理外部改动（无文件监听，仅在保存时检测） |
 | rmate 远程编辑 | `enables_remote_editing` / `remote_editing_port` | 🔁 Integration 面板里可设端口、会保存，但没有监听器：不开套接字、收不到远程文件，界面说明已写明（§22.60） |
 | 在文件管理器中显示 | `show_in_finder` | ✅ |
 | 拷贝路径 | `copy_path` | ✅ |
@@ -131,7 +131,7 @@
 | 抗锯齿 | `toggle_antialias` | 🔁 开关会保存，但 GPUI 的文字渲染没有抗锯齿接口，不改变绘制（§22.56） |
 | 连字 | `toggle_ligatures` | ✅ 两种字体各一个开关，标准字体默认开、等宽默认关，与上游 `DefaultSettings` 一致 |
 | 行高 | `AppearanceOptions::line_height` | ✅ 设置面板；1.0 为单倍距，默认 1.3 |
-| 外观模式 | `document_appearance` | 🔁 可设置、会保存，但未应用 —— 窗口外观跟随系统（§22.56） |
+| 外观模式 | `document_appearance` | ✅ 已实现（System/Light/Dark 选择组件主题模式）；原生窗口外观仍随系统（GPUI 无 per-window setter） |
 | 状态栏底色 | `prefers_opaque_bar_background` | ✅ Tinted / Opaque 单选；Opaque 时状态栏用标题栏底色 |
 | 编辑器不透明度 | `AppearanceOptions::window_alpha` | ✅ 0.2–1.0，圆整到百分位；只有纸与正文变淡，控件保持不透明（§22.56） |
 | 主题 | `apply_theme_by_name` | ✅ 经 Format ▸ Theme 菜单，当前项打勾 |
@@ -321,8 +321,8 @@ Windows / Linux 为 `config_directory()/Scripts`。
 
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
-| ✅ 完整实现 | 138 | 80% |
-| 🔁 等价实现（委托或改写） | 16 | 9% |
+| ✅ 完整实现 | 142 | 82% |
+| 🔁 等价实现（委托或改写） | 12 | 7% |
 | ⚠️ 平台受限（菜单保留） | 19 | 11% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **173** | **100%** |
