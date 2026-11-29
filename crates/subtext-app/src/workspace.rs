@@ -826,6 +826,8 @@ pub struct Workspace {
     /// Upstream cancels and restarts its `findTask` on every keystroke in the
     /// find field; a `Task` dropped is a task cancelled.
     incremental_auto: Option<gpui_kit::Task<()>>,
+    /// The pending autosave-in-place timer, while one is running.
+    autosave_task: Option<gpui_kit::Task<()>>,
     /// The pending *highlight instances of selected text* timer.
     ///
     /// Replacing it cancels the previous timer, like the find debouncer.
@@ -1196,6 +1198,7 @@ impl Workspace {
             completion_auto: None,
             find_indicator: 0,
             incremental_auto: None,
+            autosave_task: None,
             instance_task: None,
             instance_selection: None,
             instance_generation: 0,
@@ -1807,6 +1810,7 @@ impl Workspace {
         // repaints must not skip this one.
         self.matching_bracket_selection = None;
         self.flash_matching_bracket(cx);
+        self.schedule_autosave(index, cx);
         cx.notify();
     }
 
@@ -1937,6 +1941,52 @@ impl Workspace {
         if self.settings.last_session_documents != paths {
             self.settings.last_session_documents = paths;
             let _ = self.settings.save();
+        }
+    }
+
+    /// Schedule an autosave-in-place after the last edit settles.
+    ///
+    /// CotEditor's *Enable Auto Save with Versions*; SubText has no version
+    /// store, so this writes the file in place. A dropped task is a cancelled
+    /// one, so each edit restarts the debounce.
+    fn schedule_autosave(&mut self, index: usize, cx: &mut Context<Self>) {
+        if !self.settings.general.enables_autosave_in_place {
+            return;
+        }
+        if self.documents[index].document.is_untitled() {
+            return;
+        }
+        let id = self.documents[index].id;
+        self.autosave_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            this.update(cx, |workspace, cx| workspace.autosave_document(id, cx))
+                .ok();
+        }));
+    }
+
+    /// Write a dirty, file-backed document in place, without a dialog or a
+    /// status message. A failure (a permission change, or text the encoding
+    /// cannot spell) leaves it dirty for a real save to report.
+    fn autosave_document(&mut self, id: DocumentId, cx: &mut Context<Self>) {
+        if !self.settings.general.enables_autosave_in_place {
+            return;
+        }
+        let Some(index) = self.find_document(id) else {
+            return;
+        };
+        if self.documents[index].document.is_untitled()
+            || !self.documents[index].document.is_dirty()
+        {
+            return;
+        }
+        let text = self.documents[index].editor().read(cx).value().to_string();
+        self.documents[index].document.set_text(text, true);
+        if self.documents[index].document.save(None).is_ok() {
+            self.documents[index].modified_on_disk = false;
+            self.refresh_menus(cx);
+            cx.notify();
         }
     }
 
