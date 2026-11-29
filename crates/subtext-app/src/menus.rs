@@ -304,6 +304,8 @@ pub struct MenuState {
     pub syntaxes: Vec<String>,
     /// The syntaxes the user hid from that submenu (*Customize Syntax Menu*).
     pub hidden_syntaxes: Vec<String>,
+    /// Per-command shortcut overrides: command menu path → platform keystroke.
+    pub command_shortcuts: std::collections::BTreeMap<String, String>,
     /// Every theme, in the order the Format ▸ Theme submenu lists them.
     pub themes: Vec<String>,
     /// The user's encoding priority list, in the order the Format ▸ Text
@@ -350,6 +352,8 @@ pub struct MenuSignature {
     recent_documents: Vec<PathBuf>,
     /// The syntaxes the user hid from the Format ▸ Syntax menu.
     hidden_syntaxes: Vec<String>,
+    /// Per-command shortcut overrides, so editing one rebuilds the bar.
+    command_shortcuts: std::collections::BTreeMap<String, String>,
     /// The editor conditions the bar was built against.
     ///
     /// All of them, not just the one that changes most often: the outline pair
@@ -368,6 +372,7 @@ impl MenuSignature {
         scripts: Vec<ScriptItem>,
         recent_documents: Vec<PathBuf>,
         hidden_syntaxes: Vec<String>,
+        command_shortcuts: std::collections::BTreeMap<String, String>,
         gates: MenuGates,
     ) -> Self {
         Self {
@@ -376,6 +381,7 @@ impl MenuSignature {
             scripts,
             recent_documents,
             hidden_syntaxes,
+            command_shortcuts,
             gates,
         }
     }
@@ -390,6 +396,7 @@ impl MenuState {
             self.scripts.clone(),
             self.recent_documents.clone(),
             self.hidden_syntaxes.clone(),
+            self.command_shortcuts.clone(),
             self.gates,
         )
     }
@@ -428,7 +435,8 @@ pub fn install(cx: &mut App, state: &MenuState) {
 
     cx.clear_key_bindings();
     cx.bind_keys(framework);
-    cx.bind_keys(keymap::default_bindings());
+    let command_bindings = keymap::bindings_with_overrides(&state.command_shortcuts, cx);
+    cx.bind_keys(command_bindings);
 
     // The shortcuts are checked against the keymap the built-in bindings have
     // just filled, which is what makes "already taken" mean the same thing here
@@ -1009,6 +1017,7 @@ mod tests {
             theme: "Solarized Dark".into(),
             syntaxes: vec!["HTML".into(), "Markdown".into(), "Ruby".into()],
             hidden_syntaxes: Vec::new(),
+            command_shortcuts: Default::default(),
             themes: vec!["Solarized Dark".into(), "Solarized Light".into()],
             encoding_list: EncodingList::defaults(),
             snippets: Vec::new(),

@@ -861,6 +861,50 @@ class Renderer:
         lines.append("}")
         lines.append("")
         lines.append("")
+        lines.append("/// The bindings the application installs, in CotEditor's menu order,")
+        lines.append("/// with the user's per-command overrides applied.")
+        lines.append("///")
+        lines.append("/// `overrides` maps a command's menu path (the same label [`SHORTCUTS`]")
+        lines.append("/// carries) to the keystroke the user recorded. A command not in the map")
+        lines.append("/// keeps its default. A keystroke GPUI cannot parse is dropped rather than")
+        lines.append("/// taking the launch down, because it came from a file the user can edit.")
+        lines.append("pub fn bindings_with_overrides(")
+        lines.append("    overrides: &std::collections::BTreeMap<String, String>,")
+        lines.append("    cx: &gpui_kit::App,")
+        lines.append(") -> Vec<KeyBinding> {")
+        lines.append("    let mut bindings = Vec::with_capacity(SHORTCUTS.len());")
+        for entry in rows:
+            name = action_for(entry)
+            if name is None:
+                fail(f"the shortcut for {entry['title']!r} has no action")
+            namespace = self.namespaces.get(name)
+            if namespace is None:
+                fail(f"no action named {name} for {entry['action']!r}")
+            label = rebrand(f"{entry['path']} > {entry['title']}")
+            mac = binding_string(entry["mods"], entry["key"], "cmd")
+            other = other_binding(entry["mods"], entry["key"])
+            if "command" in entry["mods"] or "control" in entry["mods"]:
+                keystroke = f"shortcut!({rust_string(mac)}, {rust_string(other)})"
+            else:
+                keystroke = rust_string(mac)
+            lines.append(f"    match overrides.get({rust_string(label)}) {{")
+            lines.append("        Some(keystroke) => {")
+            lines.append(
+                f"            if let Ok(binding) = KeyBinding::load(keystroke, "
+                f"Box::new(actions::{namespace}::{name}), None, false, None, cx) {{"
+            )
+            lines.append("                bindings.push(binding);")
+            lines.append("            }")
+            lines.append("        }")
+            lines.append(
+                f"        None => bindings.push(KeyBinding::new("
+                f"{keystroke}, actions::{namespace}::{name}, None)),"
+            )
+            lines.append("    }")
+        lines.append("    bindings")
+        lines.append("}")
+        lines.append("")
+        lines.append("")
         lines.append("/// Every default shortcut, as the Key Bindings pane shows it.")
         lines.append("///")
         lines.append("/// The table comes from the same `resources/menu.json` the menu bar and the")

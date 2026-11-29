@@ -31,6 +31,10 @@
 - **可隐藏语法菜单项（Customize Syntax Menu）**：Format 设置面板的「Available syntaxes」每行
   变为开关，取消勾选的语法从 Format ▸ Syntax 菜单和工具栏语法弹层中移除；当前文档所用的
   语法始终保留，隐藏只影响菜单、不影响已使用它的文档。对应 CotEditor 7.1 的同名功能。
+- **命令快捷键可自定义（Shortcuts 面板）**：点击任一命令的快捷键弹出输入框改键，冲突或缺少
+  修饰键会被拒绝；每项可单独「恢复默认」，另有「全部恢复」和「撤销」。keymap 生成器新增
+  `bindings_with_overrides`，安装时按设置里的覆盖构建键位。对应 CotEditor 7.2 的 Shortcuts
+  自定义（菜单命令部分）。
 
 ---
 

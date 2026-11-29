@@ -214,6 +214,7 @@ fn run_inner(diagnose: bool) {
                     .map(|syntax| syntax.name.clone())
                     .collect(),
                 hidden_syntaxes: settings.hidden_syntaxes.clone(),
+                command_shortcuts: settings.command_shortcuts.clone(),
                 themes: themes
                     .all()
                     .iter()

@@ -457,6 +457,60 @@ fn format_pane_rows_fit_without_scrolling(cx: &mut TestAppContext) {
     .expect("render the Format pane");
 }
 
+/// The Shortcuts pane renders its list and its controls, and each command's
+/// shortcut is a live button. A row that panicked while drawing — or a pane
+/// that dropped the list — would show up here; the failure this guards against
+/// is the "control is there but does nothing" kind the UI suite exists for.
+#[gpui_kit::test]
+fn the_shortcuts_pane_renders_its_list_and_controls(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "shortcuts", "abc");
+
+    let settings = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(580.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Shortcuts), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(settings, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+
+        assert!(
+            window.try_find("shortcut-list").is_some(),
+            "the Shortcuts list should be on screen"
+        );
+        assert!(
+            window.try_find("restore-shortcuts").is_some(),
+            "the Restore Defaults button should be on screen"
+        );
+        // The button labels carry the live chords; the first group's first row
+        // is a real, clickable shortcut rather than a plain label.
+        assert!(
+            window
+                .try_find("edit-shortcut:SubText > Settings…")
+                .is_some(),
+            "a command's shortcut should be a live button"
+        );
+    })
+    .expect("render the Shortcuts pane");
+}
+
 /// The Mode pane's switches are one line tall.
 ///
 /// §22.19 left this as a gap: *Smart copy/paste* wrapped onto two lines in a

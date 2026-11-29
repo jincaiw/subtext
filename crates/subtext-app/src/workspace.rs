@@ -3143,6 +3143,7 @@ impl Workspace {
             scripts.clone(),
             self.settings.recent_documents.clone(),
             self.settings.hidden_syntaxes.clone(),
+            self.settings.command_shortcuts.clone(),
             self.menu_gates,
         );
         if self.menus_built_for.as_ref() == Some(&signature) {
@@ -3290,6 +3291,7 @@ impl Workspace {
             theme: self.theme.name.clone(),
             syntaxes: self.syntax_names(),
             hidden_syntaxes: self.settings.hidden_syntaxes.clone(),
+            command_shortcuts: self.settings.command_shortcuts.clone(),
             themes: self.theme_names(),
             encoding_list: self.settings.encoding_list.clone(),
             snippets: self.settings.snippets.clone(),

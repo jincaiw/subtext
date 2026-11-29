@@ -473,6 +473,1461 @@ pub fn default_bindings() -> Vec<KeyBinding> {
     ]
 }
 
+/// The bindings the application installs, in CotEditor's menu order,
+/// with the user's per-command overrides applied.
+///
+/// `overrides` maps a command's menu path (the same label [`SHORTCUTS`]
+/// carries) to the keystroke the user recorded. A command not in the map
+/// keeps its default. A keystroke GPUI cannot parse is dropped rather than
+/// taking the launch down, because it came from a file the user can edit.
+pub fn bindings_with_overrides(
+    overrides: &std::collections::BTreeMap<String, String>,
+    cx: &gpui_kit::App,
+) -> Vec<KeyBinding> {
+    let mut bindings = Vec::with_capacity(SHORTCUTS.len());
+    match overrides.get("SubText > Settings…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::app::ShowSettingsWindow),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-,", "ctrl-,"),
+            actions::app::ShowSettingsWindow,
+            None,
+        )),
+    }
+    match overrides.get("SubText > Hide SubText") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::app::Hide),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-h", "ctrl-h"),
+            actions::app::Hide,
+            None,
+        )),
+    }
+    match overrides.get("SubText > Hide Others") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::app::HideOtherApplications),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("alt-cmd-h", "ctrl-alt-shift-h"),
+            actions::app::HideOtherApplications,
+            None,
+        )),
+    }
+    match overrides.get("SubText > Quit SubText") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::app::Terminate),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-q", "ctrl-q"),
+            actions::app::Terminate,
+            None,
+        )),
+    }
+    match overrides.get("File > New") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::file::NewDocument),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-n", "ctrl-n"),
+            actions::file::NewDocument,
+            None,
+        )),
+    }
+    match overrides.get("File > New Window") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::file::NewDocumentAsWindow),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-n", "ctrl-shift-n"),
+            actions::file::NewDocumentAsWindow,
+            None,
+        )),
+    }
+    match overrides.get("File > New Tab") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::file::NewDocumentAsTab),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-t", "ctrl-t"),
+            actions::file::NewDocumentAsTab,
+            None,
+        )),
+    }
+    match overrides.get("File > Open…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::file::OpenDocument),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-o", "ctrl-o"),
+            actions::file::OpenDocument,
+            None,
+        )),
+    }
+    match overrides.get("File > Close") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::file::PerformClose),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-w", "ctrl-w"),
+            actions::file::PerformClose,
+            None,
+        )),
+    }
+    match overrides.get("File > Save") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::file::SaveDocument),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-s", "ctrl-s"),
+            actions::file::SaveDocument,
+            None,
+        )),
+    }
+    match overrides.get("File > Save As…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::file::SaveDocumentAs),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-s", "ctrl-shift-s"),
+            actions::file::SaveDocumentAs,
+            None,
+        )),
+    }
+    match overrides.get("File > Page Setup…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::file::RunPageLayout),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-p", "ctrl-shift-p"),
+            actions::file::RunPageLayout,
+            None,
+        )),
+    }
+    match overrides.get("File > Print…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::file::PrintDocument),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-p", "ctrl-p"),
+            actions::file::PrintDocument,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Undo") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::Undo),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-z", "ctrl-z"),
+            actions::edit::Undo,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Redo") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::Redo),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-z", "ctrl-shift-z"),
+            actions::edit::Redo,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Cut") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::Cut),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-x", "ctrl-x"),
+            actions::edit::Cut,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Copy") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::Copy),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-c", "ctrl-c"),
+            actions::edit::Copy,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Copy as Rich Text") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::CopyWithStyle),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-c", "ctrl-shift-c"),
+            actions::edit::CopyWithStyle,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Paste") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::Paste),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-v", "ctrl-v"),
+            actions::edit::Paste,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Paste Exactly") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::PasteAsIs),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("alt-cmd-v", "ctrl-alt-shift-v"),
+            actions::edit::PasteAsIs,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Delete") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::Delete),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-backspace", "ctrl-backspace"),
+            actions::edit::Delete,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Select > Select All") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::SelectAll),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-a", "ctrl-a"),
+            actions::edit::SelectAll,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Select > Select Line") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::SelectParagraph),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-a", "ctrl-shift-a"),
+            actions::edit::SelectParagraph,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Select > Select Word") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::SelectWord),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-d", "ctrl-d"),
+            actions::edit::SelectWord,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Select > Select Column Up") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::SelectColumnUp),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-shift-up", "alt-shift-up"),
+            actions::edit::SelectColumnUp,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Select > Select Column Down") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::SelectColumnDown),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-shift-down", "alt-shift-down"),
+            actions::edit::SelectColumnDown,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Select > Column Editor…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::ShowColumnEditor),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("alt-cmd-c", "ctrl-alt-shift-c"),
+            actions::edit::ShowColumnEditor,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Select > Split Selection by Lines") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::SplitSelectionByLines),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-shift-l", "alt-shift-l"),
+            actions::edit::SplitSelectionByLines,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Complete") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::Complete),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new("alt-escape", actions::edit::Complete, None)),
+    }
+    match overrides.get("Edit > Insert Backslash") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::InputBackSlash),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-¥", "ctrl-¥"),
+            actions::edit::InputBackSlash,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Insert Yen Mark") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::edit::InputYenMark),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-y", "ctrl-y"),
+            actions::edit::InputYenMark,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Spelling and Grammar > Show Spelling and Grammar") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::spelling::ShowGuessPanel),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-;", "ctrl-shift-;"),
+            actions::spelling::ShowGuessPanel,
+            None,
+        )),
+    }
+    match overrides.get("Edit > Spelling and Grammar > Check Document Now") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::spelling::CheckSpelling),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-;", "ctrl-;"),
+            actions::spelling::CheckSpelling,
+            None,
+        )),
+    }
+    match overrides.get("Format > Reset Syntax Analysis") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::format::RecolorAll),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("alt-cmd-r", "ctrl-alt-shift-r"),
+            actions::format::RecolorAll,
+            None,
+        )),
+    }
+    match overrides.get("Format > Font > Bigger") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::format::BiggerFont),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-=", "ctrl-shift-="),
+            actions::format::BiggerFont,
+            None,
+        )),
+    }
+    match overrides.get("Format > Font > Smaller") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::format::SmallerFont),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd--", "ctrl--"),
+            actions::format::SmallerFont,
+            None,
+        )),
+    }
+    match overrides.get("Format > Font > Reset to Default") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::format::ResetFont),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-0", "ctrl-0"),
+            actions::format::ResetFont,
+            None,
+        )),
+    }
+    match overrides.get("View > Show Tab Bar") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::ToggleTabBar),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-t", "ctrl-shift-t"),
+            actions::view::ToggleTabBar,
+            None,
+        )),
+    }
+    match overrides.get("View > Hide Toolbar") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::ToggleToolbarShown),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("alt-cmd-t", "ctrl-alt-shift-t"),
+            actions::view::ToggleToolbarShown,
+            None,
+        )),
+    }
+    match overrides.get("View > Show Quick Actions…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::ShowQuickActions),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-k", "ctrl-k"),
+            actions::view::ShowQuickActions,
+            None,
+        )),
+    }
+    match overrides.get("View > Sidebar > File Browser") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::ShowFileBrowser),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-cmd-1", "ctrl-alt-1"),
+            actions::view::ShowFileBrowser,
+            None,
+        )),
+    }
+    match overrides.get("View > Sidebar > Folder Find") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::ShowFolderFinder),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-cmd-2", "ctrl-alt-2"),
+            actions::view::ShowFolderFinder,
+            None,
+        )),
+    }
+    match overrides.get("View > Sidebar > Show Sidebar") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::ToggleSidebar),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-cmd-s", "ctrl-alt-s"),
+            actions::view::ToggleSidebar,
+            None,
+        )),
+    }
+    match overrides.get("View > Inspector > Show Inspector") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::ToggleInspector),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-i", "ctrl-i"),
+            actions::view::ToggleInspector,
+            None,
+        )),
+    }
+    match overrides.get("View > Move Focus to Next Editor") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::FocusNextEditor),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-`", "alt-`"),
+            actions::view::FocusNextEditor,
+            None,
+        )),
+    }
+    match overrides.get("View > Move Focus to Previous Editor") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::FocusPreviousEditor),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-shift-`", "alt-shift-`"),
+            actions::view::FocusPreviousEditor,
+            None,
+        )),
+    }
+    match overrides.get("View > Enter Full Screen") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::view::ToggleFullScreen),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-cmd-f", "ctrl-alt-f"),
+            actions::view::ToggleFullScreen,
+            None,
+        )),
+    }
+    match overrides.get("Text > Comment > Toggle Comment") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::ToggleComment),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-/", "ctrl-/"),
+            actions::text::ToggleComment,
+            None,
+        )),
+    }
+    match overrides.get("Text > Indentation > Shift Right") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::ShiftRight),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-]", "ctrl-]"),
+            actions::text::ShiftRight,
+            None,
+        )),
+    }
+    match overrides.get("Text > Indentation > Shift Left") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::ShiftLeft),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-[", "ctrl-["),
+            actions::text::ShiftLeft,
+            None,
+        )),
+    }
+    match overrides.get("Text > Surround Selection With > Single Quotes") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::SurroundSelectionWithSingleQuotes),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-'", "ctrl-'"),
+            actions::text::SurroundSelectionWithSingleQuotes,
+            None,
+        )),
+    }
+    match overrides.get("Text > Surround Selection With > Double Quotes") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::SurroundSelectionWithDoubleQuotes),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-'", "ctrl-shift-'"),
+            actions::text::SurroundSelectionWithDoubleQuotes,
+            None,
+        )),
+    }
+    match overrides.get("Text > Surround Selection With > Parentheses") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::SurroundSelectionWithParentheses),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-9", "ctrl-shift-9"),
+            actions::text::SurroundSelectionWithParentheses,
+            None,
+        )),
+    }
+    match overrides.get("Text > Surround Selection With > Custom…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::SurroundSelection),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-l", "ctrl-shift-l"),
+            actions::text::SurroundSelection,
+            None,
+        )),
+    }
+    match overrides.get("Text > Lines > Move Up") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::MoveLineUp),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-cmd-up", "ctrl-alt-up"),
+            actions::text::MoveLineUp,
+            None,
+        )),
+    }
+    match overrides.get("Text > Lines > Move Down") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::MoveLineDown),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-cmd-down", "ctrl-alt-down"),
+            actions::text::MoveLineDown,
+            None,
+        )),
+    }
+    match overrides.get("Text > Lines > Duplicate Line") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::DuplicateLine),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-d", "ctrl-shift-d"),
+            actions::text::DuplicateLine,
+            None,
+        )),
+    }
+    match overrides.get("Text > Lines > Delete Line") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::DeleteLine),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-backspace", "ctrl-shift-backspace"),
+            actions::text::DeleteLine,
+            None,
+        )),
+    }
+    match overrides.get("Text > Lines > Join Lines") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::JoinLines),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-j", "ctrl-shift-j"),
+            actions::text::JoinLines,
+            None,
+        )),
+    }
+    match overrides.get("Text > Inspect Character") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::ShowSelectionInfo),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("alt-cmd-i", "ctrl-alt-shift-i"),
+            actions::text::ShowSelectionInfo,
+            None,
+        )),
+    }
+    match overrides.get("Text > Edit Color Code…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::text::EditColorCode),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-cmd-h", "ctrl-alt-h"),
+            actions::text::EditColorCode,
+            None,
+        )),
+    }
+    match overrides.get("Find > Find…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::PerformTextFinderAction),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-f", "ctrl-f"),
+            actions::find::PerformTextFinderAction,
+            None,
+        )),
+    }
+    match overrides.get("Find > Find Next") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::FindNext),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-g", "ctrl-g"),
+            actions::find::FindNext,
+            None,
+        )),
+    }
+    match overrides.get("Find > Find Previous") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::FindPrevious),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-g", "ctrl-shift-g"),
+            actions::find::FindPrevious,
+            None,
+        )),
+    }
+    match overrides.get("Find > Find All") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::FindAll),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-f", "ctrl-shift-f"),
+            actions::find::FindAll,
+            None,
+        )),
+    }
+    match overrides.get("Find > Use Selection for Find") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::UseSelectionForFind),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-e", "ctrl-e"),
+            actions::find::UseSelectionForFind,
+            None,
+        )),
+    }
+    match overrides.get("Find > Use Selection for Replace") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::UseSelectionForReplace),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-e", "ctrl-shift-e"),
+            actions::find::UseSelectionForReplace,
+            None,
+        )),
+    }
+    match overrides.get("Find > Jump to Selection") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::CenterSelectionInVisibleArea),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-j", "ctrl-j"),
+            actions::find::CenterSelectionInVisibleArea,
+            None,
+        )),
+    }
+    match overrides.get("Find > Replace and Find Next") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::ReplaceAndFindNext),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("alt-cmd-g", "ctrl-alt-shift-g"),
+            actions::find::ReplaceAndFindNext,
+            None,
+        )),
+    }
+    match overrides.get("Find > Highlight All") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::HighlightAll),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-h", "ctrl-shift-h"),
+            actions::find::HighlightAll,
+            None,
+        )),
+    }
+    match overrides.get("Find > Remove Highlights") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::RemoveHighlights),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("ctrl-shift-cmd-h", "alt-shift-h"),
+            actions::find::RemoveHighlights,
+            None,
+        )),
+    }
+    match overrides.get("Find > Select Previous Outline Item") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::SelectPrevItemOfOutlineMenu),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("alt-cmd-up", "ctrl-alt-shift-up"),
+            actions::find::SelectPrevItemOfOutlineMenu,
+            None,
+        )),
+    }
+    match overrides.get("Find > Select Next Outline Item") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::SelectNextItemOfOutlineMenu),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("alt-cmd-down", "ctrl-alt-shift-down"),
+            actions::find::SelectNextItemOfOutlineMenu,
+            None,
+        )),
+    }
+    match overrides.get("Find > Go to Line…") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::find::GotoLocation),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-l", "ctrl-l"),
+            actions::find::GotoLocation,
+            None,
+        )),
+    }
+    match overrides.get("Window > Minimize") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::window::PerformMiniaturize),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("cmd-m", "ctrl-m"),
+            actions::window::PerformMiniaturize,
+            None,
+        )),
+    }
+    match overrides.get("Help > SubText Help") {
+        Some(keystroke) => {
+            if let Ok(binding) = KeyBinding::load(
+                keystroke,
+                Box::new(actions::help::ShowHelp),
+                None,
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(binding);
+            }
+        }
+        None => bindings.push(KeyBinding::new(
+            shortcut!("shift-cmd-/", "ctrl-shift-/"),
+            actions::help::ShowHelp,
+            None,
+        )),
+    }
+    bindings
+}
+
 /// Every default shortcut, as the Key Bindings pane shows it.
 ///
 /// The table comes from the same `resources/menu.json` the menu bar and the

@@ -152,6 +152,10 @@ pub struct SettingsWindow {
     format_owner: Option<u64>,
     /// The last shortcut refusal, which upstream shows beside the buttons.
     snippet_error: Option<String>,
+    /// The last command-shortcut refusal, shown under the Shortcuts list.
+    command_shortcut_error: Option<String>,
+    /// One snapshot per command-shortcut edit, newest last, for the pane's Undo.
+    shortcut_undo: Vec<std::collections::BTreeMap<String, String>>,
     /// Row identity for both tables, monotonic for the life of the window.
     next_row_id: u64,
     /// The Window pane's two size fields.
@@ -227,6 +231,8 @@ impl SettingsWindow {
             file_drop_format: file_drop_format.clone(),
             format_owner: None,
             snippet_error: None,
+            command_shortcut_error: None,
+            shortcut_undo: Vec::new(),
             next_row_id: 1,
             window_width: window_width.clone(),
             window_height: window_height.clone(),
@@ -724,7 +730,7 @@ impl Render for SettingsWindow {
             SettingsPane::Mode => self.render_mode(&settings, cx),
             SettingsPane::Format => self.render_format(&settings, cx),
             SettingsPane::Snippets => self.render_snippets(window, cx),
-            SettingsPane::Shortcuts => self.render_shortcuts(cx),
+            SettingsPane::Shortcuts => self.render_shortcuts(&settings, cx),
             SettingsPane::Integration => self.render_integration(&settings, cx),
         };
 
@@ -3286,10 +3292,11 @@ impl SettingsWindow {
     /// The paths are English because the keymap keys on English names; the
     /// headings and the command labels are translated where they are drawn,
     /// the same way the menu bar itself is (`localization::localize_menus`).
-    fn render_shortcuts(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_shortcuts(&self, settings: &Settings, cx: &mut Context<Self>) -> AnyElement {
         let groups = shortcut_groups();
+        let overrides = &settings.command_shortcuts;
 
-        let mut list = v_flex().id("shortcut-list").gap_3().p_2();
+        let mut list = v_flex().id("shortcut-list").gap_3().p_2().test_support();
         for (menu, rows) in &groups {
             // `Edit ▸ Select` in the file, `编辑 › 选择` on screen. The
             // separator is a chevron rather than the file's `>`, which reads as
@@ -3307,6 +3314,35 @@ impl SettingsWindow {
                     .child(heading),
             );
             for (command, shortcut) in rows {
+                // The full menu path is the key the keymap uses for an override.
+                let full = format!("{menu} > {command}");
+                let overridden = overrides.get(&full).cloned();
+                let shown = overridden
+                    .clone()
+                    .unwrap_or_else(|| (*shortcut).to_string());
+                let mut trailing = h_flex().gap_1().items_center().justify_end();
+                if overridden.is_some() {
+                    let path = full.clone();
+                    trailing = trailing.child(
+                        Button::new(SharedString::from(format!("restore-shortcut:{full}")))
+                            .ghost()
+                            .small()
+                            .label(localization::t("Restore"))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.restore_command_shortcut(path.clone(), window, cx)
+                            })),
+                    );
+                }
+                let path = full.clone();
+                trailing = trailing.child(
+                    Button::new(SharedString::from(format!("edit-shortcut:{full}")))
+                        .ghost()
+                        .small()
+                        .label(SharedString::from(shown))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.edit_command_shortcut(path.clone(), window, cx)
+                        })),
+                );
                 column = column.child(
                     h_flex()
                         .justify_between()
@@ -3317,65 +3353,275 @@ impl SettingsWindow {
                                 .truncate()
                                 .child(localization::t(command).to_string()),
                         )
-                        .child(
-                            div()
-                                .text_sm()
-                                .flex_shrink_0()
-                                .text_color(cx.theme().muted_foreground)
-                                .child((*shortcut).to_string()),
-                        ),
+                        .child(trailing),
                 );
             }
             list = list.child(column);
         }
 
-        v_flex()
-            .gap_3()
-            .child(note(
-                localization::t(
-                    "To change a shortcut, use the menu bar's own key equivalents. ⌘ maps to \
-                     Control on Windows and Linux, where Command does not exist.",
+        let customized = overrides.len();
+        let mut footer = h_flex().gap_3().items_center().child(
+            Button::new("restore-shortcuts")
+                .small()
+                .label(localization::t("Restore Defaults"))
+                .disabled(customized == 0)
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.restore_all_shortcuts(window, cx)),
                 ),
-                cx,
-            ))
-            .child(
-                v_flex()
-                    .id("shortcut-scroll")
-                    // 22 rem, not 28: the pane scrolls as a whole, so a list
-                    // taller than the space left under the note pushes the
-                    // *Restore Defaults* row past the window's bottom edge and
-                    // it takes a scroll to discover. 28 rem did exactly that.
-                    .max_h(rems(22.))
-                    .overflow_y_scroll()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .child(list),
-            )
-            .child(
-                h_flex()
-                    .gap_3()
-                    .items_center()
-                    .child(
-                        Button::new("restore-shortcuts")
-                            .small()
-                            .label(localization::t("Restore Defaults"))
-                            .disabled(true)
-                            .tooltip(localization::t("Nothing has been customised yet")),
-                    )
-                    .child(note(
-                        // The count is a value, not part of the sentence:
-                        // `tf` looks the sentence up first, so the translation
-                        // decides where the number goes.
-                        localization::tf(
-                            "{} shortcuts, all at their CotEditor defaults",
-                            &[&keymap::SHORTCUTS.len()],
+        );
+        if !self.shortcut_undo.is_empty() {
+            footer = footer.child(
+                Button::new("undo-shortcuts")
+                    .small()
+                    .label(localization::t("Undo"))
+                    .on_click(cx.listener(|this, _, _, cx| this.undo_shortcut_change(cx))),
+            );
+        }
+        footer = footer.child(note(
+            // The count is a value, not part of the sentence: `tf` looks the
+            // sentence up first, so the translation decides where the number goes.
+            if customized == 0 {
+                localization::tf(
+                    "{} shortcuts, all at their CotEditor defaults",
+                    &[&keymap::SHORTCUTS.len()],
+                )
+            } else {
+                localization::tf(
+                    "{} shortcuts, {} customized",
+                    &[&keymap::SHORTCUTS.len(), &customized],
+                )
+            },
+            cx,
+        ));
+
+        let mut body = v_flex().gap_3().child(note(
+            localization::t(
+                "Click a shortcut to change it. A chord already used by another command, or one \
+                 held without a modifier, is refused.",
+            ),
+            cx,
+        ));
+        if let Some(error) = &self.command_shortcut_error {
+            body = body.child(note(SharedString::from(error.clone()), cx));
+        }
+        body.child(
+            v_flex()
+                .id("shortcut-scroll")
+                // 22 rem, not 28: the pane scrolls as a whole, so a list taller
+                // than the space left under the note pushes the footer past the
+                // window's bottom edge.
+                .max_h(rems(22.))
+                .overflow_y_scroll()
+                .rounded_md()
+                .border_1()
+                .border_color(cx.theme().border)
+                .child(list),
+        )
+        .child(footer)
+        .child(self.help_link_row())
+        .into_any_element()
+    }
+
+    /// The platform spelling of a recorded keystroke, the form `KeyBinding::load`
+    /// and `Keystroke::parse_with_os` both read back.
+    fn command_shortcut_keystroke(typed: &gpui_kit::Keystroke) -> String {
+        let m = &typed.modifiers;
+        let mut parts: Vec<&str> = Vec::new();
+        if m.control {
+            parts.push("ctrl");
+        }
+        if m.alt {
+            parts.push("alt");
+        }
+        if m.shift {
+            parts.push("shift");
+        }
+        if m.platform {
+            parts.push("cmd");
+        }
+        if parts.is_empty() {
+            typed.key.clone()
+        } else {
+            format!("{}-{}", parts.join("-"), typed.key)
+        }
+    }
+
+    /// Why `value` cannot become `path`'s shortcut, or `None` when it can.
+    fn command_shortcut_rejection(settings: &Settings, path: &str, value: &str) -> Option<String> {
+        let typed = match gpui_kit::Keystroke::parse_with_os(value, crate::host_os()) {
+            Ok(typed) => typed,
+            Err(_) => {
+                return Some(localization::tf(
+                    "“{}” is not a valid key combination.",
+                    &[&value],
+                ));
+            }
+        };
+        let m = &typed.modifiers;
+        if !m.control && !m.alt && !m.shift && !m.platform {
+            return Some(
+                localization::t("A shortcut needs at least one modifier key.").to_string(),
+            );
+        }
+        let wanted = Self::command_shortcut_keystroke(&typed);
+        for row in keymap::SHORTCUTS.iter() {
+            if row.0 == path {
+                continue;
+            }
+            let effective = settings
+                .command_shortcuts
+                .get(row.0)
+                .cloned()
+                .unwrap_or_else(|| row.4.to_string());
+            if let Ok(keystroke) = gpui_kit::Keystroke::parse_with_os(&effective, crate::host_os())
+                && Self::command_shortcut_keystroke(&keystroke) == wanted
+            {
+                let name = row.0.rsplit(" > ").next().unwrap_or(row.0);
+                return Some(localization::tf(
+                    "“{}” is already taken by the “{}” command.",
+                    &[&value, &name],
+                ));
+            }
+        }
+        None
+    }
+
+    /// Apply (or clear, when `value` is empty) one command's shortcut override.
+    fn apply_command_shortcut_value(
+        &mut self,
+        path: String,
+        value: String,
+        cx: &mut Context<Self>,
+    ) {
+        let value = value.trim().to_string();
+        let settings = self.settings(cx);
+        if !value.is_empty()
+            && let Some(error) = Self::command_shortcut_rejection(&settings, &path, &value)
+        {
+            self.command_shortcut_error = Some(error);
+            cx.notify();
+            return;
+        }
+        self.shortcut_undo.push(settings.command_shortcuts.clone());
+        self.command_shortcut_error = None;
+        if self.edit_workspace(cx, move |workspace, window, cx| {
+            if value.is_empty() {
+                workspace.settings.command_shortcuts.remove(&path);
+            } else {
+                workspace
+                    .settings
+                    .command_shortcuts
+                    .insert(path.clone(), value.clone());
+            }
+            workspace.apply_settings(window, cx);
+            workspace.rebuild_menus(cx);
+        }) {
+            cx.notify();
+        }
+    }
+
+    fn restore_command_shortcut(
+        &mut self,
+        path: String,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let settings = self.settings(cx);
+        if !settings.command_shortcuts.contains_key(&path) {
+            return;
+        }
+        self.shortcut_undo.push(settings.command_shortcuts.clone());
+        self.command_shortcut_error = None;
+        if self.edit_workspace(cx, move |workspace, window, cx| {
+            workspace.settings.command_shortcuts.remove(&path);
+            workspace.apply_settings(window, cx);
+            workspace.rebuild_menus(cx);
+        }) {
+            cx.notify();
+        }
+    }
+
+    fn restore_all_shortcuts(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let settings = self.settings(cx);
+        if settings.command_shortcuts.is_empty() {
+            return;
+        }
+        self.shortcut_undo.push(settings.command_shortcuts.clone());
+        self.command_shortcut_error = None;
+        if self.edit_workspace(cx, move |workspace, window, cx| {
+            workspace.settings.command_shortcuts.clear();
+            workspace.apply_settings(window, cx);
+            workspace.rebuild_menus(cx);
+        }) {
+            cx.notify();
+        }
+    }
+
+    fn undo_shortcut_change(&mut self, cx: &mut Context<Self>) {
+        let Some(previous) = self.shortcut_undo.pop() else {
+            return;
+        };
+        self.command_shortcut_error = None;
+        if self.edit_workspace(cx, move |workspace, window, cx| {
+            workspace.settings.command_shortcuts = previous;
+            workspace.apply_settings(window, cx);
+            workspace.rebuild_menus(cx);
+        }) {
+            cx.notify();
+        }
+    }
+
+    /// The *Keyboard Shortcut* dialog for one command.
+    fn edit_command_shortcut(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        let settings = self.settings(cx);
+        let current = settings
+            .command_shortcuts
+            .get(&path)
+            .cloned()
+            .or_else(|| {
+                keymap::SHORTCUTS
+                    .iter()
+                    .find(|row| row.0 == path)
+                    .map(|row| row.4.to_string())
+            })
+            .unwrap_or_default();
+        let input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(localization::t("e.g. cmd-shift-k")));
+        input.update(cx, |state, cx| state.set_value(&current, window, cx));
+        let this = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, window, _| {
+            let submit = input.clone();
+            let refresh = this.clone();
+            let path = path.clone();
+            dialog
+                .title(localization::t("Keyboard Shortcut"))
+                .w(window.rem_size() * 22.)
+                .child(Input::new(&submit).small())
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            DialogClose::new()
+                                .trigger(|button| button.label(localization::t("Cancel"))),
+                        )
+                        .child(
+                            DialogAction::new().child(
+                                Button::new("shortcut-ok")
+                                    .label(localization::t("OK"))
+                                    .primary(),
+                            ),
                         ),
-                        cx,
-                    )),
-            )
-            .child(self.help_link_row())
-            .into_any_element()
+                )
+                .on_ok(move |_, _, cx| {
+                    let value = submit.read(cx).value().to_string();
+                    let path = path.clone();
+                    refresh
+                        .update(cx, |this, cx| {
+                            this.apply_command_shortcut_value(path, value, cx)
+                        })
+                        .ok();
+                    true
+                })
+        });
     }
 
     // ---- Integration -----------------------------------------------------
@@ -4114,6 +4360,26 @@ mod tests {
         let groups = shortcut_groups();
         let rows: usize = groups.iter().map(|(_, rows)| rows.len()).sum();
         assert_eq!(rows, keymap::SHORTCUTS.len());
+    }
+
+    /// A command shortcut is refused when another command already answers to it,
+    /// and accepted when free — compared through the same parser the key map
+    /// uses, so "already taken" means exactly what pressing the key would do.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_command_shortcut_is_refused_when_another_command_has_it() {
+        let settings = Settings::default();
+        // ⌘S is Save's default in the generated table.
+        let error = SettingsWindow::command_shortcut_rejection(&settings, "File > New", "cmd-s")
+            .expect("cmd-s is taken by Save");
+        assert!(error.contains("Save"), "{error}");
+        // A free chord is accepted, and so is re-assigning a command's own chord.
+        assert_eq!(
+            SettingsWindow::command_shortcut_rejection(&settings, "File > New", "cmd-shift-k"),
+            None
+        );
+        // A bare key needs a modifier.
+        assert!(SettingsWindow::command_shortcut_rejection(&settings, "File > New", "k").is_some());
     }
 
     /// A group is a whole submenu path. Reading only the top-level menu put

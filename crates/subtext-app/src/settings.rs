@@ -712,6 +712,12 @@ pub struct Settings {
     /// The theme applied to the editor. `None` means "follow the system".
     pub theme: Option<String>,
 
+    /// Per-command shortcut overrides, keyed by the command's menu path
+    /// (`"File > Save"`), valued by the platform keystroke the user recorded
+    /// (e.g. `"ctrl-shift-s"`). A command absent from the map keeps its
+    /// CotEditor default. CotEditor 7.2's Shortcuts-pane customization.
+    pub command_shortcuts: std::collections::BTreeMap<String, String>,
+
     /// Mirrors the indentation in force; kept so callers that think in terms of
     /// the document's indentation need not know which pane owns the value.
     ///
@@ -934,6 +940,7 @@ impl Default for Settings {
             language: crate::localization::Language::default(),
             toolbar_items: crate::toolbar::ToolbarItemId::DEFAULT.to_vec(),
             theme: None,
+            command_shortcuts: std::collections::BTreeMap::new(),
             tab_width: edit.tab_width,
             uses_spaces_for_indentation: edit.auto_expand_tab,
             auto_expand_tabs: edit.auto_expand_tab,
@@ -1511,6 +1518,9 @@ mod tests {
         settings.appearance.line_height = 1.4;
         settings.recent_documents.push(PathBuf::from("/tmp/a.txt"));
         settings.hidden_syntaxes.push("Ruby".into());
+        settings
+            .command_shortcuts
+            .insert("File > Save".into(), "ctrl-shift-s".into());
 
         let json = serde_json::to_vec(&settings).unwrap();
         let restored: Settings = serde_json::from_slice(&json).unwrap();
