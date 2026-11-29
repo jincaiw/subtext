@@ -1155,6 +1155,52 @@ fn detected_indent_drives_shift_right(cx: &mut TestAppContext) {
     );
 }
 
+/// A malformed import is reported and leaves the settings as they were.
+#[gpui_kit::test]
+fn importing_an_invalid_file_leaves_settings_unchanged(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "import-invalid", "abc");
+    let before = cx.update(|cx| workspace.read(cx).settings.edit.tab_width);
+
+    let dir = std::env::temp_dir().join("subtext-ui-tests-import-invalid");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let bad = dir.join("bad.json");
+    std::fs::write(&bad, b"this is not settings JSON").expect("write");
+
+    let settings_window = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(580.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::General), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(settings_window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("settings-import", cx);
+    })
+    .expect("click import");
+    let chosen = bad.clone();
+    cx.simulate_path_prompt_response(move |_options| Some(vec![chosen.clone()]));
+    cx.run_until_parked();
+
+    let after = cx.update(|cx| workspace.read(cx).settings.edit.tab_width);
+    assert_eq!(after, before, "a malformed import must not change settings");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
