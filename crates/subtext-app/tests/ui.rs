@@ -637,6 +637,32 @@ fn mode_pane_switches_stay_on_one_line(cx: &mut TestAppContext) {
     .expect("render the Mode pane");
 }
 
+/// The saved session survives a Settings reload and, with the option on,
+/// resolves back to the opened file.
+#[gpui_kit::test]
+fn session_list_survives_a_settings_reload(cx: &mut TestAppContext) {
+    use subtext_app::settings::Settings;
+
+    let (_window, workspace) = open_workspace_with_document(cx, "session-reload", "abc");
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.general.quit_always_keeps_windows = true;
+            let _ = workspace.settings.save();
+        })
+    });
+
+    let reloaded = cx.update(|_cx| Settings::load());
+    assert!(
+        reloaded.general.quit_always_keeps_windows,
+        "the reopen setting should persist"
+    );
+    let restored = reloaded.session_paths_to_restore(Vec::new());
+    assert!(
+        restored.iter().any(|path| path.ends_with("a.txt")),
+        "the opened file should be restored from the reloaded settings: {restored:?}"
+    );
+}
+
 /// Saving a file that changed on disk follows the conflict option: *Ask* aborts,
 /// *Keep SubText's version* overwrites.
 #[gpui_kit::test]
