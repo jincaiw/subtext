@@ -25,10 +25,11 @@ SubText 是用 GPUI Kit 重写的跨平台纯文本编辑器，**以 CotEditor 7
   - **内嵌语言高亮**（tree-sitter injections）：HTML `<script>`/`<style>`、PHP（含 combined）、
     Makefile 配方、Rust 宏体按子语言着色。
   - **Open documents in tabs: Never**：再打开文档进新窗口。
+  - **rmate 远程编辑**：接收远程文件并打开，保存写回远程主机。
 
 ## 测试
 
-- `tools/check.sh --full`：fmt + 全量单测 + **69 条 UI 测试** + clippy + 第三方声明，
+- `tools/check.sh --full`：fmt + 全量单测 + **72 条 UI 测试** + clippy + 第三方声明，
   并含 `subtext-core` 的 **Linux / Windows 交叉编译检查**。
 
 ## 平台状态

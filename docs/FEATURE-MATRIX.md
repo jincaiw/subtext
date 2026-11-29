@@ -54,7 +54,7 @@
 | 自动保存与版本 | `enables_autosave_in_place` | ✅ 已实现原地保存（最后编辑约 2 秒后去抖写回，默认关）；无版本库与 *Revert To* 旧版本列表（版本历史属平台受限） |
 | 启动时会话与空启动选项 | `quit_always_keeps_windows` / `no_document_on_launch_option` | ✅ 已实现：记录并重开上次会话的文件；启动三选项（Create New / Show Open Dialog / Do Nothing），支持零文档窗口 |
 | 文稿被其他应用更改时 | `document_conflict_option` | ✅ 已实现：保存时按 Keep / Update to modified / Ask 处理外部改动（无文件监听，仅在保存时检测） |
-| rmate 远程编辑 | `enables_remote_editing` / `remote_editing_port` | 🔁 Integration 面板里可设端口、会保存，但没有监听器：不开套接字、收不到远程文件，界面说明已写明（§22.60） |
+| rmate 远程编辑 | `enables_remote_editing` / `remote_editing_port` | ✅ 已实现：在 127.0.0.1:端口监听 rmate；远程文件作为文档打开，保存经 save/data 握手写回客户端（协议层有回环单测，UI 有端到端保存测试） |
 | 在文件管理器中显示 | `show_in_finder` | ✅ |
 | 拷贝路径 | `copy_path` | ✅ |
 | 共享 | — | ⚠️ 上游是 `NSSharingServicePicker`，一个 AppKit 弹出层；GPUI 不暴露 |
