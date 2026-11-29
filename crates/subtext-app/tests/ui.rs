@@ -618,6 +618,60 @@ fn mode_pane_switches_stay_on_one_line(cx: &mut TestAppContext) {
     .expect("render the Mode pane");
 }
 
+/// Saving a file that changed on disk follows the conflict option: *Ask* aborts,
+/// *Keep SubText's version* overwrites.
+#[gpui_kit::test]
+fn saving_a_document_changed_on_disk_follows_the_conflict_option(cx: &mut TestAppContext) {
+    use subtext_app::settings::DocumentConflictOption;
+
+    let (window, workspace) = open_workspace_with_document(cx, "conflict", "original");
+    let path = std::env::temp_dir()
+        .join("subtext-ui-tests-conflict")
+        .join("a.txt");
+    // Change the file underneath the buffer, with a different length so
+    // `file_status` reports Modified.
+    std::fs::write(&path, "externally changed content").expect("external write");
+
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.general.document_conflict_option =
+                DocumentConflictOption::AskHowToResolve;
+        })
+    });
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.save(false, window, cx));
+    })
+    .expect("save under Ask");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read"),
+        "externally changed content",
+        "Ask must abort the save and leave the external content"
+    );
+    let message = cx
+        .update(|cx| workspace.read(cx).status_message())
+        .unwrap_or_default();
+    assert!(
+        message.contains("changed on disk"),
+        "expected a conflict notice, got {message:?}"
+    );
+
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.general.document_conflict_option =
+                DocumentConflictOption::KeepOpenVersion;
+        })
+    });
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.save(false, window, cx));
+    })
+    .expect("save under Keep");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read"),
+        "original",
+        "Keep must overwrite the file with the buffer"
+    );
+}
+
 /// Opening a file records it in the last-session list; closing it removes it.
 #[gpui_kit::test]
 fn session_list_tracks_opened_and_closed_documents(cx: &mut TestAppContext) {
