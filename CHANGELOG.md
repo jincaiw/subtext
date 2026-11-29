@@ -61,6 +61,8 @@
 
 ### 修复
 
+- **General「Inconsistent line endings」开关生效**：打开行尾不一致的文件时在状态栏提示（CotEditor 为弹窗，
+  SubText 用状态栏），关闭该开关即不再提示。
 - **Edit「Auto indent」开关生效**：此前无行为；现映射到编辑器的智能缩进——开启时回车保留上一行缩进，
   关闭则回车不自动缩进。默认开启（与 CotEditor 一致）。
 - **Edit「Highlight braces」开关生效**：此前匹配括号提示始终出现；现关闭该开关即不再提示

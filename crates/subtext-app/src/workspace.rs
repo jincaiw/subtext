@@ -1933,11 +1933,38 @@ impl Workspace {
         match Document::open(&path, self.settings.encoding(), &options) {
             Ok(document) => {
                 let syntax_name = self.syntaxes.syntax_for_path(&path).name.clone();
+                // CotEditor's *Inconsistent line endings* notice: report a file
+                // whose endings do not all match its base, unless the user asked
+                // not to be told. SubText says it in the status bar rather than
+                // a modal, since the open already succeeded.
+                let mixed_line_endings = if self
+                    .settings
+                    .general
+                    .suppresses_inconsistent_line_ending_alert
+                {
+                    0
+                } else {
+                    subtext_core::warnings::inconsistent_line_endings(
+                        document.text(),
+                        document.line_ending(),
+                    )
+                    .len()
+                };
                 self.settings.note_recent(&path);
                 let _ = self.settings.save();
                 self.push_document(document, syntax_name, window, cx);
                 self.persist_session();
-                self.set_status(localization::tf("Opened {}", &[&path.display()]), cx);
+                if mixed_line_endings > 0 {
+                    self.set_status(
+                        localization::tf(
+                            "This document has {} inconsistent line endings",
+                            &[&mixed_line_endings],
+                        ),
+                        cx,
+                    );
+                } else {
+                    self.set_status(localization::tf("Opened {}", &[&path.display()]), cx);
+                }
             }
             Err(error) => self.set_status(error.to_string(), cx),
         }
@@ -2629,6 +2656,11 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    /// The current status-bar message, for tests.
+    pub fn status_message(&self) -> Option<String> {
+        self.status.as_ref().map(|status| status.message.clone())
     }
 
     /// Say something in the status bar.

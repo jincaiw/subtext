@@ -792,6 +792,19 @@ fn opening_detects_the_indent_style(cx: &mut TestAppContext) {
     );
 }
 
+/// Opening a file with inconsistent line endings says so in the status bar,
+/// unless the General pane's suppression is on.
+#[gpui_kit::test]
+fn inconsistent_line_endings_are_noticed_on_open(cx: &mut TestAppContext) {
+    let (_document, workspace) = open_workspace_with_document(cx, "mixed-endings", "a\r\nb\nc\r\n");
+    let message = cx.update(|cx| workspace.read(cx).status_message());
+    let message = message.expect("a status message");
+    assert!(
+        message.contains("inconsistent line endings"),
+        "expected an inconsistent-endings notice, got {message:?}"
+    );
+}
+
 /// Moving the opacity slider in the settings window reaches the document.
 ///
 /// The settings window is a second window, and it can only reach the
