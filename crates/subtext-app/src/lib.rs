@@ -56,6 +56,7 @@ pub mod menus;
 pub mod multiple_replace_sheet;
 pub mod outline;
 pub mod resources;
+pub mod rmate;
 pub mod scripts;
 pub mod settings;
 pub mod settings_window;
