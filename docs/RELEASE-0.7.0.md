@@ -21,10 +21,14 @@ SubText 是用 GPUI Kit 重写的跨平台纯文本编辑器，**以 CotEditor 7
   - **按语法 Mode**（字体/缩进/补全，Mode 面板模式列表）。
   - **打开时检测缩进**（按文档推断，空格取缩进宽度 gcd）。
   - **Highlight braces**、**Auto indent** 开关生效。
+  - **行尾不一致提示**受 General 开关控制（状态栏提示）。
+  - **内嵌语言高亮**（tree-sitter injections）：HTML `<script>`/`<style>`、PHP（含 combined）、
+    Makefile 配方、Rust 宏体按子语言着色。
+  - **Open documents in tabs: Never**：再打开文档进新窗口。
 
 ## 测试
 
-- `tools/check.sh --full`：fmt + 全量单测 + **53 条 UI 测试** + clippy + 第三方声明，
+- `tools/check.sh --full`：fmt + 全量单测 + **54 条 UI 测试** + clippy + 第三方声明，
   并含 `subtext-core` 的 **Linux / Windows 交叉编译检查**。
 
 ## 平台状态
@@ -36,7 +40,7 @@ SubText 是用 GPUI Kit 重写的跨平台纯文本编辑器，**以 CotEditor 7
 ## 已知限制（受 gpui 编辑器内核能力约束）
 
 - Link URL 点击、拼写/替换类开关、原生窗口外观强制、page guide、hanging indent 自定义宽度、
-  多窗口开文档（window tabbing）：需上游 gpui-kit 能力。
+  其它标签页模式（Always/Respect/Automatically 现走标签页）：需上游 gpui-kit 能力。
 - macOS 专属：iCloud 文档、rMate/SSH、Services、AppleScript 等按项目非目标处理。
 
 ## 产物
