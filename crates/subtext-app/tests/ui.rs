@@ -1028,6 +1028,111 @@ fn syntax_mode_indent_drives_shift_right(cx: &mut TestAppContext) {
     );
 }
 
+/// Export writes the current settings to the chosen JSON file.
+#[gpui_kit::test]
+fn exporting_settings_writes_a_json_file(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "export-settings", "abc");
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.edit.tab_width = 7;
+        })
+    });
+
+    let dir = std::env::temp_dir().join("subtext-ui-tests-export-settings");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let out = dir.join("exported.json");
+    let _ = std::fs::remove_file(&out);
+
+    let settings_window = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(580.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::General), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(settings_window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("settings-export", cx);
+    })
+    .expect("click export");
+    let chosen = out.clone();
+    cx.simulate_new_path_selection(move |_dir| Some(chosen.clone()));
+    cx.run_until_parked();
+
+    let bytes = std::fs::read(&out).expect("exported file exists");
+    let value: serde_json::Value = serde_json::from_slice(&bytes).expect("valid JSON");
+    assert_eq!(
+        value["edit"]["tab_width"], 7,
+        "the exported settings should carry tab_width 7"
+    );
+}
+
+/// Import reads a chosen JSON file and applies it to the workspace.
+#[gpui_kit::test]
+fn importing_settings_applies_them(cx: &mut TestAppContext) {
+    use subtext_app::settings::{Settings, SettingsPane};
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "import-settings", "abc");
+
+    // A portable copy with tab_width 9.
+    let dir = std::env::temp_dir().join("subtext-ui-tests-import-settings");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let input = dir.join("incoming.json");
+    let mut imported = Settings::default();
+    imported.edit.tab_width = 9;
+    std::fs::write(&input, imported.to_portable_json().expect("serialise")).expect("write");
+
+    let settings_window = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(580.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::General), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(settings_window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("settings-import", cx);
+    })
+    .expect("click import");
+    let chosen = input.clone();
+    cx.simulate_path_prompt_response(move |_options| Some(vec![chosen.clone()]));
+    cx.run_until_parked();
+
+    let width = cx.update(|cx| workspace.read(cx).settings.edit.tab_width);
+    assert_eq!(
+        width, 9,
+        "imported settings should replace the current ones"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
