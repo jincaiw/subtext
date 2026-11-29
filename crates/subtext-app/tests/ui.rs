@@ -1133,6 +1133,28 @@ fn importing_settings_applies_them(cx: &mut TestAppContext) {
     );
 }
 
+/// Detection on open feeds the indent command: a two-space file shifts by two.
+#[gpui_kit::test]
+fn detected_indent_drives_shift_right(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "detect-shift", "  a\n    b\n");
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.dispatch("ShiftRight", window, cx);
+        });
+    })
+    .expect("shift right");
+    cx.run_until_parked();
+
+    let text = cx
+        .update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)))
+        .unwrap_or_default();
+    assert_eq!(
+        text, "    a\n    b\n",
+        "the detected two-space indent should add two spaces to the caret line"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
