@@ -39,6 +39,11 @@
   `bindings_with_overrides`，安装时按设置里的覆盖构建键位。对应 CotEditor 7.2 的 Shortcuts
   自定义（菜单命令部分）。
 
+### 修复
+
+- **「Current line: Change background color」开关无效**：此前编辑器的当前行背景恒由主题绘制，
+  与设置无关；现按 `highlight_current_line` 决定是否绘制（Window 面板开关现在真的生效）。
+
 ---
 
 ## [0.6.2] — 2026-11-10

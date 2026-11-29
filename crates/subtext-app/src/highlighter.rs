@@ -97,12 +97,12 @@ impl HighlightStyleResolver for CotStyleResolver {
 /// Below 1.0 the editor's own fill goes clear so that layer is the only one
 /// carrying the alpha; `1.0` writes the plain background back, which is what
 /// happens every launch unless the slider was moved.
-pub fn project_theme(theme: &Theme, window_alpha: f32, cx: &mut App) {
+pub fn project_theme(theme: &Theme, window_alpha: f32, highlight_current_line: bool, cx: &mut App) {
     // Every editor colour goes through [`editor_style`] first, so the fallbacks
     // a `.cottheme` leaves out are resolved in exactly one place — the same
     // place the editor state is given its style, which is what keeps the two
     // from drifting.
-    let style = editor_style(theme);
+    let style = editor_style(theme, highlight_current_line);
 
     let mut component = gpui_kit::component::Theme::global(cx).clone();
     // AppKit paints UI text and template icons with `NSColor.labelColor`: the
@@ -266,7 +266,7 @@ fn syntax_colors(theme: &Theme) -> gpui_kit::component::highlighter::SyntaxColor
 /// the system's — so each one is resolved against the colour CotEditor falls
 /// back to. The fallbacks are in `.cottheme` terms, which is why the theme's
 /// own colours are kept alongside their converted forms.
-pub fn editor_style(theme: &Theme) -> InputEditorStyle {
+pub fn editor_style(theme: &Theme, highlight_current_line: bool) -> InputEditorStyle {
     let text_color = theme.text_color();
     let background_color = theme.background_color();
 
@@ -295,7 +295,7 @@ pub fn editor_style(theme: &Theme) -> InputEditorStyle {
         diagnostics: DiagnosticColors::default(),
         highlight_styles: Arc::new(CotStyleResolver::new(theme)) as SharedHighlightStyleResolver,
         editor_invisible: Some(invisibles),
-        editor_active_line: Some(current_line),
+        editor_active_line: highlight_current_line.then_some(current_line),
         editor_gutter_background: Some(background),
         fold_icon_renderer: None,
     }
@@ -526,9 +526,19 @@ mod tests {
     #[test]
     fn editor_style_projects_the_theme_background() {
         let theme = Theme::builtin_dark();
-        let style = editor_style(&theme);
+        let style = editor_style(&theme, true);
         let expected = to_hsla(theme.background_color());
         assert_eq!(style.background, expected);
+    }
+
+    /// The *Change background colour* switch in the Window pane. The editor
+    /// paints the active line only when this style carries a colour, so the
+    /// switch is honoured here rather than being a dead toggle.
+    #[test]
+    fn editor_style_honours_highlight_current_line() {
+        let theme = Theme::builtin_dark();
+        assert!(editor_style(&theme, true).editor_active_line.is_some());
+        assert!(editor_style(&theme, false).editor_active_line.is_none());
     }
 
     #[test]

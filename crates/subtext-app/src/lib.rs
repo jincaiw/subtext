@@ -190,6 +190,7 @@ fn run_inner(diagnose: bool) {
             highlighter::project_theme(
                 &theme,
                 settings::clamp_window_alpha(settings.appearance.window_alpha),
+                settings.editor.highlight_current_line,
                 cx,
             );
 

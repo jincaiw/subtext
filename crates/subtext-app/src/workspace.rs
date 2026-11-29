@@ -4897,7 +4897,12 @@ impl Workspace {
         let appearance = Self::window_appearance(alpha);
         // The colours are application-wide, so they are projected once here
         // rather than per window.
-        highlighter::project_theme(&self.theme, alpha, cx);
+        highlighter::project_theme(
+            &self.theme,
+            alpha,
+            self.settings.editor.highlight_current_line,
+            cx,
+        );
 
         // The window handed in is this workspace's own — `apply_settings` is
         // only ever called with a document window — and it is off
@@ -5765,7 +5770,12 @@ impl Workspace {
         // The document pane is a component `Editor`, which re-applies its own
         // style from the component theme every frame — so the colours have to
         // go there, not onto the editor state.
-        highlighter::project_theme(&theme, self.applied_window_alpha, cx);
+        highlighter::project_theme(
+            &theme,
+            self.applied_window_alpha,
+            self.settings.editor.highlight_current_line,
+            cx,
+        );
 
         // The panes pick the new colours up from the component theme — see
         // `highlighter::project_theme` for why they cannot be set on the state.
