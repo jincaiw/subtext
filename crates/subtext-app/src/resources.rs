@@ -101,17 +101,35 @@ impl Resources {
 #[cfg(feature = "ui-tests")]
 static CONFIG_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
+// Tests run in parallel threads of one process. A process-global root would let
+// one test's saved Settings.json decide another's defaults; a thread-local root
+// keeps each test's settings to itself. The global stays as a fallback for any
+// task that runs off the test thread.
+#[cfg(feature = "ui-tests")]
+thread_local! {
+    static TEST_CONFIG_ROOT: std::cell::RefCell<Option<PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// Point every settings read and write at `root` for the rest of the process.
 ///
 /// Called once by the UI test harness, before it builds anything that reads
 /// settings.
 #[cfg(feature = "ui-tests")]
 pub fn use_config_root(root: PathBuf) {
-    let _ = CONFIG_ROOT.set(root);
+    // Keep the first value as the off-thread fallback, and set this thread's own
+    // root so parallel tests do not share a Settings.json.
+    let _ = CONFIG_ROOT.set(root.clone());
+    #[cfg(feature = "ui-tests")]
+    TEST_CONFIG_ROOT.with(|cell| *cell.borrow_mut() = Some(root));
 }
 
 /// The user's settings and key-binding files.
 pub fn config_directory() -> PathBuf {
+    #[cfg(feature = "ui-tests")]
+    if let Some(root) = TEST_CONFIG_ROOT.with(|cell| cell.borrow().clone()) {
+        return root;
+    }
     #[cfg(feature = "ui-tests")]
     if let Some(root) = CONFIG_ROOT.get() {
         return root.clone();
