@@ -90,6 +90,7 @@
 | General「Enable Auto Save with Versions」 | 既有 | 可移植 | ✅ 已实现（防抖原地保存；无版本库，默认关） | ✅ |
 | General「On startup: Create New / Show Open Dialog / Do Nothing」 | 既有 | 可移植 | ✅ 已实现（支持零文档窗口） | ✅ |
 | Mode 面板按语法分别设置（字体/缩进/补全） | 既有 | 可移植 | ✅ 已实现（模式列表 + 运行期按语法取用） | ✅ |
+| Edit「Detect indent style on document opening」 | 既有 | 可移植 | ✅ 已实现（按文档推断：空格取缩进宽度 gcd；含制表符不猜） | ✅ |
 | General「When document is changed by another application」 | 既有 | 可移植 | ✅ 保存时检测并处理（Keep 覆盖 / Update 重载 / Ask 中止提示；无文件监视） | ✅ |
 | 注释：Insert after indent / Add a space 两个选项 | 既有 | 可移植 | ✅ 已实现（按设置插入；默认加空格 = CE 默认） | ✅ |
 

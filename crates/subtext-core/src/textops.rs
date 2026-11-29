@@ -299,6 +299,54 @@ pub fn trim_trailing_whitespace(text: &str, selection: &Range<usize>) -> Edit {
     map_selected_lines(text, selection, |line| line.trim_end().to_string())
 }
 
+/// Detect a document's indentation from its leading whitespace, for CotEditor's
+/// *Detect indent style on document opening*.
+///
+/// Only space indentation is reported: a document indented with tabs (or mixing
+/// tabs and spaces) returns `None`, leaving the user's mode/Edit-pane choice in
+/// force rather than guessing a tab width. For spaces, the width is the greatest
+/// common divisor of the observed runs — 2 for [2, 4, 6], 4 for [4, 8] — which is
+/// what makes a 2-space file read as 2 even when a single 6-space continuation
+/// appears. Returns `(uses_spaces, width)`.
+pub fn detect_indentation(text: &str) -> Option<(bool, usize)> {
+    let mut widths: Vec<usize> = Vec::new();
+    for line in text.split('\n') {
+        let body = line.strip_suffix('\r').unwrap_or(line);
+        if body.trim().is_empty() {
+            continue;
+        }
+        let leading: String = body
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .collect();
+        if leading.is_empty() {
+            continue;
+        }
+        // A tab anywhere means this is not a spaces-indented document.
+        if leading.contains('\t') {
+            return None;
+        }
+        widths.push(leading.len());
+    }
+    let mut width = 0usize;
+    for value in widths {
+        width = gcd(width, value);
+    }
+    if width == 0 {
+        return None;
+    }
+    Some((true, width.clamp(1, 99)))
+}
+
+fn gcd(mut a: usize, mut b: usize) -> usize {
+    while b != 0 {
+        let remainder = a % b;
+        a = b;
+        b = remainder;
+    }
+    a
+}
+
 /// CotEditor's *Automatically trim trailing whitespace*, with the *Including
 /// whitespace-only lines* half: a normal line always loses its trailing run,
 /// but a line that is nothing but whitespace is left alone unless
@@ -2858,6 +2906,18 @@ mod tests {
     /// when the user has picked everything.
     fn all(text: &str) -> Range<usize> {
         0..text.len()
+    }
+
+    #[test]
+    fn detected_indentation_is_the_gcd_of_space_runs() {
+        assert_eq!(detect_indentation("  a\n    b\n"), Some((true, 2)));
+        assert_eq!(detect_indentation("    a\n        b\n"), Some((true, 4)));
+        assert_eq!(detect_indentation("   a\n"), Some((true, 3)));
+        // No indentation, or tab indentation, is not detected.
+        assert_eq!(detect_indentation("a\nb\n"), None);
+        assert_eq!(detect_indentation("\ta\n\t\tb\n"), None);
+        // A line at column zero does not drag the width to 1.
+        assert_eq!(detect_indentation("a\n    b\n"), Some((true, 4)));
     }
 
     #[test]

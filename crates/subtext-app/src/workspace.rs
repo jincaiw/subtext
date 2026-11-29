@@ -303,6 +303,10 @@ pub struct OpenDocument {
     pub syntax: SharedString,
     /// Set when the file changed underneath us since it was last read.
     pub modified_on_disk: bool,
+    /// The document's own indentation, from detection on open or the Format
+    /// menu's Tab Width/Expand Tabs. Sits between a mode's override and the Edit
+    /// pane's defaults.
+    pub indent_override: Option<(bool, usize)>,
     /// The status bar's three counts, kept from the last time the text changed.
     ///
     /// Counting a megabyte of text takes 24 ms in release — and the status bar
@@ -1529,6 +1533,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let text = document.text().to_string();
+        let indent_override = if self.settings.edit.detects_indent_style {
+            subtext_core::textops::detect_indentation(&text)
+        } else {
+            None
+        };
         let editor = self.new_editor(text, &syntax_name, window, cx);
         let pane = self.new_pane(editor, window, cx);
 
@@ -1542,6 +1551,7 @@ impl Workspace {
             active_pane: 0,
             syntax: SharedString::from(syntax_name),
             modified_on_disk: false,
+            indent_override,
             // Filled on the first repaint: `push_document` has just read the
             // text, and counting it there would put a megabyte's worth of work
             // in front of the window appearing.
@@ -2535,10 +2545,51 @@ impl Workspace {
             .map(|document| document.syntax.to_string())
     }
 
+    /// The indentation unit the active document uses, for the status bar and
+    /// tests.
+    pub fn active_indent_unit(&self) -> String {
+        self.indent_unit_for_active()
+    }
+
     /// The indentation unit the active document's mode uses.
     pub(crate) fn indent_unit_for_active(&self) -> String {
-        self.settings
-            .indent_unit_for(self.active_syntax().as_deref())
+        let (uses_spaces, width) = self.active_indentation();
+        if uses_spaces {
+            " ".repeat(width)
+        } else {
+            "\t".to_string()
+        }
+    }
+
+    /// The indentation in force for the active document: a mode's override
+    /// first, then the document's own detected/chosen indent, then the Edit
+    /// pane's defaults.
+    fn active_indentation(&self) -> (bool, usize) {
+        let syntax = self.active_syntax();
+        if let Some(indent) = self.settings.mode_for(syntax.as_deref()).indent {
+            return (indent.expands_tab, indent.width.clamp(1, 99));
+        }
+        if let Some((uses_spaces, width)) = self.active_document().and_then(|d| d.indent_override) {
+            return (uses_spaces, width.clamp(1, 99));
+        }
+        (
+            self.settings.edit.auto_expand_tab,
+            self.settings.edit.tab_width.clamp(1, 99),
+        )
+    }
+
+    /// Change the active document's indentation: the mode's override when it has
+    /// one, otherwise the document's own override.
+    fn set_active_indentation(&mut self, uses_spaces: bool, width: usize) {
+        let width = width.clamp(1, 99);
+        let syntax = self.active_syntax();
+        if self.settings.mode_for(syntax.as_deref()).indent.is_some() {
+            self.settings
+                .set_effective_indentation_for(syntax.as_deref(), uses_spaces, width);
+            let _ = self.settings.save();
+        } else if let Some(document) = self.documents.get_mut(self.active) {
+            document.indent_override = Some((uses_spaces, width));
+        }
     }
 
     fn set_status(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
@@ -5921,8 +5972,7 @@ impl Workspace {
 
     /// Step through the tab widths CotEditor offers: 2, 4, 8.
     pub fn cycle_tab_width(&mut self, cx: &mut Context<Self>) {
-        let syntax = self.active_syntax();
-        let width = match self.settings.effective_indentation_for(syntax.as_deref()).1 {
+        let width = match self.active_indentation().1 {
             2 => 4,
             4 => 8,
             _ => 2,
@@ -5936,21 +5986,15 @@ impl Workspace {
     /// offers (2, 4, 8); *Custom…* still cycles, which is what the Format menu
     /// does until there is a custom-width sheet.
     pub fn set_tab_width(&mut self, width: usize, cx: &mut Context<Self>) {
-        let syntax = self.active_syntax();
-        let uses_spaces = self.settings.effective_indentation_for(syntax.as_deref()).0;
-        self.settings
-            .set_effective_indentation_for(syntax.as_deref(), uses_spaces, width);
-        let _ = self.settings.save();
+        let (uses_spaces, _) = self.active_indentation();
+        self.set_active_indentation(uses_spaces, width);
         self.set_status(localization::tf("Tab width: {}", &[&width]), cx);
     }
 
     pub fn toggle_auto_expand_tabs(&mut self, cx: &mut Context<Self>) {
-        let syntax = self.active_syntax();
-        let (uses_spaces, width) = self.settings.effective_indentation_for(syntax.as_deref());
+        let (uses_spaces, width) = self.active_indentation();
         let uses_spaces = !uses_spaces;
-        self.settings
-            .set_effective_indentation_for(syntax.as_deref(), uses_spaces, width);
-        let _ = self.settings.save();
+        self.set_active_indentation(uses_spaces, width);
         self.set_status(
             if uses_spaces {
                 "Tabs expand to spaces"

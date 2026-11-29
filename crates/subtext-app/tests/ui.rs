@@ -777,6 +777,15 @@ fn a_syntax_mode_edits_only_that_syntax(cx: &mut TestAppContext) {
     .expect("drive a syntax mode's indentation");
 }
 
+/// *Detect indent style on document opening*: a two-space file reports a
+/// two-space indent rather than the Edit pane's default.
+#[gpui_kit::test]
+fn opening_detects_the_indent_style(cx: &mut TestAppContext) {
+    let (_document, workspace) = open_workspace_with_document(cx, "detect-indent", "  a\n    b\n");
+    let unit = cx.update(|cx| workspace.read(cx).active_indent_unit());
+    assert_eq!(unit, "  ", "a two-space file should indent by two spaces");
+}
+
 /// Moving the opacity slider in the settings window reaches the document.
 ///
 /// The settings window is a second window, and it can only reach the
