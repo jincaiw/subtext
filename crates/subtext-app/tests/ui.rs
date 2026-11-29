@@ -709,6 +709,74 @@ fn mode_indentation_follows_its_custom_switch(cx: &mut TestAppContext) {
     .expect("drive the Mode pane's indentation rows");
 }
 
+/// Selecting a syntax in the Mode list edits that syntax's own mode, leaving
+/// General alone.
+#[gpui_kit::test]
+fn a_syntax_mode_edits_only_that_syntax(cx: &mut TestAppContext) {
+    use subtext_app::settings::{ModeIndent, SettingsPane};
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "per-syntax-mode", "abc");
+
+    // The first listed syntax mode — visible at the top of the list.
+    let name = cx.update(|cx| workspace.read(cx).syntax_names()[0].clone());
+    let index = 0usize;
+    // The edit pane's defaults, which the syntax override seeds from.
+    let expected = cx.update(|cx| workspace.read(cx).settings.effective_indentation_for(None));
+
+    let settings_window = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(760.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Mode), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(settings_window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+
+        window.click(
+            gpui_kit::SharedString::from(format!("mode-syntax-{index}")),
+            cx,
+        );
+        window.render_frame(cx);
+
+        // Turning on the syntax's override leaves General untouched.
+        window.click("mode-custom-indentation", cx);
+        window.render_frame(cx);
+
+        let ws = workspace.read(cx);
+        assert_eq!(
+            ws.settings.mode.indent, None,
+            "editing a syntax mode must not change General"
+        );
+        assert_eq!(
+            ws.settings
+                .syntax_modes
+                .get(&name)
+                .and_then(|mode| mode.indent),
+            Some(ModeIndent {
+                expands_tab: expected.0,
+                width: expected.1,
+            }),
+            "the syntax mode should carry the override"
+        );
+    })
+    .expect("drive a syntax mode's indentation");
+}
+
 /// Moving the opacity slider in the settings window reaches the document.
 ///
 /// The settings window is a second window, and it can only reach the

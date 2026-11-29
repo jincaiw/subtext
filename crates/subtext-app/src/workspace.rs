@@ -2526,6 +2526,10 @@ impl Workspace {
     }
 
     /// The active document's syntax name, if a document is open.
+    pub fn active_syntax_name(&self) -> Option<String> {
+        self.active_syntax()
+    }
+
     fn active_syntax(&self) -> Option<String> {
         self.active_document()
             .map(|document| document.syntax.to_string())
