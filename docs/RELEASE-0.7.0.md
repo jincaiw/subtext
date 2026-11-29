@@ -28,7 +28,7 @@ SubText 是用 GPUI Kit 重写的跨平台纯文本编辑器，**以 CotEditor 7
 
 ## 测试
 
-- `tools/check.sh --full`：fmt + 全量单测 + **54 条 UI 测试** + clippy + 第三方声明，
+- `tools/check.sh --full`：fmt + 全量单测 + **69 条 UI 测试** + clippy + 第三方声明，
   并含 `subtext-core` 的 **Linux / Windows 交叉编译检查**。
 
 ## 平台状态
