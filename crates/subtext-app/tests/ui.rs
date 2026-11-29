@@ -1243,6 +1243,107 @@ fn rmate_file_opens_and_save_without_connection_is_reported(cx: &mut TestAppCont
     );
 }
 
+/// Saving a remote (rmate) document writes the buffer back to the client.
+#[gpui_kit::test]
+fn rmate_save_writes_back_through_the_connection(cx: &mut TestAppContext) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    // A loopback rmate server built from the real protocol handler.
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let (file_tx, file_rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let _ = subtext_app::rmate::handle_connection(&mut stream, &mut |file| {
+                let _ = file_tx.send(file);
+            });
+        }
+    });
+    let client = TcpStream::connect(addr).expect("connect");
+    let mut writer = client.try_clone().expect("writer");
+    let mut reader = BufReader::new(client.try_clone().expect("reader"));
+    let mut line = String::new();
+    writer.write_all(b"open /tmp/remote.txt\n").expect("open");
+    writer.flush().expect("flush");
+    reader.read_line(&mut line).expect("ok");
+    writer.write_all(b"data 5\nhello").expect("data");
+    writer.flush().expect("flush");
+    line.clear();
+    reader.read_line(&mut line).expect("ok");
+    let file = file_rx.recv_timeout(Duration::from_secs(2)).expect("file");
+
+    // Open it in the workspace and edit the buffer.
+    let (window, workspace) = open_workspace_with_document(cx, "rmate-save", "");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.open_remote_file(file.path, file.text, Some(file.control), window, cx);
+        });
+    })
+    .expect("open remote");
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.input("!", cx);
+        window.render_frame(cx);
+    })
+    .expect("type");
+    let expected = cx
+        .update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)))
+        .unwrap_or_default();
+
+    // Answer the save handshake on the client side.
+    let (saved_tx, saved_rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("save");
+        assert!(
+            line.starts_with("save "),
+            "expected a save command, got {line:?}"
+        );
+        writer.write_all(b"ok\n").expect("ok");
+        writer.flush().expect("flush");
+        line.clear();
+        reader.read_line(&mut line).expect("data");
+        let len: usize = line
+            .trim()
+            .strip_prefix("data ")
+            .expect("data")
+            .parse()
+            .expect("len");
+        let mut body = vec![0u8; len];
+        reader.read_exact(&mut body).expect("body");
+        writer.write_all(b"ok\n").expect("ok");
+        writer.flush().expect("flush");
+        let _ = saved_tx.send(String::from_utf8_lossy(&body).into_owned());
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.dispatch("SaveDocument", window, cx);
+        });
+    })
+    .expect("save");
+    cx.run_until_parked();
+
+    let saved = saved_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("saved");
+    assert_eq!(
+        saved, expected,
+        "the buffer should be written back verbatim"
+    );
+    let message = cx
+        .update(|cx| workspace.read(cx).status_message())
+        .unwrap_or_default();
+    assert!(
+        message.contains("Saved to the remote host"),
+        "expected a remote-save confirmation, got {message:?}"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
