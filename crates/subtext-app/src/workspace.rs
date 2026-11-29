@@ -94,7 +94,7 @@ use crate::scripts;
 use crate::settings::{
     DEFAULT_FIND_RESULT_FONT_SIZE, DEFAULT_OUTLINE_FONT_SIZE, FontType, INSPECTOR_MAX_WIDTH,
     INSPECTOR_MIN_WIDTH, InspectorPane, NoDocumentOnLaunchOption, SIDEBAR_MAX_WIDTH,
-    SIDEBAR_MIN_WIDTH, Settings, SettingsPane, SidebarPane, WritingDirection,
+    SIDEBAR_MIN_WIDTH, Settings, SettingsPane, SidebarPane, WindowTabbing, WritingDirection,
 };
 use crate::settings_window::SettingsWindow;
 use crate::sort_sheet::SortSheet;
@@ -1400,6 +1400,52 @@ impl Workspace {
         }
     }
 
+    /// Open one file in a brand-new window, for *Open documents in tabs: Never*.
+    fn open_path_in_new_window(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let syntaxes = self.syntaxes.clone();
+        let themes = self.themes.clone();
+        let settings = self.settings.clone();
+        let saved_size = settings.window;
+        let last_size = settings.document_window_size;
+        let background = Self::window_appearance(self.applied_window_alpha);
+
+        let opened = gpui_kit::open_window(
+            WindowOptions {
+                window_min_size: Some(document_window_min_size()),
+                window_background: background,
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                let workspace = cx.new(|cx| {
+                    Workspace::new_with_paths(
+                        syntaxes,
+                        themes,
+                        settings,
+                        vec![path.clone()],
+                        window,
+                        cx,
+                    )
+                });
+                crate::bridge::register(workspace.downgrade(), window.window_handle(), cx);
+                workspace
+            },
+        );
+
+        match opened {
+            Ok((handle, _)) => {
+                let _ = handle.update(cx, |_, window, _| {
+                    resize_window_to_saved_size(window, &saved_size, last_size);
+                    window.activate_window();
+                });
+            }
+            Err(error) => self.notice(
+                localization::tf("Could not open a window: {}", &[&error]),
+                cx,
+            ),
+        }
+    }
+
     /// Open a new document already holding `text`, in `syntax_name`.
     ///
     /// Used by the one command that creates a document with something in it —
@@ -1925,6 +1971,16 @@ impl Workspace {
             self.refresh_menus(cx);
             self.focus_active_editor(window, cx);
             cx.notify();
+            return;
+        }
+
+        // *Open documents in tabs: Never* (WindowTabbing::Manual): a further
+        // document opens in its own window rather than joining as a tab.
+        if should_open_in_new_window(
+            self.settings.window.window_tabbing,
+            !self.documents.is_empty(),
+        ) {
+            self.open_path_in_new_window(path, cx);
             return;
         }
 
@@ -11950,6 +12006,13 @@ fn put_rich_text_on_the_pasteboard(rtf: &str, plain: &str, cx: &mut App) -> std:
 /// that as their minimum; every window SubText opens for a document uses the
 /// same floor. A function rather than a `const` because `gpui_kit::size` is
 /// not a `const fn`.
+/// Whether opening a file should make a new window instead of a tab, per the
+/// Window pane's *Open documents in tabs* option: only *Never* (Manual) does,
+/// and only when the current window already holds a document.
+fn should_open_in_new_window(tabbing: WindowTabbing, has_documents: bool) -> bool {
+    tabbing == WindowTabbing::Manual && has_documents
+}
+
 pub(crate) fn document_window_min_size() -> gpui_kit::Size<gpui_kit::Pixels> {
     gpui_kit::size(px(720.), px(480.))
 }
@@ -12680,6 +12743,21 @@ mod tests {
     /// `ByteCountFormatStyle`'s `.file` style, read off Foundation rather than
     /// derived: the unit has its own number of fraction digits, a unit is
     /// promoted before the old one would print `1,000`, and ties round to even.
+    #[test]
+    fn only_never_tabbing_opens_a_second_document_in_a_new_window() {
+        use crate::settings::WindowTabbing;
+        assert!(should_open_in_new_window(WindowTabbing::Manual, true));
+        // With no document yet, even Never opens into this window.
+        assert!(!should_open_in_new_window(WindowTabbing::Manual, false));
+        for other in [
+            WindowTabbing::RespectSystem,
+            WindowTabbing::InFullScreen,
+            WindowTabbing::Always,
+        ] {
+            assert!(!should_open_in_new_window(other, true));
+        }
+    }
+
     #[test]
     fn sizes_are_formatted_the_way_foundation_formats_them() {
         let _english = localization::pin(localization::Language::English);

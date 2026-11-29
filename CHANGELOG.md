@@ -28,6 +28,8 @@
 
 ### 新增
 
+- **开文档到标签页/新窗口（Open documents in tabs）**：Window 面板该选项的 *Never* 生效——已有文档的
+  窗口中再打开文件会开**新窗口**而非新标签；其余选项遵循标签页行为。
 - **内嵌语言高亮（tree-sitter injections）**：按各语法的 `injections.scm` 叠加子语言高亮——
   HTML 的 `<script>`/`<style>` 按 JavaScript/CSS 着色，Makefile 配方按 Bash，Rust 宏体按 Rust；
   子语言颜色覆盖父语言。
