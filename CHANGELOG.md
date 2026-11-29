@@ -28,6 +28,9 @@
 
 ### 新增
 
+- **内嵌语言高亮（tree-sitter injections）**：按各语法的 `injections.scm` 叠加子语言高亮——
+  HTML 的 `<script>`/`<style>` 按 JavaScript/CSS 着色，Makefile 配方按 Bash，Rust 宏体按 Rust；
+  子语言颜色覆盖父语言。
 - **打开时检测缩进（Detect indent style on document opening）**：此前该开关无效。现打开文件时按行首
   空白推断缩进（空格取各行缩进宽度的最大公约数；含制表符则不猜测），记为**该文档**自身的缩进，
   优先于 Edit 面板默认、低于显式 mode 覆盖；Format 的 Tab 宽度/展开制表符改写该文档的缩进。

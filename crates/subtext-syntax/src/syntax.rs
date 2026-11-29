@@ -329,9 +329,26 @@ impl Syntax {
     /// aliased to Bash by `TreeSitterSyntax.init?(name:)`, so it reads
     /// `queries/Bash/`.
     fn query_file(&self, name: &str) -> Option<String> {
+        self.query_file_in(&self.name, name)
+    }
+
+    /// A query file of another syntax in the same `queries/` tree. Used for
+    /// injected (embedded) languages: a syntax names a child language and its
+    /// `highlights.scm` sits beside this bundle's own queries.
+    fn query_file_in(&self, syntax_name: &str, name: &str) -> Option<String> {
         let queries = self.directory.parent()?.parent()?.join("queries");
-        let directory = queries.join(crate::ts_outline::grammar_name(&self.name));
+        let directory = queries.join(crate::ts_outline::grammar_name(syntax_name));
         std::fs::read_to_string(directory.join(name)).ok()
+    }
+
+    /// The `injections.scm` beside this syntax's query bundle, if it has one.
+    pub fn injection_query(&self) -> Option<String> {
+        self.query_file("injections.scm")
+    }
+
+    /// Another syntax's `highlights.scm`, for an injected (embedded) language.
+    pub fn highlight_query_for(&self, syntax_name: &str) -> Option<String> {
+        self.query_file_in(syntax_name, "highlights.scm")
     }
 
     /// A bare Plain Text syntax, with no rules at all.

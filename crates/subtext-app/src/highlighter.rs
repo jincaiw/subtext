@@ -322,7 +322,15 @@ impl CotHighlighter {
     pub fn new(syntax: &Syntax) -> Self {
         let inner = match syntax.highlight_query() {
             Some(query) if !syntax.has_highlight_file => {
-                Highlighter::with_query(&syntax.name, &query)
+                // A syntax may embed other languages (HTML script/style,
+                // Makefile recipes, Rust macro bodies). Overlay their colours
+                // when its query bundle names them.
+                match subtext_syntax::ts_highlight::build_injection_set(syntax) {
+                    Some(injections) => {
+                        Highlighter::with_query_injections(&syntax.name, &query, injections)
+                    }
+                    None => Highlighter::with_query(&syntax.name, &query),
+                }
             }
             _ => Highlighter::new(&syntax.highlights),
         };

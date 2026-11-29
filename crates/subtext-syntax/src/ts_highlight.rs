@@ -139,6 +139,165 @@ fn paint(length: usize, captures: &[Capture]) -> Vec<TokenSpan> {
     spans
 }
 
+/// A syntax's embedded-language queries and the child highlight queries they
+/// need. Built once per highlighter from the syntax's query bundle.
+#[derive(Debug, Clone)]
+pub struct InjectionSet {
+    /// The `injections.scm` source.
+    pub query: String,
+    /// `(language id, syntax name, highlights.scm)` for every embedded language
+    /// a bundled injection names.
+    pub children: Vec<(String, String, String)>,
+}
+
+/// The syntax that an injection's `injection.language` id names.
+pub fn injection_syntax_name(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "javascript" | "js" | "jsx" => "JavaScript",
+        "typescript" | "ts" | "tsx" => "TypeScript",
+        "css" => "CSS",
+        "html" => "HTML",
+        "bash" | "sh" | "shell" => "Bash",
+        "rust" => "Rust",
+        _ => return None,
+    })
+}
+
+/// Build the injection set for a syntax, or `None` when it has no
+/// `injections.scm` or none of its languages has a highlight query here.
+pub fn build_injection_set(syntax: &crate::syntax::Syntax) -> Option<InjectionSet> {
+    let query = syntax.injection_query()?;
+    let mut children = Vec::new();
+    for id in ["javascript", "typescript", "css", "html", "bash", "rust"] {
+        if let Some(name) = injection_syntax_name(id)
+            && let Some(child_query) = syntax.highlight_query_for(name)
+        {
+            children.push((id.to_string(), name.to_string(), child_query));
+        }
+    }
+    if children.is_empty() {
+        return None;
+    }
+    Some(InjectionSet { query, children })
+}
+
+/// Highlights a buffer, then overlays the colours of any embedded languages its
+/// `injections.scm` names (HTML `<script>`/`<style>`, Makefile recipes, Rust
+/// macro bodies). Injected spans win over the parent's.
+pub fn highlights_with_injections(
+    syntax: &str,
+    text: &str,
+    query_source: &str,
+    injections: &InjectionSet,
+) -> Result<Vec<TokenSpan>, Error> {
+    let base = highlights(syntax, text, query_source)?;
+    if injections.query.is_empty() || injections.children.is_empty() {
+        return Ok(base);
+    }
+    let Some(language) = ts_outline::language(syntax) else {
+        return Ok(base);
+    };
+    // A broken injection query must not take the parent's colours down with it.
+    let Ok(injection_query) = Query::new(&language, &injections.query) else {
+        return Ok(base);
+    };
+    let Some(content_index) = injection_query
+        .capture_names()
+        .iter()
+        .position(|name| *name == "injection.content")
+    else {
+        return Ok(base);
+    };
+    let mut parser = Parser::new();
+    if parser.set_language(&language).is_err() {
+        return Ok(base);
+    }
+    let Some(tree) = parser.parse(text, None) else {
+        return Ok(base);
+    };
+
+    let mut cursor = QueryCursor::new();
+    let mut child_spans: Vec<TokenSpan> = Vec::new();
+    let mut matches = cursor.matches(&injection_query, tree.root_node(), text.as_bytes());
+    while let Some(matched) = matches.next() {
+        let Some(id) = injection_query
+            .property_settings(matched.pattern_index)
+            .iter()
+            .find(|property| property.key.as_ref() == "injection.language")
+            .and_then(|property| property.value.as_deref())
+        else {
+            continue;
+        };
+        let Some(child) = injections
+            .children
+            .iter()
+            .find(|(child_id, _, _)| child_id == id)
+        else {
+            continue;
+        };
+        let Some(capture) = matched
+            .captures
+            .iter()
+            .find(|capture| capture.index as usize == content_index)
+        else {
+            continue;
+        };
+        let range = capture.node.start_byte()..capture.node.end_byte();
+        if range.start >= range.end || range.end > text.len() {
+            continue;
+        }
+        let sub = &text[range.clone()];
+        if let Ok(spans) = highlights(&child.1, sub, &child.2) {
+            for span in spans {
+                child_spans.push(TokenSpan {
+                    range: range.start + span.range.start..range.start + span.range.end,
+                    token: span.token,
+                });
+            }
+        }
+    }
+    Ok(overlay(base, child_spans))
+}
+
+/// Put `top` over `base`, dropping the base bytes the injected spans cover.
+fn overlay(base: Vec<TokenSpan>, mut top: Vec<TokenSpan>) -> Vec<TokenSpan> {
+    if top.is_empty() {
+        return base;
+    }
+    top.sort_by_key(|span| (span.range.start, span.range.end));
+    let mut out: Vec<TokenSpan> = Vec::new();
+    for span in base {
+        let mut cursor = span.range.start;
+        for cover in &top {
+            if cover.range.end <= cursor {
+                continue;
+            }
+            if cover.range.start >= span.range.end {
+                break;
+            }
+            let cut = cover.range.start.max(cursor);
+            if cut > cursor {
+                out.push(TokenSpan {
+                    range: cursor..cut,
+                    token: span.token,
+                });
+            }
+            cursor = cursor.max(cover.range.end.min(span.range.end));
+            if cursor >= span.range.end {
+                break;
+            }
+        }
+        if cursor < span.range.end {
+            out.push(TokenSpan {
+                range: cursor..span.range.end,
+                token: span.token,
+            });
+        }
+    }
+    out.extend(top);
+    out.sort_by_key(|span| (span.range.start, span.range.end));
+    out
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,6 +321,52 @@ mod tests {
 
     fn spans(syntax: &str, text: &str) -> Vec<TokenSpan> {
         highlights(syntax, text, &query(syntax)).unwrap_or_else(|error| panic!("{syntax}: {error}"))
+    }
+
+    #[test]
+    fn injected_javascript_is_coloured_inside_html_script() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/syntaxes");
+        let manager = crate::SyntaxManager::load_from_directory(&dir).expect("syntax bundles");
+        let html = manager.by_name("HTML").expect("HTML syntax");
+        let set = build_injection_set(html).expect("HTML injections");
+        let text = "<script>let x = 1;</script>";
+        let spans =
+            highlights_with_injections("HTML", text, &query("HTML"), &set).expect("highlights");
+        let keywords = text_with(text, &spans, HighlightToken::Keywords);
+        assert!(
+            keywords.iter().any(|word| word == "let"),
+            "the JavaScript keyword should be coloured inside <script>: {keywords:?}"
+        );
+        assert_eq!(text_with(text, &spans, HighlightToken::Numbers), ["1"]);
+        // The overlay keeps the result a clean tiling.
+        for pair in spans.windows(2) {
+            assert!(pair[0].range.end <= pair[1].range.start);
+        }
+    }
+
+    #[test]
+    fn overlay_removes_covered_parent_bytes() {
+        let base = vec![TokenSpan {
+            range: 0..10,
+            token: HighlightToken::Strings,
+        }];
+        let top = vec![TokenSpan {
+            range: 3..5,
+            token: HighlightToken::Keywords,
+        }];
+        let out = overlay(base, top);
+        let shape: Vec<(std::ops::Range<usize>, HighlightToken)> = out
+            .into_iter()
+            .map(|span| (span.range, span.token))
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                (0..3, HighlightToken::Strings),
+                (3..5, HighlightToken::Keywords),
+                (5..10, HighlightToken::Strings),
+            ]
+        );
     }
 
     #[test]

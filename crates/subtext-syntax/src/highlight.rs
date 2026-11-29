@@ -365,7 +365,12 @@ enum Source {
     /// A `.cotsyntax` bundle's `Highlights.json`, already compiled.
     Rules(Vec<(HighlightToken, Vec<HighlightRule>)>),
     /// A tree-sitter query, for the syntaxes that have no rules at all.
-    Query { syntax: String, query: String },
+    Query {
+        syntax: String,
+        query: String,
+        /// Embedded-language queries, if this syntax has any.
+        injections: Option<crate::ts_highlight::InjectionSet>,
+    },
 }
 
 /// A syntax's rules bound to a buffer.
@@ -400,6 +405,24 @@ impl Highlighter {
             source: Source::Query {
                 syntax: syntax.to_string(),
                 query: query.to_string(),
+                injections: None,
+            },
+            spans: Vec::new(),
+        }
+    }
+
+    /// Build a highlighter from a tree-sitter query plus its embedded-language
+    /// injections (`injections.scm` and the child `highlights.scm` files).
+    pub fn with_query_injections(
+        syntax: &str,
+        query: &str,
+        injections: crate::ts_highlight::InjectionSet,
+    ) -> Self {
+        Self {
+            source: Source::Query {
+                syntax: syntax.to_string(),
+                query: query.to_string(),
+                injections: Some(injections),
             },
             spans: Vec::new(),
         }
@@ -439,12 +462,23 @@ impl Highlighter {
                 spans.sort_by_key(|span| span.range.start);
                 self.spans = spans;
             }
-            Source::Query { syntax, query } => {
+            Source::Query {
+                syntax,
+                query,
+                injections,
+            } => {
                 // A query that does not parse against its grammar leaves the
                 // buffer uncoloured rather than half-coloured; the gate in
                 // `ts_highlight` is what keeps one from shipping.
-                self.spans =
-                    crate::ts_highlight::highlights(syntax, text, query).unwrap_or_default();
+                self.spans = match injections {
+                    Some(set) => {
+                        crate::ts_highlight::highlights_with_injections(syntax, text, query, set)
+                            .unwrap_or_default()
+                    }
+                    None => {
+                        crate::ts_highlight::highlights(syntax, text, query).unwrap_or_default()
+                    }
+                };
             }
         }
     }
