@@ -22,6 +22,8 @@ SHA256SUMS。三平台均由 CI 构建与测试。
 - `tools/check.sh`：fmt、342 lib 单测、77 UI 测试、clippy、第三方声明全绿。
 - Release 全部 job 成功；发布后下载 `SubText-0.7.3-arm64.zip`，`shasum -a 256 -c` 通过，
   `subtext --version` → `SubText 0.7.3`。
+- 全部 **9 个**发布产物（macOS 双架构 dmg/zip、Linux AppImage/deb/rpm/tar.gz、Windows zip）
+  均与 `SHA256SUMS` 逐一比对，`shasum -a 256 -c` 全部 `OK`。
 
 ## 已知限制
 
