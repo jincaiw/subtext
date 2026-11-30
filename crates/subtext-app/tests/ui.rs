@@ -1587,6 +1587,30 @@ fn indent_with_tab_key_off_inserts_a_tab(cx: &mut TestAppContext) {
     .expect("press tab");
 }
 
+/// With `indent_with_tab_key` on (default), Tab indents with the indent unit.
+#[gpui_kit::test]
+fn indent_with_tab_key_on_indents_the_block(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "tab-on", "abc\n");
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.press("tab", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert!(
+            !text.starts_with('\t'),
+            "on should indent, not insert a literal tab"
+        );
+        assert!(
+            text.starts_with(' '),
+            "the indent unit should be spaces: {text:?}"
+        );
+        assert!(text.ends_with("abc\n"));
+    })
+    .expect("press tab");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
