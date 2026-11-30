@@ -13012,6 +13012,11 @@ mod tests {
             Workspace::wrapping_indent_for(&settings),
             WrappingIndent::Hanging(settings.window.hanging_indent_width.round() as u32)
         );
+        settings.window.hanging_indent_width = 6.0;
+        assert_eq!(
+            Workspace::wrapping_indent_for(&settings),
+            WrappingIndent::Hanging(6)
+        );
     }
 
     #[test]
