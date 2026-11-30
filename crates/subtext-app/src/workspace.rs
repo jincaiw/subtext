@@ -1794,14 +1794,9 @@ impl Workspace {
         window: &Window,
     ) -> Option<f32> {
         let bounds = state.text_bounds()?;
-        let cursor = state.cursor();
-        let rope = state.text();
-        let point = RopeExt::offset_to_point(rope, cursor);
-        // `offset_to_point` gives the column as bytes into the line; the prefix
-        // before the caret is that many bytes of the line's slice.
-        let line = RopeExt::slice_line(rope, point.row).to_string();
-        let byte_col = point.column.min(line.len());
-        let prefix = &line[..byte_col];
+        // The text starts after the line-number gutter, which the editor now
+        // reports (upstream accessor added for exactly this).
+        let origin = f32::from(bounds.origin.x) + f32::from(state.line_number_width());
 
         let text_system = window.text_system();
         let font = Font {
@@ -1811,17 +1806,8 @@ impl Workspace {
         let font_id = text_system.resolve_font(&font);
         let size = px(text_size);
         let space: f32 = text_system.layout_width(font_id, size, ' ').into();
-        let tab = tab_width.max(1) as f32 * space;
-        let mut width = 0.0;
-        for ch in prefix.chars() {
-            if ch == '\t' {
-                let remainder = width % tab;
-                width += tab - remainder;
-            } else {
-                width += f32::from(text_system.layout_width(font_id, size, ch));
-            }
-        }
-        Some(f32::from(bounds.origin.x) - width + space * column as f32)
+        let _ = tab_width;
+        Some(origin + space * column as f32)
     }
 
     /// CotEditor's *Indent wrapped lines* switch, as far as gpui-base allows.
@@ -1832,7 +1818,8 @@ impl Workspace {
     /// mapped to those two states.
     fn wrapping_indent_for(settings: &Settings) -> gpui_kit::base::input::WrappingIndent {
         if settings.window.enables_hanging_indent {
-            gpui_kit::base::input::WrappingIndent::Same
+            let columns = settings.window.hanging_indent_width.round().max(0.0) as u32;
+            gpui_kit::base::input::WrappingIndent::Hanging(columns)
         } else {
             gpui_kit::base::input::WrappingIndent::None
         }
@@ -5511,6 +5498,7 @@ impl Workspace {
                 state.set_show_whitespaces(options.show_invisibles, window, cx);
                 state.set_indent_guides(options.show_indent_guides, window, cx);
                 state.set_wrapping_indent(Self::wrapping_indent_for(&self.settings), window, cx);
+                state.set_indent_with_tab(self.settings.edit.indent_with_tab_key, cx);
                 state.set_auto_close(symbol_balancing, window, cx);
                 state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
                 state.set_readonly(!options.editable, cx);
@@ -11290,7 +11278,9 @@ impl Workspace {
                                         }
                                         let (text, offset) = {
                                             let state = pane_editor.read(cx);
-                                            (state.value().to_string(), state.cursor())
+                                            let (offset, _) =
+                                                state.index_for_mouse_position(event.position);
+                                            (state.value().to_string(), offset)
                                         };
                                         if let Some(url) = highlighter::url_at_offset(&text, offset)
                                         {
@@ -13020,7 +13010,7 @@ mod tests {
         settings.window.enables_hanging_indent = true;
         assert_eq!(
             Workspace::wrapping_indent_for(&settings),
-            WrappingIndent::Same
+            WrappingIndent::Hanging(settings.window.hanging_indent_width.round() as u32)
         );
     }
 

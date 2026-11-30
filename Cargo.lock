@@ -2404,8 +2404,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "604d277dd339c63d13a3016d22a84622cc7511fdfd8e88573c0709088ede3500"
+source = "git+https://github.com/jincaiw/gpui-kit?rev=c15ba5ff109b5433aa172222e0340122d875aa9e#c15ba5ff109b5433aa172222e0340122d875aa9e"
 dependencies = [
  "aho-corasick",
  "anyhow",

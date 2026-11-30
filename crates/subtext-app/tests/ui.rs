@@ -1567,6 +1567,26 @@ fn symbol_balancing_setting_controls_auto_close(cx: &mut TestAppContext) {
     .expect("type with balancing on");
 }
 
+/// With `indent_with_tab_key` off, Tab inserts a literal tab.
+#[gpui_kit::test]
+fn indent_with_tab_key_off_inserts_a_tab(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "tab-off", "abc\n");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.edit.indent_with_tab_key = false;
+            workspace.apply_settings(window, cx);
+        });
+        window.render_frame(cx);
+        window.press("tab", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert_eq!(text, "\tabc\n", "Tab should insert a literal tab");
+    })
+    .expect("press tab");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]

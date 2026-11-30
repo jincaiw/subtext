@@ -81,3 +81,6 @@ taffy = { opt-level = 3 }
 ttf-parser = { opt-level = 3 }
 ropey = { opt-level = 3 }
 regex = { opt-level = 3 }
+
+[patch.crates-io]
+gpui-base = { git = "https://github.com/jincaiw/gpui-kit", rev = "c15ba5ff109b5433aa172222e0340122d875aa9e" }
