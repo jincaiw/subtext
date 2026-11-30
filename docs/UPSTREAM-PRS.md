@@ -13,6 +13,8 @@ maintainer decision:
 `Cargo.toml` pins `gpui-base` to `jincaiw/gpui-kit` branch `integration/v0.11-all` at commit
 `c15ba5ff…`. The branch is exactly v0.11.0 plus those four changes.
 
+A consolidated tracking issue for a maintainer decision is open: https://github.com/longbridge/gpui-kit/issues/4252
+
 ## Switch-back plan
 
 When the PRs are merged and a gpui-kit release carries them:
