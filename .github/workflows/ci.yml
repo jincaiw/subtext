@@ -1,10 +1,10 @@
 name: CI
 
 # The gates the project holds itself to are `cargo test --workspace`, a clean
-# clippy, and `cargo fmt --check`; this runs exactly those, on the one platform
-# the build has been verified on. Linux and Windows are deliberately absent
-# rather than red: GPUI's platform backends have not been exercised here, and a
-# workflow that fails on push teaches people to ignore it.
+# clippy, and `cargo fmt --check`; this runs exactly those on all three
+# platforms. Windows and Linux run the same test and UI-test suites as macOS,
+# so a `cfg` branch that only breaks off-Mac is caught here rather than in a
+# release build.
 on:
   push:
     branches: [main]
@@ -15,18 +15,43 @@ on:
     paths-ignore: ["docs/**", "*.md", "LICENSE"]
 
 jobs:
+  # The same gates on all three platforms. `fmt` runs once, on macOS: it reads
+  # the same bytes everywhere, and a second copy only doubles the wall time.
   test:
-    runs-on: macos-latest
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # The Linux runner is a bare image without the X11/Wayland development
+      # packages `gpui-pre` links against; the macOS and Windows images ship
+      # their SDKs.
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            pkg-config build-essential libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libxcb1-dev libxcb-render0-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev libfontconfig1-dev \
+            libfreetype6-dev libvulkan1 libegl1
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}
+      - name: Format
+        if: runner.os == 'macOS'
+        run: cargo fmt --all --check
       # `--locked` keeps CI on the versions the lockfile pins, so a released
       # combination is the one that gets tested.
-      - name: Format
-        run: cargo fmt --all --check
       - name: Test
         run: cargo test --workspace --locked
       # The UI integration tests need `gpui-kit`'s `test-support`, which pulls
@@ -41,31 +66,5 @@ jobs:
       # A dependency change without a regenerated notices file ships stale
       # licence information. The file is generated from Cargo.lock.
       - name: Third-party notices
+        if: runner.os == 'macOS'
         run: python3 tools/generate-notices.py --check
-      # `cargo check` does not link, so a crate's platform branches
-      # (`cfg(unix)`, `cfg(target_os = "macos")` and the fallbacks) can be
-      # type-checked for Linux and Windows from a Mac runner.
-      #
-      # Only `subtext-core` is checked, and the reason is what the other two
-      # would cost rather than what they would prove:
-      #
-      # * `subtext-syntax` builds twenty-one tree-sitter parsers from C (see
-      #   `ts_outline`), and a build script runs even for `cargo check` — so
-      #   checking it for another target needs that target's C compiler, the
-      #   same wall `subtext-app` hits. `subtext-theme` depends on it, so it
-      #   inherits the wall.
-      # * Neither crate has a `cfg(target_os)` of its own, so the only thing
-      #   their cross checks could prove is that Rust type-checks — which the
-      #   macOS build above already proves.
-      #
-      # `subtext-core` is where the platform code is, and it has no C in it.
-      - name: Install cross targets
-        run: rustup target add x86_64-unknown-linux-gnu x86_64-pc-windows-msvc
-      - name: Check for Linux
-        run: >
-          cargo check --locked --target x86_64-unknown-linux-gnu
-          -p subtext-core
-      - name: Check for Windows
-        run: >
-          cargo check --locked --target x86_64-pc-windows-msvc
-          -p subtext-core
