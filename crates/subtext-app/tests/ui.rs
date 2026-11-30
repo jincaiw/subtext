@@ -1368,6 +1368,46 @@ fn page_guide_renders_without_disturbing_the_editor(cx: &mut TestAppContext) {
     .expect("type with the page guide on");
 }
 
+/// The guide x spaces columns by the editor font's own advance width.
+#[gpui_kit::test]
+fn page_guide_x_spaces_columns_by_the_font_width(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "guide-math", "abcd\n");
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        let editor = workspace
+            .read(cx)
+            .active_editor()
+            .cloned()
+            .expect("active editor");
+        let state = editor.read(cx);
+        let family = "Menlo";
+        let size = 13.0_f32;
+        let font = gpui_kit::Font {
+            family: family.into(),
+            ..Default::default()
+        };
+        let text_system = window.text_system();
+        let font_id = text_system.resolve_font(&font);
+        let space: f32 = text_system
+            .layout_width(font_id, gpui_kit::px(size), ' ')
+            .into();
+        let x0 = subtext_app::workspace::Workspace::page_guide_x(state, 0, 4, family, size, window)
+            .expect("x at column 0");
+        let x20 =
+            subtext_app::workspace::Workspace::page_guide_x(state, 20, 4, family, size, window)
+                .expect("x at column 20");
+        assert!(
+            (x20 - x0 - 20.0 * space).abs() < 0.5,
+            "20 columns should be 20 advances apart: {} vs {}",
+            x20 - x0,
+            20.0 * space
+        );
+    })
+    .expect("measure the guide");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]

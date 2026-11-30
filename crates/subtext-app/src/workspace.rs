@@ -1778,7 +1778,8 @@ impl Workspace {
     /// before it is removed, which is why the gutter width never has to be
     /// known. The prefix is measured per character in the editor's font, with
     /// tabs advanced to the next tab stop.
-    fn page_guide_x(
+    #[doc(hidden)]
+    pub fn page_guide_x(
         state: &gpui_kit::base::input::EditorState,
         column: usize,
         tab_width: usize,
@@ -11219,7 +11220,12 @@ impl Workspace {
                                             origin: point(x, bounds.origin.y),
                                             size: size(px(1.), bounds.size.height),
                                         };
-                                        window.paint_quad(gpui_kit::fill(line, cx.theme().border));
+                                        // CotEditor draws the guide in the text
+                                        // colour, not a chrome border.
+                                        window.paint_quad(gpui_kit::fill(
+                                            line,
+                                            cx.theme().foreground,
+                                        ));
                                     },
                                 )
                                 .absolute()
