@@ -1484,6 +1484,30 @@ fn page_guide_column_applies_immediately_from_settings(cx: &mut TestAppContext) 
     .expect("drive the page guide row");
 }
 
+/// With Link URLs on, opening the link under the caret hands the URL to the system.
+#[gpui_kit::test]
+fn open_link_at_cursor_opens_the_detected_url(cx: &mut TestAppContext) {
+    let (window, workspace) =
+        open_workspace_with_document(cx, "auto-link", "see https://example.com now\n");
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        // "see " is four bytes; ten rights puts the caret inside the URL.
+        for _ in 0..10 {
+            window.press("right", cx);
+        }
+        workspace.update(cx, |workspace, cx| workspace.open_link_at_cursor(cx));
+        window.render_frame(cx);
+    })
+    .expect("open the link");
+
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://example.com"),
+        "the detected URL should be handed to the system"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]

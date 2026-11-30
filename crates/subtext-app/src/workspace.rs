@@ -59,10 +59,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Entity,
     ExternalPaths, Focusable as _, Font, FontFeatures, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, PinchEvent, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, TestSupportExt as _, TextRun,
-    Transformation, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
-    WindowOptions, div, hsla, percentage, point, px, rems, size,
+    IntoElement, KeyDownEvent, MouseButton, MouseUpEvent, ParentElement as _, PinchEvent, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, TestSupportExt as _,
+    TextRun, Transformation, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowKind, WindowOptions, div, hsla, percentage, point, px, rems, size,
 };
 
 use subtext_core::completion;
@@ -1058,6 +1058,7 @@ impl Workspace {
         // omit one AppKit treats as immovable. Normalizing once here means
         // every frame can trust the list rather than re-checking it.
         settings.toolbar_items = ToolbarItemId::sanitize(&settings.toolbar_items);
+        highlighter::set_auto_link_detection(settings.edit.auto_link_detection);
 
         let theme = settings
             .theme
@@ -5473,6 +5474,7 @@ impl Workspace {
     /// edits the same `Settings` the workspace holds, so one pass here is what
     /// makes the change visible without a restart.
     pub fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        highlighter::set_auto_link_detection(self.settings.edit.auto_link_detection);
         // The Appearance pane's slider is live: every open document window
         // follows it as it moves, which is what upstream's preference-change
         // notification makes happen.
@@ -6084,6 +6086,23 @@ impl Workspace {
 
     /// Force the highlighter to run again, which is what "Reset Syntax
     /// Analysis" means in CotEditor.
+    /// Open the link under the caret (Edit pane's *Link URLs in document*).
+    pub fn open_link_at_cursor(&mut self, cx: &mut Context<Self>) {
+        if !self.settings.edit.auto_link_detection {
+            return;
+        }
+        let Some(editor) = self.active_editor().cloned() else {
+            return;
+        };
+        let (text, offset) = {
+            let state = editor.read(cx);
+            (state.value().to_string(), state.cursor())
+        };
+        if let Some(url) = highlighter::url_at_offset(&text, offset) {
+            cx.open_url(&url);
+        }
+    }
+
     pub fn rehighlight(&mut self, cx: &mut Context<Self>) {
         let Some(document) = self.documents.get(self.active) else {
             return;
@@ -11239,6 +11258,28 @@ impl Workspace {
                             .relative()
                             .flex_1()
                             .min_h_0()
+                            .on_mouse_up(
+                                MouseButton::Left,
+                                cx.listener({
+                                    let pane_editor = editor.clone();
+                                    move |this, event: &MouseUpEvent, _window, cx| {
+                                        if !this.settings.edit.auto_link_detection
+                                            || !(event.modifiers.platform
+                                                || event.modifiers.control)
+                                        {
+                                            return;
+                                        }
+                                        let (text, offset) = {
+                                            let state = pane_editor.read(cx);
+                                            (state.value().to_string(), state.cursor())
+                                        };
+                                        if let Some(url) = highlighter::url_at_offset(&text, offset)
+                                        {
+                                            cx.open_url(&url);
+                                        }
+                                    }
+                                }),
+                            )
                             .child(
                                 // `Editor`, not `Input`: the styled code editor,
                                 // whose state carries line numbers, folding and

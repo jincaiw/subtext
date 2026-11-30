@@ -14,9 +14,118 @@ use gpui_kit::base::input::{
     DiagnosticColors, EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputEditorStyle,
     InputHighlighter, InputHighlighterFactory, Rope, SharedHighlightStyleResolver,
 };
-use gpui_kit::{App, Context, HighlightStyle, Hsla, Rgba, SharedString, Window};
+use gpui_kit::{App, Context, HighlightStyle, Hsla, Rgba, SharedString, UnderlineStyle, Window};
 use subtext_syntax::{HighlightToken, Highlighter, Syntax};
 use subtext_theme::{Rgba as CotRgba, Theme};
+
+/// Whether *Link URLs in document* underlines detected links. Read by
+/// `styled_runs` on every frame, so toggling it needs no rehighlight.
+static AUTO_LINK_DETECTION: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(true);
+
+/// Mirror the Edit pane's *Link URLs in document* switch.
+pub fn set_auto_link_detection(enabled: bool) {
+    AUTO_LINK_DETECTION.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The byte ranges of URLs found in `text`.
+///
+/// Deliberately small: schemes CotEditor detects (`http`, `https`, `ftp`) plus
+/// a bare `www.`, starting on a word boundary and ending at whitespace or a
+/// delimiter, with trailing sentence punctuation trimmed.
+pub fn url_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let boundaries: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    for &start in &boundaries {
+        let rest = &text[start..];
+        let is_url = ["https://", "http://", "ftp://", "www."]
+            .iter()
+            .any(|scheme| rest.starts_with(scheme));
+        if !is_url {
+            continue;
+        }
+        if let Some(previous) = text[..start].chars().next_back()
+            && !(previous.is_whitespace() || "([{<'\"".contains(previous))
+        {
+            continue;
+        }
+        let mut end = start;
+        for (offset, ch) in rest.char_indices() {
+            if ch.is_whitespace() || "\"'<>()[]{}".contains(ch) {
+                break;
+            }
+            end = start + offset + ch.len_utf8();
+        }
+        while end > start {
+            let last = text[start..end].chars().next_back().expect("non-empty");
+            if ".,;:!?".contains(last) {
+                end -= last.len_utf8();
+            } else {
+                break;
+            }
+        }
+        if end > start + 4 {
+            ranges.push(start..end);
+        }
+    }
+    ranges
+}
+
+/// The URL containing `offset`, if any.
+pub fn url_at_offset(text: &str, offset: usize) -> Option<String> {
+    url_ranges(text)
+        .into_iter()
+        .find(|range| range.start <= offset && offset <= range.end)
+        .map(|range| text[range].to_string())
+}
+
+/// Underline the parts of `runs` that fall inside a URL.
+fn underline_urls(
+    runs: &mut Vec<(Range<usize>, HighlightStyle)>,
+    urls: &[Range<usize>],
+    start: usize,
+    end: usize,
+) {
+    if !AUTO_LINK_DETECTION.load(std::sync::atomic::Ordering::Relaxed) || urls.is_empty() {
+        return;
+    }
+    let mut out: Vec<(Range<usize>, HighlightStyle)> = Vec::with_capacity(runs.len());
+    for (range, style) in runs.drain(..) {
+        let mut pieces: Vec<(Range<usize>, HighlightStyle)> = vec![(range, style)];
+        for url in urls {
+            let lo = url.start.max(start);
+            let hi = url.end.min(end);
+            if lo >= hi {
+                continue;
+            }
+            let mut next = Vec::with_capacity(pieces.len() + 2);
+            for (piece, piece_style) in pieces {
+                let hit_start = piece.start.max(lo);
+                let hit_end = piece.end.min(hi);
+                if hit_start >= hit_end {
+                    next.push((piece, piece_style));
+                    continue;
+                }
+                if piece.start < hit_start {
+                    next.push((piece.start..hit_start, piece_style));
+                }
+                let mut underlined = piece_style;
+                underlined.underline = Some(UnderlineStyle {
+                    thickness: gpui_kit::px(1.0),
+                    color: None,
+                    wavy: false,
+                });
+                next.push((hit_start..hit_end, underlined));
+                if hit_end < piece.end {
+                    next.push((hit_end..piece.end, piece_style));
+                }
+            }
+            pieces = next;
+        }
+        out.extend(pieces);
+    }
+    *runs = out;
+}
 
 /// Convert a `.cottheme` colour to a GPUI colour.
 pub fn to_hsla(color: CotRgba) -> Hsla {
@@ -308,6 +417,8 @@ pub struct CotHighlighter {
     /// The buffer the spans were computed against. Kept so `styles` can slice
     /// without re-running the rules.
     snapshot: String,
+    /// URL byte ranges in the snapshot, cached so a frame does not rescan.
+    urls: Vec<Range<usize>>,
     language: SharedString,
 }
 
@@ -337,6 +448,7 @@ impl CotHighlighter {
         Self {
             inner,
             snapshot: String::new(),
+            urls: Vec::new(),
             language: SharedString::from(syntax.name.clone()),
         }
     }
@@ -348,6 +460,7 @@ impl CotHighlighter {
     pub fn rehighlight_text(&mut self, text: &str) {
         self.inner.rehighlight(text);
         self.snapshot = text.to_string();
+        self.urls = url_ranges(text);
     }
 
     /// Styled runs that tile `range` exactly, as GPUI's renderer requires.
@@ -382,6 +495,7 @@ impl CotHighlighter {
         if cursor < end {
             runs.push((cursor..end, HighlightStyle::default()));
         }
+        underline_urls(&mut runs, &self.urls, start, end);
         runs
     }
 }
@@ -683,6 +797,40 @@ mod tests {
             styled.contains(&"# note") && styled.contains(&"echo"),
             "the comment and the command should be coloured, got {styled:?}"
         );
+    }
+
+    #[test]
+    fn url_ranges_find_http_and_www_links() {
+        let text = "see https://a.example/x. and www.b.org, done";
+        let found: Vec<String> = url_ranges(text)
+            .into_iter()
+            .map(|range| text[range].to_string())
+            .collect();
+        assert_eq!(found, vec!["https://a.example/x", "www.b.org"]);
+        assert_eq!(
+            url_at_offset(text, text.find("a.example").unwrap()).as_deref(),
+            Some("https://a.example/x")
+        );
+        assert!(url_at_offset(text, 0).is_none());
+    }
+
+    #[test]
+    fn a_url_run_gains_an_underline() {
+        let text = "visit https://example.com now";
+        let start = 0;
+        let end = text.len();
+        let mut runs = vec![(start..end, HighlightStyle::default())];
+        underline_urls(&mut runs, &url_ranges(text), start, end);
+        // The runs still tile the range, and exactly the URL part is underlined.
+        assert_eq!(runs.first().map(|(r, _)| r.start), Some(start));
+        assert_eq!(runs.last().map(|(r, _)| r.end), Some(end));
+        let underline: Vec<&Range<usize>> = runs
+            .iter()
+            .filter(|(_, style)| style.underline.is_some())
+            .map(|(range, _)| range)
+            .collect();
+        assert_eq!(underline.len(), 1);
+        assert_eq!(&text[underline[0].clone()], "https://example.com");
     }
 
     #[test]

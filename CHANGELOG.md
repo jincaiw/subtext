@@ -10,6 +10,7 @@
 
 ### 新增
 
+- **Edit › Link URLs in document**：此开关此前无效。现在识别文本中的 http/https/ftp 与 www. 链接并加下划线；**Command-click（Windows/Linux 为 Ctrl-click）打开链接**。URL 范围在重高亮时缓存，逐帧不重扫。
 - **View › Page guide**：在 Appearance 面板设置的列宽处画一条竖向细线（默认关闭，用文本色）。
   线由光标位置
   反推文本原点后按字体逐字度量列宽绘制，因此不依赖未公开的装订线宽度；随窗口/字号变化重算。
