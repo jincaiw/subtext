@@ -4889,4 +4889,5 @@ Linux/Windows 已实际运行**，workflow 里先跑 `cargo test --workspace` �
 | `Indent with Tab key`（上游 PR 进行中）：已获 huacnlee 评审（改动小且带测试，等 maintainer 决定）； | 已向 gpui-kit 提交 PR **longbridge/gpui-kit#4241**：为 `InputBaseState` 增加 `indent_with_tab`/`set_indent_with_tab`，关闭时 Tab 插入字面制表符（Shift-Tab 仍反缩进），并附测试；本地用 `[patch.crates-io]` 指向该 PR 修订版跑通下游 UI 测试。**待 PR 合并并发布 gpui-kit 后**在 SubText 接线（当前仍受限）。 |
 | 鼠标位置 → 文本偏移：已获 huacnlee 评审（一行可见性改动，等 maintainer 决定）； | 原为 `pub(crate)`。已提交上游 PR **longbridge/gpui-kit#4242** 将其公开，供应用自行命中（链接点击、覆盖层）；合并且发布后可用于点击命中测试。 |
 | 装订线宽度 → 覆盖层：已获 huacnlee 评审（11 行、正确，等 maintainer 决定）； | 已提交上游 PR **longbridge/gpui-kit#4243**：为 `InputBaseState` 增加 `pub fn line_number_width() -> Pixels`（上次布局的装订线宽度），供 Page guide 等覆盖层精确对齐。 |
+| 悬挂缩进自定义宽度 | 已提交上游 PR **longbridge/gpui-kit#4248**：新增 `WrappingIndent::Hanging(columns)`（测量用空格宽度，`LineItem.indent_width` 供元素取像素），None/Same 不变；合并发布后在 SubText 接线宽度。 |
 
