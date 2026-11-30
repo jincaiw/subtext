@@ -1408,6 +1408,32 @@ fn page_guide_x_spaces_columns_by_the_font_width(cx: &mut TestAppContext) {
     .expect("measure the guide");
 }
 
+/// The Show Page Guide menu command toggles the setting on and off.
+#[gpui_kit::test]
+fn page_guide_toggles_from_its_menu_action(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "guide-toggle", "abc\n");
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            assert!(workspace.dispatch("TogglePageGuide", window, cx));
+        });
+        window.render_frame(cx);
+        assert!(
+            workspace.read(cx).settings.editor.show_page_guide,
+            "the first toggle turns the guide on"
+        );
+
+        workspace.update(cx, |workspace, cx| {
+            workspace.dispatch("TogglePageGuide", window, cx);
+        });
+        assert!(
+            !workspace.read(cx).settings.editor.show_page_guide,
+            "the second toggle turns it off"
+        );
+    })
+    .expect("toggle the guide");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
