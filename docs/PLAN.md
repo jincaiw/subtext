@@ -4859,12 +4859,12 @@ Linux/Windows 已实际运行**，workflow 里先跑 `cargo test --workspace` �
 | 缺口 | 说明 |
 | --- | --- |
 | 文档窗口只还原尺寸，不还原位置 | 上游 `windowFrameAutosaveName = "Document"` 连位置一起还原。GPUI 的 `window_bounds()` 是翻转坐标（左上原点）的整窗 frame，`MacWindowState::open` 把它交给 `initWithContentRect:` 时没有换算 y，喂回去会整窗下移一个标题栏高；且没有 `set_position`。位置留给 `default_bounds` 的 25pt 级联（对应上游 `cascadeTopLeft`）。另：尺寸在拖拽停手 250 ms 后才落盘，拖完立刻退出会丢这一次（§22.55）。 |
-| 内嵌语言（injections）没有跟随 | 上游对 HTML 的 `<script>` / `<style>`、PHP 里的 HTML、Makefile 的 recipe、Rust 宏的 token tree 用 `injections.scm` 再跑内层语法；SubText 只跑外层查询，这些区域按外层颜色画（HTML 里的 JS 是 HTML 的颜色），`queries/*/injections.scm` 已在资源里但未接（§22.64）。 |
+| 内嵌语言（injections） | ~~没有跟随~~ **已实现**：按 `injections.scm` 叠加 HTML `<script>/<style>`、PHP combined、Makefile 配方、Rust 宏体（CHANGELOG 0.7.0）。 |
 | 打印 / 页面设置没有实现 | 上游用 AppKit 的 `NSPrintOperation` 与 `PrintTextView`；GPUI 不暴露打印面板或页面布局模型，没有可交给系统的对象。菜单保留，触发时说明原因（§22.54）。 |
 | 抗锯齿开关只存不用 | `AppearanceOptions::standard_antialias` / `monospaced_antialias` 与菜单项 `toggle_antialias` 都会翻转并保存，但 GPUI 的文字渲染没有抗锯齿开关，开关不改变绘制。上游对应 `NSTextView.shouldAntialias`（§22.56）。 |
-| 外观模式只存不用 | `document_appearance`（System / Light / Dark）可设置、会保存，但窗口外观仍跟随系统，`.cottheme` 的调色板不按它分叉。上游用它设 `NSAppearance`（§22.56）。 |
-| General 面板的四个启动/保存选项只存不用 | *Enable Auto Save with Versions*、*Reopen windows from last session*、*When nothing else is open* 的三选一、*When document is changed by another application* 的三选一都会写进 `Settings` 并落盘，但没有任何代码读它们：启动路径不读会话与启动选项，保存路径不读自动保存与冲突策略，也没有文件监听。界面上自动保存那一行的说明已改成「尚未实现」，其余三组保留原样并在此记账（§22.60）。 |
-| rmate 远程编辑没有监听器 | 复选框与端口都存得住，但不开套接字、收不到远程文件；界面上那一行说明写明了这一点（§22.60）。上游走 `CotEditorRmateServer`。 |
+| 外观模式 | ~~只存不用~~ **已实现**：System / Light / Dark 可设置、保存并影响界面。 |
+| General 面板的启动/保存选项 | ~~只存不用~~ **已实现**：会话恢复、自动保存、冲突三选项、启动三选项都已接通并有 UI 测试。 |
+| rmate 远程编辑 | ~~没有监听器~~ **已实现**：127.0.0.1 监听、远程文件打开、`save`/`data` 回写（协议单测 + 端到端 UI 测试）。 |
 | 命令行工具没有安装程序 | 可执行文件接受文件路径并在已有窗口里打开，但没有 `.app` 内的启动器安装、没有 `subtext` 的 PATH 入口；*Learn More…* 与说明文字都按这个事实写（§22.60）。 |
 | tabbing 首项不显示系统当前偏好 | 上游在 *Respect System Setting* 后用次要颜色附上 `NSWindow.userTabbingPreference.label`；读它要 AppKit 的 `NSUserDefaults`，SubText 没有绑定 objc2。选择本身照常生效（§22.58）。 |
 | 不透明度滑块没有刻度 | 上游轨道下有 0.1 步长的刻度；gpui-component 的 `Slider` 没有刻度槽。宽度已对齐上游的 260 pt 上限（Appearance 面板用 7.5 rem 标签列，§22.56）；精确值也可走 64 pt 的百分比输入框。 |
@@ -4884,6 +4884,7 @@ Linux/Windows 已实际运行**，workflow 里先跑 `cargo test --workspace` �
 | 检查器的 `Created` 在部分平台为空 | `std::fs::Metadata::created()` 在 Linux 上没有 birthtime 时报错，那一格就是空的（上游的 `.creationDate` 在 APFS 上总有值）。 |
 | 检查器的 `Owner` 在 Windows 上为空 | `getpwuid_r` 是 unix 的调用。`std::fs` 在 Windows 上没有「取拥有者名字」的接口，所以返回 `None` 而不是一个数字替身。 |
 | 最近文档的条目标题不是 AppKit 的渲染 | 上游 `File ▸ Open Recent` 的条目由 `NSDocumentController` 自己画：这个构建既读不到它写什么标题，也没有那个钩子（见 §8.9g）。SubText 用文件名，与侧栏的最近文件行一致。数量（10）与「空历史时 `Clear Menu` 置灰」两条已实测对齐。 |
-| `subtext-app` 未在 Windows / Linux 上编译验证（主机缺交叉工具链，不是代码问题） | **CI 的跨目标检查现在只覆盖 `subtext-core`**（§20 起 `subtext-syntax` 退出：它要编 21 个 C 解析器，build script 在 `cargo check` 时也跑，跨目标就需要那个目标的 C 编译器；`subtext-theme` 依赖它，一并退出。两个 crate 都没有 `cfg(target_os)` 代码，跨目标检查证明不了什么；`subtext-core` 有平台分支且不含 C，仍照旧检查）；缺的是 GUI crate：`cargo check --workspace --target …` 在**依赖的构建脚本**上就停下，还没轮到本仓的代码：<br>· `x86_64-pc-windows-msvc`：`gpui-pre` 的 build.rs 走 `embed_resource` 编译 `gpui.rc`，要 `llvm-rc`，本机没有（`xcrun -f llvm-rc` 与 `which llvm-rc` 都为空）→ `NotAttempted("llvm-rc")`。补法：`brew install llvm` 后把 `$(brew --prefix llvm)/bin` 放进 `PATH`。<br>· `x86_64-unknown-linux-gnu`：`cc-rs` 找不到 `x86_64-linux-gnu-gcc`。补法：装一套 Linux 交叉工具链（如 `messense/macos-cross-toolchains`）并设 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER`。<br>两者都需要在**用户机器上装东西**，所以没有擅自做；装好后这两条命令就是判据。已装的目标：`aarch64-apple-darwin` / `x86_64-apple-darwin` / `x86_64-pc-windows-msvc` / `x86_64-unknown-linux-gnu` / `wasm32-unknown-unknown`。 |
+| Windows / Linux 构建与测试 | **已由 CI 覆盖**：`release.yml` 在 windows-latest / ubuntu-22.04 上构建并运行测试，v0.7.1、v0.7.2 均产出三平台二进制。作者本机仍只人工验证 macOS。 |
 | 冒烟测试的非 GUI 环境崩溃 | 10-14 23:34 有一份 `did_finish_launching` 的 SIGABRT 报告，发生在由 agent shell 以后台角色启动时。3 次复现未出现，未定位。 |
+| `Indent with Tab key` 关闭无效 | gpui 的 Tab 由编辑器 Input 动作内部处理：把 `tab` 绑成 SubText 动作后，落在 `Input` 上下文会被编辑器吞掉，无上下文绑定在键分发中也不触发 dispatch，`capture_key_down` 也收不到测试键事件；不改 gpui-base 无法接入。 |
 
