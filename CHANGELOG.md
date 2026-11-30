@@ -10,6 +10,7 @@
 
 ### 新增
 
+- **Mode › Automatic symbol balancing**：此前开关无效。现在关闭后输入左括号/引号不再自动补全右括号/引号，开启（默认）保持原自动闭合行为；按文档语法的 Mode 生效。
 - **Edit › Link URLs in document**：此开关此前无效。现在识别文本中的 http/https/ftp 与 www. 链接并加下划线；**Command-click（Windows/Linux 为 Ctrl-click）打开链接**。URL 范围在重高亮时缓存，逐帧不重扫。
 - **View › Page guide**：在 Appearance 面板设置的列宽处画一条竖向细线（默认关闭，用文本色）。
   线由光标位置

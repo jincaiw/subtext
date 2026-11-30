@@ -1533,6 +1533,40 @@ fn open_link_is_ignored_when_link_detection_is_off(cx: &mut TestAppContext) {
     );
 }
 
+/// The mode's symbol-balancing switch controls bracket auto-closing.
+#[gpui_kit::test]
+fn symbol_balancing_setting_controls_auto_close(cx: &mut TestAppContext) {
+    // Off: the brace stays alone.
+    let (window, workspace) = open_workspace_with_document(cx, "balance-off", "");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.mode.automatic_symbol_balancing = false;
+            workspace.apply_settings(window, cx);
+        });
+        window.render_frame(cx);
+        window.input("{", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert_eq!(text, "{", "balancing off must not insert a closing brace");
+    })
+    .expect("type with balancing off");
+
+    // On: the closing brace is inserted.
+    let (window, workspace) = open_workspace_with_document(cx, "balance-on", "");
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.input("{", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert_eq!(text, "{}", "balancing on should insert a closing brace");
+    })
+    .expect("type with balancing on");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]

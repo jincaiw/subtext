@@ -626,7 +626,7 @@ impl Default for ModeIndent {
 /// CotEditor keeps one of these per syntax and one per syntax *kind*. SubText
 /// models the kind-level defaults; per-syntax overrides arrive with the syntax
 /// editor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ModeOptions {
     pub font_type: FontType,
@@ -645,6 +645,30 @@ pub struct ModeOptions {
     pub automatic_completion: bool,
     /// The mode's own indentation, or `None` to follow the Edit pane.
     pub indent: Option<ModeIndent>,
+}
+
+impl Default for ModeOptions {
+    fn default() -> Self {
+        Self {
+            font_type: FontType::default(),
+            smart_insert_delete: false,
+            automatic_quote_substitution: false,
+            automatic_dash_substitution: false,
+            automatic_text_replacement: false,
+            automatic_period_substitution: false,
+            // gpui's editor auto-closes brackets by default; keep that unless the
+            // user turns the mode's *Symbol balancing* off.
+            automatic_symbol_balancing: true,
+            continuous_spell_checking: false,
+            grammar_checking: false,
+            automatic_spelling_correction: false,
+            completion_standard_words: false,
+            completion_document_words: false,
+            completion_syntax_words: false,
+            automatic_completion: false,
+            indent: None,
+        }
+    }
 }
 
 /// The sidebar's selected pane.

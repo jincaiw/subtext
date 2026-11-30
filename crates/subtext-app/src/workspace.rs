@@ -1744,6 +1744,10 @@ impl Workspace {
         // instead; see the note on it.
         let language = syntax_name.to_string();
         let options = self.settings.editor;
+        let symbol_balancing = self
+            .settings
+            .mode_for(Some(&language))
+            .automatic_symbol_balancing;
 
         cx.new(|cx| {
             let mut state = gpui_kit::base::input::EditorState::new(window, cx);
@@ -1757,6 +1761,7 @@ impl Workspace {
             state.set_show_whitespaces(options.show_invisibles, window, cx);
             state.set_indent_guides(options.show_indent_guides, window, cx);
             state.set_wrapping_indent(Self::wrapping_indent_for(&self.settings), window, cx);
+            state.set_auto_close(symbol_balancing, window, cx);
             // CotEditor's *Auto indent*: keep the previous line's indentation
             // when Return is pressed. gpui calls it *smart indent*.
             state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
@@ -5485,14 +5490,28 @@ impl Workspace {
 
         let options = self.settings.editor;
         let rate = self.settings.window.overscroll_rate;
-        let editors = self.all_panes();
-        for editor in editors {
+        let editors: Vec<(String, Entity<gpui_kit::base::input::EditorState>)> = self
+            .documents
+            .iter()
+            .flat_map(|document| {
+                let syntax = document.syntax.to_string();
+                document
+                    .editors()
+                    .map(move |editor| (syntax.clone(), editor.clone()))
+            })
+            .collect();
+        for (syntax, editor) in editors {
+            let symbol_balancing = self
+                .settings
+                .mode_for(Some(&syntax))
+                .automatic_symbol_balancing;
             editor.update(cx, |state, cx| {
                 state.set_line_number(options.show_line_numbers, window, cx);
                 state.set_soft_wrap(options.wrap_lines, window, cx);
                 state.set_show_whitespaces(options.show_invisibles, window, cx);
                 state.set_indent_guides(options.show_indent_guides, window, cx);
                 state.set_wrapping_indent(Self::wrapping_indent_for(&self.settings), window, cx);
+                state.set_auto_close(symbol_balancing, window, cx);
                 state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
                 state.set_readonly(!options.editable, cx);
                 // Every pane here has been laid out at least once, so the
