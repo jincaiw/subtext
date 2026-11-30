@@ -4886,5 +4886,5 @@ Linux/Windows 已实际运行**，workflow 里先跑 `cargo test --workspace` �
 | 最近文档的条目标题不是 AppKit 的渲染 | 上游 `File ▸ Open Recent` 的条目由 `NSDocumentController` 自己画：这个构建既读不到它写什么标题，也没有那个钩子（见 §8.9g）。SubText 用文件名，与侧栏的最近文件行一致。数量（10）与「空历史时 `Clear Menu` 置灰」两条已实测对齐。 |
 | Windows / Linux 构建与测试 | **已由 CI 覆盖**：`release.yml` 在 windows-latest / ubuntu-22.04 上构建并运行测试，v0.7.1、v0.7.2 均产出三平台二进制。作者本机仍只人工验证 macOS。 |
 | 冒烟测试的非 GUI 环境崩溃 | 10-14 23:34 有一份 `did_finish_launching` 的 SIGABRT 报告，发生在由 agent shell 以后台角色启动时。3 次复现未出现，未定位。 |
-| `Indent with Tab key` 关闭无效 | gpui 的 Tab 由编辑器 Input 动作内部处理：把 `tab` 绑成 SubText 动作后，落在 `Input` 上下文会被编辑器吞掉，无上下文绑定在键分发中也不触发 dispatch，`capture_key_down` 也收不到测试键事件；不改 gpui-base 无法接入。 |
+| `Indent with Tab key`（上游 PR 进行中） | 已向 gpui-kit 提交 PR **longbridge/gpui-kit#4241**：为 `InputBaseState` 增加 `indent_with_tab`/`set_indent_with_tab`，关闭时 Tab 插入字面制表符（Shift-Tab 仍反缩进），并附测试；本地用 `[patch.crates-io]` 指向该 PR 修订版跑通下游 UI 测试。**待 PR 合并并发布 gpui-kit 后**在 SubText 接线（当前仍受限）。 |
 
