@@ -1508,6 +1508,31 @@ fn open_link_at_cursor_opens_the_detected_url(cx: &mut TestAppContext) {
     );
 }
 
+/// With Link URLs off, nothing is opened from the caret.
+#[gpui_kit::test]
+fn open_link_is_ignored_when_link_detection_is_off(cx: &mut TestAppContext) {
+    let (window, workspace) =
+        open_workspace_with_document(cx, "auto-link-off", "see https://example.com now\n");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.edit.auto_link_detection = false;
+            workspace.apply_settings(window, cx);
+        });
+        window.render_frame(cx);
+        for _ in 0..10 {
+            window.press("right", cx);
+        }
+        workspace.update(cx, |workspace, cx| workspace.open_link_at_cursor(cx));
+        window.render_frame(cx);
+    })
+    .expect("try to open with detection off");
+    assert_eq!(
+        cx.opened_url(),
+        None,
+        "the switch being off must suppress it"
+    );
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
