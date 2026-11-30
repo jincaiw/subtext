@@ -25,4 +25,5 @@ macOS arm64/x86_64（dmg+zip）、Linux x86_64（AppImage/deb/rpm/tar.gz）、Wi
 ## 验证
 
 - tools/check.sh：fmt、342 lib、80 UI 测试、clippy、第三方声明全绿。
-- Release 全 job 成功（Linux 首次因上游 Ubuntu 镜像不可达失败，重跑通过）；全部产物 SHA256 由 CI 生成。
+- Release 全 job 成功（Linux 首次因上游 Ubuntu 镜像不可达失败，重跑通过）。
+- 全部 **9 个**产物的 GitHub 资产 SHA-256 digest 与 `SHA256SUMS` 逐一比对，全部一致。
