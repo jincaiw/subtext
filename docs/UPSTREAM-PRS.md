@@ -1,6 +1,6 @@
 # Upstream gpui-kit work (temporary fork integration)
 
-SubText currently patches `gpui-base` to a fork integration branch while four PRs await a
+SubText currently patches `gpui-base` to a fork integration branch while five PRs await a
 maintainer decision:
 
 | PR | Purpose |
@@ -9,9 +9,11 @@ maintainer decision:
 | [longbridge/gpui-kit#4242](https://github.com/longbridge/gpui-kit/pull/4242) | expose `index_for_mouse_position` (pointer→offset) |
 | [longbridge/gpui-kit#4243](https://github.com/longbridge/gpui-kit/pull/4243) | expose `line_number_width` (gutter width) |
 | [longbridge/gpui-kit#4248](https://github.com/longbridge/gpui-kit/pull/4248) | `WrappingIndent::Hanging(columns)` (fixed hanging indent) |
+| [longbridge/gpui-kit#4268](https://github.com/longbridge/gpui-kit/pull/4268) | expose `DisplayMap::offset_to_display_row` / `display_row_column_to_offset` (offset ↔ visual row) |
 
 `Cargo.toml` pins `gpui-base` to `jincaiw/gpui-kit` branch `integration/v0.11-all` at commit
-`c15ba5ff…`. The branch is exactly v0.11.0 plus those four changes.
+`c15ba5ff…`. The branch is exactly v0.11.0 plus the four changes SubText uses; #4268 is
+additive and not yet consumed, so it is not in the branch.
 
 A consolidated tracking issue for a maintainer decision is open: https://github.com/longbridge/gpui-kit/issues/4252
 
