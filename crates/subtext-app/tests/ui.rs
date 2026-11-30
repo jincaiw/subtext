@@ -1434,6 +1434,56 @@ fn page_guide_toggles_from_its_menu_action(cx: &mut TestAppContext) {
     .expect("toggle the guide");
 }
 
+/// The Page guide switch and column stepper in the Window pane edit the
+/// live settings at once (CotEditor applies them to open documents).
+#[gpui_kit::test]
+fn page_guide_column_applies_immediately_from_settings(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "guide-column", "abc\n");
+    let settings = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(1600.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Window), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(settings, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        assert_eq!(workspace.read(cx).settings.editor.page_guide_column, 80);
+
+        window.click("show-page-guide", cx);
+        window.render_frame(cx);
+        assert!(
+            workspace.read(cx).settings.editor.show_page_guide,
+            "the switch turns the guide on"
+        );
+
+        window.click("page-guide-column-increment", cx);
+        window.render_frame(cx);
+        assert_eq!(
+            workspace.read(cx).settings.editor.page_guide_column,
+            81,
+            "the stepper edits the live setting"
+        );
+    })
+    .expect("drive the page guide row");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]
