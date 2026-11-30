@@ -812,6 +812,13 @@ mod tests {
             Some("https://a.example/x")
         );
         assert!(url_at_offset(text, 0).is_none());
+        // A scheme that is not on a word boundary is not a link.
+        assert!(url_ranges("xhttps://example.com").is_empty());
+        // ftp is detected too.
+        assert_eq!(
+            url_at_offset("see ftp://files.example/pub", 8).as_deref(),
+            Some("ftp://files.example/pub")
+        );
     }
 
     #[test]
