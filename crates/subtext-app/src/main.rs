@@ -65,5 +65,8 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // The script resolves symlinks and drops a file named twice before it
+    // counts documents, because the document options are addressed by position.
+    let launch = subtext_app::command_line::deduplicate(launch);
     subtext_app::run(launch);
 }

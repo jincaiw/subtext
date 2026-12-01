@@ -216,6 +216,29 @@ pub fn read_standard_input(
     Ok(launch)
 }
 
+/// Open each file once, as the script does before it counts documents.
+///
+/// The script strips symlinks and then removes duplicates in place, because
+/// every document option — read-only, syntax, the jump — is addressed by the
+/// position of the file it was given for. Two names for one file would open a
+/// second copy that those options still count as a separate document.
+///
+/// The comparison is on the resolved path when the file exists, so `b.md` and
+/// `./b.md` are one document; a path that does not exist yet (a `--new` file
+/// about to be created) is compared as written.
+pub fn deduplicate(mut launch: Launch) -> Launch {
+    let mut seen: Vec<PathBuf> = Vec::with_capacity(launch.files.len());
+    launch.files.retain(|path| {
+        let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+        if seen.contains(&key) {
+            return false;
+        }
+        seen.push(key);
+        true
+    });
+    launch
+}
+
 /// A number, in the script's spelling: an optional sign and digits.
 fn number(option: &'static str, raw: &str) -> Result<i64, ParseError> {
     raw.trim()
@@ -281,6 +304,34 @@ mod tests {
         assert!(parse(&arguments("--help")).expect("help").help);
         // Neither is a document: `subtext -v` must not open a file called "-v".
         assert!(parse(&arguments("-v")).expect("version").files.is_empty());
+    }
+
+    /// A file named twice is one document, as the script's de-duplication
+    /// makes it: the document options count documents, not arguments.
+    #[test]
+    fn a_file_named_twice_is_opened_once() {
+        let root = std::env::temp_dir().join(format!("subtext-dedupe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("a scratch directory");
+        let path = root.join("a.md");
+        std::fs::write(&path, "# a\n").expect("a scratch file");
+
+        let dotted = root.join("./a.md");
+        let launch = deduplicate(Launch {
+            files: vec![path.clone(), dotted, path.clone()],
+            ..Launch::default()
+        });
+        assert_eq!(launch.files, vec![path.clone()]);
+
+        // A name that is not on disk yet stays as written: `--new` creates it,
+        // and two spellings of a missing file are two files until then.
+        let missing = root.join("b.md");
+        let launch = deduplicate(Launch {
+            files: vec![missing.clone(), missing.join("../b.md")],
+            ..Launch::default()
+        });
+        assert_eq!(launch.files.len(), 2);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Standard input is a document in the script's three cases: a bare `-`,
