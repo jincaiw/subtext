@@ -3299,6 +3299,61 @@ fn replace_all_rewrites_every_match(cx: &mut TestAppContext) {
     );
 }
 
+/// A replacement with nothing in the field still reports its count.
+///
+/// Deleting text is a replacement too, and upstream draws "12 replaced" over an
+/// empty field — §22.71. The clear button is what disappears with the text, not
+/// the result.
+#[gpui_kit::test]
+fn an_empty_replacement_still_reports_its_count(cx: &mut TestAppContext) {
+    let (document, workspace) =
+        open_workspace_with_document(cx, "replace-with-nothing", "alpha beta alpha\n");
+
+    cx.update_window(document, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.show_find(false, window, cx));
+    })
+    .expect("open find");
+    cx.run_until_parked();
+
+    let bar = cx.update(|cx| {
+        cx.windows()
+            .into_iter()
+            .find(|handle| *handle != document)
+            .expect("the find bar should be a window of its own")
+    });
+
+    cx.update_window(bar, |_, window, cx| {
+        window.render_frame(cx);
+        window.input("alpha", cx);
+        window.render_frame(cx);
+        // The replacement field is left alone: it is already empty.
+        window.click("replace-all", cx);
+        window.render_frame(cx);
+
+        let message = window
+            .try_find("find-replacement-result")
+            .expect("an empty replacement should still report its result");
+        assert_eq!(
+            message.label(),
+            Some(subtext_app::localization::tf("{} replaced", &[&2]).as_str()),
+            "both matches were replaced with nothing"
+        );
+        assert!(
+            window.try_find("find-clear").is_none(),
+            "the clear button belongs to the text, and the field is empty"
+        );
+    })
+    .expect("replace all with nothing");
+
+    cx.run_until_parked();
+    let text = cx.update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)));
+    assert_eq!(
+        text.as_deref(),
+        Some(" beta \n"),
+        "both matches should have been deleted"
+    );
+}
+
 /// Clicking a result row selects that match.
 ///
 /// Two things had to be true before this could be written, and neither was:

@@ -5362,11 +5362,15 @@ impl Workspace {
         let Some(text) = self.active_text(cx) else {
             return;
         };
+        // The message compares against what the user typed, so the raw text is
+        // what it records; the unescaping happens only where the replacement
+        // runs — the same split `replace_all` makes.
+        let typed_replacement = self.replacement(cx);
         let replacement =
             if self.settings.find_regex && self.settings.find_regex_unescapes_replacement {
-                finder::unescape(&self.replacement(cx))
+                finder::unescape(&typed_replacement)
             } else {
-                self.replacement(cx)
+                typed_replacement.clone()
             };
         let searcher = match finder::Searcher::new(&self.query(cx), &self.find_options()) {
             Ok(searcher) => searcher,
@@ -5396,10 +5400,12 @@ impl Workspace {
         });
 
         // Upstream's `replaceAndFind` notes both histories and reports the
-        // single replacement at the replacement field.
+        // single replacement at the replacement field. The message is recorded
+        // *after* the refresh, which drops any earlier one along with its
+        // query (§22.71).
         self.note_replace_history(cx);
-        self.find.replace_result = Some((1, replacement.clone()));
         self.refresh_matches(cx);
+        self.find.replace_result = Some((1, typed_replacement));
         self.find_step(true, cx);
     }
 

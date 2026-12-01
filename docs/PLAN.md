@@ -5040,6 +5040,38 @@ text.`）并退出 1；其它 IO 失败说 `could not read standard input`，不
 
 ---
 
+### 22.71 替换成空也算一次结果
+
+上游 7.2.0 的 `0365d59`「Fix replacement result in Find panel」只动了一个
+视图：`FindPanelFieldAccessoryView` 原来整块包在 `if !self.text.isEmpty`
+里，于是**替换文本为空时连结果都不画**——可删掉文字恰恰是把文本替换成空，
+是最常见的替换之一。修法是把 `if` 挪进去，只罩住 Clear 按钮，结果文本留在
+外面。
+
+SubText 的 `crates/subtext-app/src/find_panel.rs` 有同样的错位：
+`replace_message` 在 `replacement_value.is_empty()` 时直接给 `None`，
+而 `render_field` 只在有消息时才画 `Input::suffix`（消息 + Clear 按钮）。
+于是「把 alpha 全部删掉」之后，字段上什么都不显示。现在：
+
+* 空字段的结果照常算出来并显示，只有 Clear 按钮跟着文本走
+  （`has_text` 决定它出不出现）；
+* 消息文本加了按字段区分的 id（`find-query-result` / `find-replacement-result`）
+  与 `.test_support()`，否则两个字段各带一条消息时测试树里没有可断言的
+  东西——这又是 §22.68 那个「裸 div 不进测试树」的坑；
+* `replace_and_find_next` 原来把**反转义后**的替换文本记进
+  `find.replace_result`，而面板拿它和字段里的原文比较，正则模式下两者不
+  相等，消息就永远不出现。现在与 `replace_all` 一样记用户敲的原文；
+* 同一函数原来先记结果、再 `refresh_matches`，而后者会把
+  `replace_result` 清空（它属于旧查询）。顺序改成先刷新再记结果，
+  否则单次替换的消息一闪即灭。
+
+验证：新增 UI 测试 `an_empty_replacement_still_reports_its_count`——两个
+`alpha` 全删掉后断言 `find-replacement-result` 的 label 是 `tf("{} replaced")`
+且 `find-clear` 不在。连带跑过 `enter_in_the_replacement_field_replaces_and_finds_next`、
+`replace_all_rewrites_every_match` 等 7 个查找/替换测试。
+
+---
+
 ## 已知缺口（不阻塞，但需记账）
 
 | 缺口 | 说明 |

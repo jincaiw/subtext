@@ -240,16 +240,16 @@ impl Render for FindPanel {
         // The replacement field's own message: only a *replace* action's
         // result, and only while the field still holds the text it ran with —
         // upstream clears it in `onChange(of: replacementString)`.
+        //
+        // An *empty* replacement is still a result: replacing with nothing is
+        // how text is deleted, and upstream draws "12 replaced" over an empty
+        // field (§22.71). Only the clear button goes away with the text.
         let replacement_value = replacement.read(cx).value().to_string();
-        let replace_message = if replacement_value.is_empty() {
-            None
-        } else {
-            workspace
-                .read(cx)
-                .replace_result_message()
-                .filter(|(_, text)| *text == replacement_value)
-                .map(|(count, _)| (localization::tf("{} replaced", &[&count]), false))
-        };
+        let replace_message = workspace
+            .read(cx)
+            .replace_result_message()
+            .filter(|(_, text)| *text == replacement_value)
+            .map(|(count, _)| (localization::tf("{} replaced", &[&count]), false));
 
         v_flex()
             .size_full()
@@ -1064,6 +1064,10 @@ impl FindPanel {
         } else {
             cx.theme().border
         };
+        // The clear button belongs to the text, not to the message: upstream's
+        // accessory view keeps the result on an empty field and drops only the
+        // button (§22.71).
+        let has_text = !state.read(cx).value().is_empty();
         let state = state.clone();
         let histories = self
             .workspace
@@ -1120,30 +1124,51 @@ impl FindPanel {
                                     .items_center()
                                     .child(
                                         div()
+                                            // One id per field: both fields
+                                            // can carry a message at once, and
+                                            // a shared id would be ambiguous to
+                                            // the test tree. The label is the
+                                            // message itself, so a screen reader
+                                            // reads what the field reports.
+                                            .id(match history {
+                                                FindField::Query => "find-query-result",
+                                                FindField::Replacement => "find-replacement-result",
+                                            })
+                                            .aria_label(text.clone())
+                                            .test_support()
                                             .max_w(rems(MESSAGE_MAX_WIDTH))
                                             .truncate()
                                             .text_sm()
                                             .text_color(if is_error { danger } else { muted })
                                             .child(text),
                                     )
-                                    .child(
-                                        Button::new("find-clear")
-                                            .ghost()
-                                            .compact()
-                                            .icon(gpui_kit::assets::IconName::CircleX)
-                                            .accessibility_label(localization::t("Clear"))
-                                            .tooltip(localization::t("Clear the field."))
-                                            .on_click(cx.listener(move |this, _, window, cx| {
-                                                state.update(cx, |state, cx| {
-                                                    state.set_value("", window, cx);
-                                                });
-                                                if let Some(workspace) = this.workspace.upgrade() {
-                                                    workspace.update(cx, |workspace, cx| {
-                                                        workspace.refresh_matches(cx);
-                                                    });
-                                                }
-                                            })),
-                                    ),
+                                    .when(has_text, |this| {
+                                        this.child(
+                                            Button::new("find-clear")
+                                                .ghost()
+                                                .compact()
+                                                .icon(gpui_kit::assets::IconName::CircleX)
+                                                .accessibility_label(localization::t("Clear"))
+                                                .tooltip(localization::t("Clear the field."))
+                                                .on_click(cx.listener(
+                                                    move |this, _, window, cx| {
+                                                        state.update(cx, |state, cx| {
+                                                            state.set_value("", window, cx);
+                                                        });
+                                                        if let Some(workspace) =
+                                                            this.workspace.upgrade()
+                                                        {
+                                                            workspace.update(
+                                                                cx,
+                                                                |workspace, cx| {
+                                                                    workspace.refresh_matches(cx);
+                                                                },
+                                                            );
+                                                        }
+                                                    },
+                                                )),
+                                        )
+                                    }),
                             )
                         }),
                 ),
