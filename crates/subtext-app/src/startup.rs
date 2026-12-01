@@ -220,12 +220,13 @@ fn libc_version() -> String {
         // NUL-terminated string that lives for the process's lifetime.
         let version = unsafe { libc::gnu_get_libc_version() };
         if version.is_null() {
-            return "unknown".to_string();
+            "unknown".to_string()
+        } else {
+            // SAFETY: the pointer is non-null and NUL-terminated, as above.
+            unsafe { std::ffi::CStr::from_ptr(version) }
+                .to_string_lossy()
+                .into_owned()
         }
-        // SAFETY: the pointer is non-null and NUL-terminated, as above.
-        return unsafe { std::ffi::CStr::from_ptr(version) }
-            .to_string_lossy()
-            .into_owned();
     }
     #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
     "n/a".to_string()

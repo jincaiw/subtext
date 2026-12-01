@@ -1544,6 +1544,10 @@ impl Workspace {
         // string carries the unscaled point size.
         let (font, font_size, _) = self.document_font(document, cx);
         let rtf = subtext_core::richtext::rtf(&segments, &font, font_size);
+        // Only the macOS writer reads the RTF; other platforms fall back to the
+        // plain flavour below, so the variable is unused there.
+        #[cfg(not(target_os = "macos"))]
+        let _ = &rtf;
 
         let plain = text[selection].to_string();
         match put_rich_text_on_the_pasteboard(&rtf, &plain, cx) {
