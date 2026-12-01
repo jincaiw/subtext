@@ -1702,7 +1702,8 @@ impl Workspace {
         } else {
             None
         };
-        let editor = self.new_editor(text, &syntax_name, true, window, cx);
+        let indent = self.indentation_for(Some(&syntax_name), indent_override);
+        let editor = self.new_editor(text, &syntax_name, true, indent, window, cx);
         let pane = self.new_pane(editor, window, cx);
 
         let id = DocumentId(self.next_document_id);
@@ -1848,6 +1849,7 @@ impl Workspace {
         text: String,
         syntax_name: &str,
         editable: bool,
+        indent: (bool, usize),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<gpui_kit::base::input::EditorState> {
@@ -1875,6 +1877,7 @@ impl Workspace {
             state.set_show_whitespaces(options.show_invisibles, window, cx);
             state.set_indent_guides(options.show_indent_guides, window, cx);
             state.set_wrapping_indent(Self::wrapping_indent_for(&self.settings), window, cx);
+            state.set_tab_size(Self::tab_size(indent), cx);
             state.set_auto_close(symbol_balancing, window, cx);
             // CotEditor's *Auto indent*: keep the previous line's indentation
             // when Return is pressed. gpui calls it *smart indent*.
@@ -1922,6 +1925,42 @@ impl Workspace {
         let space: f32 = text_system.layout_width(font_id, size, ' ').into();
         let _ = tab_width;
         Some(origin + space * column as f32)
+    }
+
+    /// The indentation gpui-base should lay a document out with.
+    ///
+    /// The editor's tab stop is what turns a hard tab into columns — for the
+    /// caret, the selection, the indent guides and the page guide alike — and
+    /// what the Tab key inserts when tabs expand to spaces. It comes from the
+    /// same three-level chain as `indent_unit`: the mode's override, the
+    /// document's own detected or chosen indentation, then the Edit pane.
+    fn tab_size(indent: (bool, usize)) -> gpui_kit::base::input::TabSize {
+        let (uses_spaces, width) = indent;
+        gpui_kit::base::input::TabSize {
+            tab_size: width.clamp(1, 99),
+            hard_tabs: !uses_spaces,
+        }
+    }
+
+    /// The indentation in force for a document that is about to be built.
+    ///
+    /// `push_document` needs it before the document exists in `self.documents`,
+    /// so it cannot go through `active_indentation`.
+    fn indentation_for(
+        &self,
+        syntax: Option<&str>,
+        indent_override: Option<(bool, usize)>,
+    ) -> (bool, usize) {
+        if let Some(indent) = self.settings.mode_for(syntax).indent {
+            return (indent.expands_tab, indent.width.clamp(1, 99));
+        }
+        if let Some(indent) = indent_override {
+            return (indent.0, indent.1.clamp(1, 99));
+        }
+        (
+            self.settings.edit.auto_expand_tab,
+            self.settings.edit.tab_width.clamp(1, 99),
+        )
     }
 
     /// CotEditor's *Indent wrapped lines* switch, as far as gpui-base allows.
@@ -3001,6 +3040,22 @@ impl Workspace {
         }
     }
 
+    /// Push the active document's tab stop onto its editors.
+    ///
+    /// `apply_settings` does this for every document, but a tab width chosen
+    /// from the Format menu (or a syntax change that brings a mode's own
+    /// indentation with it) has to take effect without a settings pass.
+    fn refresh_active_tab_size(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = self.documents.get(self.active) else {
+            return;
+        };
+        let indent = self.indentation_for(Some(&document.syntax), document.indent_override);
+        let tab = Self::tab_size(indent);
+        for editor in document.editors() {
+            editor.update(cx, |state, cx| state.set_tab_size(tab, cx));
+        }
+    }
+
     fn set_status(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         let at = std::time::Instant::now();
         self.status = Some(Status {
@@ -3536,7 +3591,9 @@ impl Workspace {
         let editor = document.editor().clone();
         let cursor = editor.read(cx).cursor().min(text.len());
 
-        let tab_width = self.settings.tab_width;
+        // The document's own indentation, so a width chosen from the Format
+        // menu is the one a column step counts in.
+        let tab_width = self.active_indentation().1;
         // The rows the editor paints: soft wraps and folds included. They are
         // read from the display map only for the rows the step touches, so a
         // long document costs no more than a short one.
@@ -3587,7 +3644,7 @@ impl Workspace {
             return;
         };
         let selection = self.active_selection(cx);
-        let tab_width = self.settings.tab_width;
+        let tab_width = self.active_indentation().1;
         let offset = selection.start.min(text.len());
         let line_start = text[..offset]
             .rfind(['\n', '\r'])
@@ -5640,18 +5697,38 @@ impl Workspace {
 
         let options = self.settings.editor;
         let rate = self.settings.window.overscroll_rate;
-        let editors: Vec<(String, bool, Entity<gpui_kit::base::input::EditorState>)> = self
+        // One row per pane, carrying what the editor needs from its *own*
+        // document: a mode can give each syntax its own indentation.
+        struct Pane {
+            syntax: String,
+            editable: bool,
+            indent: (bool, usize),
+            editor: Entity<gpui_kit::base::input::EditorState>,
+        }
+        let panes: Vec<Pane> = self
             .documents
             .iter()
             .flat_map(|document| {
                 let syntax = document.syntax.to_string();
                 let editable = document.editable;
-                document
-                    .editors()
-                    .map(move |editor| (syntax.clone(), editable, editor.clone()))
+                // The mode's override, the document's own indentation, then the
+                // Edit pane — the same chain the Tab key uses.
+                let indent = self.indentation_for(Some(&syntax), document.indent_override);
+                document.editors().map(move |editor| Pane {
+                    syntax: syntax.clone(),
+                    editable,
+                    indent,
+                    editor: editor.clone(),
+                })
             })
             .collect();
-        for (syntax, editable, editor) in editors {
+        for Pane {
+            syntax,
+            editable,
+            indent,
+            editor,
+        } in panes
+        {
             let symbol_balancing = self
                 .settings
                 .mode_for(Some(&syntax))
@@ -5662,6 +5739,7 @@ impl Workspace {
                 state.set_show_whitespaces(options.show_invisibles, window, cx);
                 state.set_indent_guides(options.show_indent_guides, window, cx);
                 state.set_wrapping_indent(Self::wrapping_indent_for(&self.settings), window, cx);
+                state.set_tab_size(Self::tab_size(indent), cx);
                 state.set_indent_with_tab(self.settings.edit.indent_with_tab_key, cx);
                 state.set_auto_close(symbol_balancing, window, cx);
                 state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
@@ -5855,7 +5933,10 @@ impl Workspace {
         let text = document.editor().read(cx).value().to_string();
         let caret = document.editor().read(cx).selected_range();
 
-        let editor = self.new_editor(text, &syntax, editable, window, cx);
+        // A split pane starts from the indentation the document already uses,
+        // including a width chosen from the Format menu.
+        let indent = self.indentation_for(Some(&syntax), document.indent_override);
+        let editor = self.new_editor(text, &syntax, editable, indent, window, cx);
         let split = self.new_pane(editor, window, cx);
         // CotEditor copies the current selection into the new pane and scrolls
         // both to it, so the split starts where the user was looking.
@@ -6349,6 +6430,12 @@ impl Workspace {
     /// the script does, so the work has to be addressable by document rather
     /// than only by "the active one".
     fn set_syntax_of(&mut self, index: usize, name: &str, cx: &mut Context<Self>) {
+        // The mode the new syntax brings may carry its own indentation, which
+        // changes the tab stop the editor lays the text out with.
+        let Some(override_indent) = self.documents.get(index).map(|d| d.indent_override) else {
+            return;
+        };
+        let tab = Self::tab_size(self.indentation_for(Some(name), override_indent));
         let Some(document) = self.documents.get_mut(index) else {
             return;
         };
@@ -6362,7 +6449,10 @@ impl Workspace {
         document.outline_pending = false;
         self.outline_generation += 1;
         for editor in document.editors() {
-            editor.update(cx, |state, cx| state.set_highlighter(name.to_string(), cx));
+            editor.update(cx, |state, cx| {
+                state.set_highlighter(name.to_string(), cx);
+                state.set_tab_size(tab, cx);
+            });
         }
         // A snippet may be limited to one syntax, so the submenu's contents
         // follow the document's — and the submenu checks the syntax in use.
@@ -6370,8 +6460,6 @@ impl Workspace {
         self.set_status(localization::tf("Syntax: {}", &[&name]), cx);
     }
 
-    /// Force the highlighter to run again, which is what "Reset Syntax
-    /// Analysis" means in CotEditor.
     /// Open the link under the caret (Edit pane's *Link URLs in document*).
     pub fn open_link_at_cursor(&mut self, cx: &mut Context<Self>) {
         if !self.settings.edit.auto_link_detection {
@@ -6389,6 +6477,8 @@ impl Workspace {
         }
     }
 
+    /// Force the highlighter to run again, which is what "Reset Syntax
+    /// Analysis" means in CotEditor.
     pub fn rehighlight(&mut self, cx: &mut Context<Self>) {
         let Some(document) = self.documents.get(self.active) else {
             return;
@@ -6572,6 +6662,7 @@ impl Workspace {
     pub fn set_tab_width(&mut self, width: usize, cx: &mut Context<Self>) {
         let (uses_spaces, _) = self.active_indentation();
         self.set_active_indentation(uses_spaces, width);
+        self.refresh_active_tab_size(cx);
         self.set_status(localization::tf("Tab width: {}", &[&width]), cx);
     }
 
@@ -6579,6 +6670,7 @@ impl Workspace {
         let (uses_spaces, width) = self.active_indentation();
         let uses_spaces = !uses_spaces;
         self.set_active_indentation(uses_spaces, width);
+        self.refresh_active_tab_size(cx);
         self.set_status(
             if uses_spaces {
                 "Tabs expand to spaces"
@@ -8735,8 +8827,7 @@ impl Workspace {
                     .into_any_element()
             }
             ToolbarItemId::TabStyle => {
-                let uses_spaces = self.settings.uses_spaces_for_indentation;
-                let tab_width = self.settings.tab_width;
+                let (uses_spaces, tab_width) = self.active_indentation();
                 let workspace = cx.entity().downgrade();
                 // Upstream's `.tabStyle` is a `StatableMenuToolbarItem`: one
                 // bordered capsule whose left half toggles the indentation and
@@ -11505,7 +11596,7 @@ impl Workspace {
                             let guide_family = font_family.clone();
                             let guide_size: f32 = text_size.into();
                             let guide_column = self.settings.editor.page_guide_column;
-                            let guide_tab = self.settings.edit.tab_width;
+                            let guide_tab = self.active_indentation().1;
                             Some(
                                 gpui_kit::canvas(
                                     |_, _, _| (),

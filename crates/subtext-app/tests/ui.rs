@@ -1662,6 +1662,67 @@ fn indent_with_tab_key_on_indents_the_block(cx: &mut TestAppContext) {
     .expect("press tab");
 }
 
+/// The indent unit follows the settings: four spaces when the width is four,
+/// and a literal tab when the document indents with tabs.
+#[gpui_kit::test]
+fn the_indent_unit_follows_the_tab_width(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "tab-width", "abc\n");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.edit.tab_width = 4;
+            workspace.settings.edit.auto_expand_tab = true;
+            workspace.apply_settings(window, cx);
+        });
+        window.render_frame(cx);
+        window.press("tab", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert_eq!(text, "    abc\n", "four spaces: {text:?}");
+    })
+    .expect("press tab");
+
+    let (window, workspace) = open_workspace_with_document(cx, "tab-hard", "abc\n");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.edit.tab_width = 4;
+            workspace.settings.edit.auto_expand_tab = false;
+            workspace.apply_settings(window, cx);
+        });
+        window.render_frame(cx);
+        window.press("tab", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert_eq!(text, "\tabc\n", "a tab: {text:?}");
+    })
+    .expect("press tab");
+}
+
+/// Format ▸ Tab Width reaches the editor without a settings pass: the width
+/// the menu picks is the one the next Tab key uses.
+#[gpui_kit::test]
+fn the_tab_width_menu_reaches_the_editor(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "tab-width-menu", "abc\n");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.edit.auto_expand_tab = true;
+            workspace.apply_settings(window, cx);
+            workspace.set_tab_width(8, cx);
+        });
+        window.render_frame(cx);
+        window.press("tab", cx);
+        window.render_frame(cx);
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .unwrap_or_default();
+        assert_eq!(text, "        abc\n", "eight spaces: {text:?}");
+    })
+    .expect("press tab");
+}
+
 /// *Manage Warnings* opens and its one switch writes the line-ending notice
 /// preference.
 #[gpui_kit::test]

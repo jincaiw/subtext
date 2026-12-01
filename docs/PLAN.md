@@ -5070,6 +5070,40 @@ SubText 的 `crates/subtext-app/src/find_panel.rs` 有同样的错位：
 且 `find-clear` 不在。连带跑过 `enter_in_the_replacement_field_replaces_and_finds_next`、
 `replace_all_rewrites_every_match` 等 7 个查找/替换测试。
 
+### 22.72 缩进宽度终于到了编辑器手里
+
+`tab_width` 与 `auto_expand_tab` 从 0.1 起就在 Settings 里，UI 也一直在改它们，
+但它们只到过 SubText 自己的代码：`active_indentation()` 算出的宽度被用来画装订线
+（§22.62）、算列选择（§22.67）、拼 `indent_unit` 给 Snippet 与自动缩进用，**却没有
+一处分给 gpui-base**。于是编辑器自己的 Tab 键、缩进参考线、软换行续行、以及
+`display_map` 的制表符宽度全按 `TabSize::default()` 的 2 列算——设置里的 4 是假的。
+
+上游 CotEditor 没有这个问题：`NSTextView.defaultParagraphStyle` 带 `tabStops`，
+`applyIndentOptions` 每次模式变化都重设。SubText 缺的是把同一件事说出来。
+
+**接线**：
+
+* `Workspace::tab_size((uses_spaces, width)) -> gpui_base::input::TabSize` 是唯一的
+  转换点（`hard_tabs = !uses_spaces`，宽度夹在 1..=99，与 `indent_unit` 同范围）；
+* `new_editor` 多收一个 `indent` 参数，`push_document` 用新加的
+  `indentation_for(syntax, indent_override)` 算它——文档还没进 `self.documents`，
+  不能走 `active_indentation()`；`open_split_editor` 用同一函数，所以分屏沿用
+  文档当前缩进而不是 Edit 面板的默认值；
+* `apply_settings` 收集的元组从 `(syntax, editable, editor)` 变成
+  `(syntax, editable, indent, editor)`，每个编辑器按**自己的** syntax 取值；
+* 换语法会带来模式自己的缩进，所以 `set_syntax_of` 也重设一次（先取
+  `indent_override` 再拿 `&mut`，避免与 `indentation_for(&self)` 的借用冲突）；
+* Format ▸ Tab Width 与 *Tabs expand to spaces* 不走 `apply_settings`，新增
+  `refresh_active_tab_size` 只推当前文档的那几个 pane。
+
+顺带把四处还在读全局镜像的调用点改成读文档：列选择上/下（`column_target` 的
+`tab_width`）、Column 对话框、工具栏 Tab Style 的勾选、Page guide 的列宽。
+这些以前在「模式有缩进覆盖」或「文档探测出 2 空格」时算错列。
+
+验证：`the_indent_unit_follows_the_tab_width`（4 空格与字面 Tab 两支）与新增的
+`the_tab_width_menu_reaches_the_editor`（不走设置、直接 `set_tab_width(8)` 后按 Tab
+得 8 空格）都通过。
+
 ---
 
 ## 已知缺口（不阻塞，但需记账）
