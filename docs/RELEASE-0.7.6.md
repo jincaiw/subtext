@@ -47,3 +47,6 @@ macOS arm64/x86_64（dmg+zip）、Linux x86_64（AppImage/deb/rpm/tar.gz）、Wi
   3 条 UI 测试（列出并选中当前文档、过滤、新建文件清过滤）、rmate 描述布局 1 条。
 - 上游 7.2.0..main 的 20 条提交逐条核对，处置记录在
   `docs/analysis/coteditor-720-delta.md` §4b。
+- Release 工作流全 job 成功（macOS runner 两次因 GitHub 容量不足未获取到而取消，
+  第三次重跑通过；Windows/Linux/macOS x86_64 首轮即绿）。
+- 全部 **9 个**产物的 GitHub 资产 SHA-256 digest 与 `SHA256SUMS` 逐一比对，全部一致。
