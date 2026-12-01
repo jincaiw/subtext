@@ -264,6 +264,11 @@ GATED_ACTIONS = {
 # flips (`Workspace::sync_menu_gates`).
 TITLE_EXPRESSIONS = {
     "ToggleComment": 'if state.can_uncomment_whole { "Uncomment" } else { "Comment Out" }',
+    # `Document.validateUserInterfaceItem` picks this title from the document's
+    # own flag, which is why the gate carries it: one tab can be read-only
+    # while the next is not, and the bar is rebuilt when the front document
+    # changes.
+    "ToggleEditable": 'if state.editable { "Prevent Editing" } else { "Allow Editing" }',
 }
 
 # A title expression yields a `&str`; `MenuItem::action` takes

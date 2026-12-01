@@ -645,6 +645,7 @@ mod tests {
     fn commands() -> Vec<menus::Command> {
         menus::commands(&menus::MenuState {
             gates: menus::MenuGates {
+                editable: true,
                 selection_empty: false,
                 can_previous_outline: true,
                 can_next_outline: true,

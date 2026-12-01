@@ -2506,6 +2506,168 @@ fn command_line_paths_do_not_leave_a_starter_tab(cx: &mut TestAppContext) {
     );
 }
 
+/// Format ▸ Prevent Editing is per document, as upstream's `Document.isEditable`
+/// is: one tab can be read-only while the next stays editable, and switching
+/// between them changes what the menu bar, the toolbar and the status bar say.
+#[gpui_kit::test]
+fn prevent_editing_applies_to_one_document_at_a_time(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "editable", "one");
+    cx.run_until_parked();
+    // The constructor's untitled document is still there beside the opened
+    // file, so the count starts at two and the new tab is the third.
+    let before = workspace.read_with(cx, |workspace, _| workspace.document_count());
+
+    // A second tab, so there is another document to compare against.
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        workspace.update(cx, |workspace, cx| workspace.new_tab(window, cx));
+        window.render_frame(cx);
+    })
+    .expect("open a second tab");
+    cx.run_until_parked();
+
+    assert_eq!(
+        workspace.read_with(cx, |workspace, _| workspace.document_count()),
+        before + 1
+    );
+    assert!(
+        workspace.read_with(cx, |workspace, _| workspace.active_editable()),
+        "a document opens editable"
+    );
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.toggle_editable(cx));
+        window.render_frame(cx);
+    })
+    .expect("prevent editing");
+    cx.run_until_parked();
+
+    assert!(
+        !workspace.read_with(cx, |workspace, _| workspace.active_editable()),
+        "the front document is read-only now"
+    );
+
+    // The read-only flag lives on the text input, not only on the document, so
+    // typing has to be refused rather than merely discouraged.
+    let readonly = workspace.read_with(cx, |workspace, cx| {
+        workspace
+            .active_editor()
+            .map(|editor| editor.read(cx).is_editable())
+    });
+    assert_eq!(
+        readonly,
+        Some(false),
+        "the input itself refuses edits, not just the document flag"
+    );
+    cx.update_window(window, |_, window, cx| {
+        window.input("X", cx);
+        window.render_frame(cx);
+    })
+    .expect("type into a read-only document");
+    cx.run_until_parked();
+    assert_eq!(
+        workspace.read_with(cx, |workspace, cx| workspace
+            .active_text(cx)
+            .unwrap_or_default()),
+        "",
+        "a read-only document takes no typing"
+    );
+
+    // The other tab kept its own state: switching back must not make it
+    // read-only, and switching to it must report editable.
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.next_tab(false, window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("switch to the first tab");
+    cx.run_until_parked();
+    assert!(
+        workspace.read_with(cx, |workspace, _| workspace.active_editable()),
+        "the untouched tab is still editable"
+    );
+}
+
+/// `--readonly`, `--syntax` and a jump are applied to the documents the launch
+/// made, which is the order the script uses: it makes the documents first, then
+/// tells those documents what they are.
+#[gpui_kit::test]
+fn a_launch_applies_its_read_only_syntax_and_jump(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join("subtext-ui-tests-launch-options");
+    std::fs::create_dir_all(&dir).expect("create the test folder");
+    let path = dir.join("script.md");
+    std::fs::write(&path, "# one\n\n# two\n\n# three\n").expect("write the test document");
+
+    let (window, workspace) = open_workspace_at_launch(cx, vec![path]);
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.apply_launch(
+                &subtext_app::command_line::Launch {
+                    readonly: true,
+                    syntax: Some("Markdown".to_string()),
+                    goto: Some((3, 1)),
+                    ..Default::default()
+                },
+                window,
+                cx,
+            );
+        });
+        window.render_frame(cx);
+    })
+    .expect("apply the launch options");
+    cx.run_until_parked();
+
+    let (editable, syntax, caret) = workspace.read_with(cx, |workspace, cx| {
+        let syntax = workspace.active_syntax_name();
+        let caret = workspace
+            .active_editor()
+            .map(|editor| editor.read(cx).selected_range().start);
+        (workspace.active_editable(), syntax, caret)
+    });
+    assert!(!editable, "--readonly should make the document read-only");
+    assert_eq!(syntax.as_deref(), Some("Markdown"));
+    // Line 3 starts at offset 7 ("# one\n\n"); column 1 is one grapheme in,
+    // which is how CotEditor counts a column: 0 is the line start.
+    assert_eq!(
+        caret,
+        Some(8),
+        "line 3 column 1 is the second character of \"# two\""
+    );
+}
+
+/// Piped text is a document, and `--new` with nothing to open leaves one blank
+/// tab rather than two.
+#[gpui_kit::test]
+fn a_launch_opens_piped_text_and_one_blank_document(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_at_launch(cx, Vec::new());
+    cx.run_until_parked();
+    let before = workspace.read_with(cx, |workspace, _| workspace.document_count());
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.apply_launch(
+                &subtext_app::command_line::Launch {
+                    stdin: Some("from the pipe".to_string()),
+                    ..Default::default()
+                },
+                window,
+                cx,
+            );
+        });
+        window.render_frame(cx);
+    })
+    .expect("apply the piped text");
+    cx.run_until_parked();
+
+    let (count, text) = workspace.read_with(cx, |workspace, cx| {
+        (workspace.document_count(), workspace.active_text(cx))
+    });
+    assert_eq!(count, before + 1, "the pipe adds one document");
+    assert_eq!(text.as_deref(), Some("from the pipe"));
+}
+
 /// Select Column Down grows a real multi-cursor run.
 ///
 /// CotEditor adds an insertion point below the last caret at the same column;

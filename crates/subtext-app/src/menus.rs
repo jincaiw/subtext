@@ -191,8 +191,15 @@ pub struct DocumentState {
 /// `read` of the editor, and the outline is the extraction the document already
 /// keeps for its navigation bar (`OpenDocument::outline`), so neither of them
 /// costs a parse at the moment the gate is asked.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct MenuGates {
+    /// The document may be edited, so *Prevent Editing* is the item's title;
+    /// otherwise it reads *Allow Editing*.
+    ///
+    /// Upstream's `validateUserInterfaceItem` picks the title from
+    /// `Document.isEditable`, which is the document's own flag — one tab can be
+    /// read-only while the next is not.
+    pub editable: bool,
     /// No selection: *Straighten Quotes* has nothing to work on.
     pub selection_empty: bool,
     /// Nothing before the caret to jump back to: *Select Previous Outline Item*.
@@ -231,6 +238,24 @@ pub struct MenuGates {
     /// combined with `isEditable`: upstream retitles the item even when it is
     /// greyed, and a read-only document still shows *Comment Out*.
     pub can_uncomment_whole: bool,
+}
+
+impl Default for MenuGates {
+    fn default() -> Self {
+        Self {
+            // A document opens editable, which is the state the menu bar is
+            // built in before any document exists.
+            editable: true,
+            selection_empty: false,
+            can_previous_outline: false,
+            can_next_outline: false,
+            can_comment: false,
+            can_inline_comment: false,
+            can_block_comment: false,
+            can_uncomment: false,
+            can_uncomment_whole: false,
+        }
+    }
 }
 
 impl MenuGates {
@@ -283,6 +308,7 @@ impl MenuGates {
         let has_inline = delimiters.inline.is_some();
         let has_block = delimiters.block.is_some();
         Self {
+            editable,
             selection_empty: selection.is_empty(),
             can_previous_outline: crate::outline::previous_item(entries, selection).is_some(),
             can_next_outline: crate::outline::next_item(entries, selection).is_some(),
@@ -2071,6 +2097,7 @@ mod tests {
         // rather than let two outline items be absent for a reason that has
         // nothing to do with the table.
         state.gates = MenuGates {
+            editable: true,
             selection_empty: false,
             can_previous_outline: true,
             can_next_outline: true,
@@ -2096,11 +2123,12 @@ mod tests {
             if entry.path == "View > Show Quick Actions…" {
                 continue;
             }
-            // The comment item's title depends on the editor — "Uncomment" or
-            // "Comment Out" — so its live path is not the storyboard's. Every
-            // other entry has to match on both; the retitled one is recognised
-            // by the action it runs, which is the identity that does not move.
-            let retitled = entry.action == "ToggleComment";
+            // Two items' titles depend on the editor — "Uncomment" or
+            // "Comment Out", "Prevent Editing" or "Allow Editing" — so their
+            // live paths are not the storyboard's. Every other entry has to
+            // match on both; a retitled one is recognised by the action it
+            // runs, which is the identity that does not move.
+            let retitled = matches!(entry.action, "ToggleComment" | "ToggleEditable");
             assert!(
                 live.iter()
                     .any(|(path, action)| *action == entry.action

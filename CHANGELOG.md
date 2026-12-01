@@ -10,6 +10,7 @@
 
 ### 新增
 
+- **命令行与 CotEditor 的 `cot` 对齐**：`subtext` 现在认 `-v`/`-h`/`-w`/`-g`/`-r`/`-n`/`-s`/`-l`/`-c`/`--goto` 与 stdin（`-` 或管道）。`-w` 让调用方等到窗口关闭（可当 `$EDITOR`），`-g` 不在前台打开，`--goto FILE:LINE:COLUMN` 按上游的模糊行号语义跳转（负数从末尾数），`-r` 只读、`-s` 指定语法只作用于这次启动打开的文档。
 - **Edit › Indent with Tab key 生效**：关闭后 Tab 插入字面制表符、Shift-Tab 仍反缩进（借助上游 gpui-base 新增的 `set_indent_with_tab`）。
 - **Window › Indent wrapped lines 宽度生效**：开启后按设定字符数固定悬挂缩进（上游新增 `WrappingIndent::Hanging`）。
 - **Page guide / Link 点击**：改用上游新增的 `line_number_width` 与 `index_for_mouse_position`，竖线对齐装订线、⌘点击按鼠标位置命中链接。
@@ -22,6 +23,7 @@
 
 ### 修复
 
+- **Prevent Editing 变成每篇文档的状态**：此前是全局设置，翻转一篇文档等于翻转所有窗口的所有文档。现在每篇文档各自可编辑/只读，菜单项在 *Prevent Editing* / *Allow Editing* 之间改标题，工具栏铅笔的按下状态与上游一致（按下 = 已锁定），状态栏徽标与行尾选择器只看当前文档。
 - **Edit › Select Column Up/Down 走视觉行**：此前按逻辑行行走，在软换行段落里按一次会跳到
   下一段。现在沿屏幕上画出来的行走（软换行一段是好几行、折叠一段是一行），列仍按显示列
   （Tab 停靠点、宽字符 2 列）对齐，短行夹到行尾。借助上游新增的

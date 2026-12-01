@@ -488,6 +488,35 @@ fn the_comment_item_is_titled_by_the_selection() {
     );
 }
 
+/// Format ▸ *Prevent Editing* becomes *Allow Editing* on a read-only document,
+/// as upstream's `Document.validateUserInterfaceItem` retitles it.
+///
+/// The title is per document, not per window: upstream reads
+/// `Document.isEditable`, so the item follows the front tab rather than a
+/// preference that would apply to all of them.
+#[test]
+fn the_editable_item_is_titled_by_the_document() {
+    let editable = crate::menu::app_menus(&crate::menus::MenuGates {
+        editable: true,
+        ..Default::default()
+    });
+    assert_eq!(
+        title_of(&editable, "ToggleEditable").as_deref(),
+        Some("Prevent Editing"),
+        "an editable document offers to make itself read-only"
+    );
+
+    let read_only = crate::menu::app_menus(&crate::menus::MenuGates {
+        editable: false,
+        ..Default::default()
+    });
+    assert_eq!(
+        title_of(&read_only, "ToggleEditable").as_deref(),
+        Some("Allow Editing"),
+        "a read-only document offers to become editable again"
+    );
+}
+
 /// The title of the one item that carries `action_name`, wherever it sits.
 fn title_of(menus: &[gpui_kit::Menu], action_name: &str) -> Option<String> {
     fn walk(items: &[gpui_kit::MenuItem], action_name: &str) -> Option<String> {

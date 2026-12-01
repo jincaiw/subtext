@@ -295,7 +295,14 @@ pub fn app_menus(state: &crate::menus::MenuGates) -> Vec<Menu> {
                 }),
                 MenuItem::action("Wrap Lines", actions::format::ToggleLineWrap),
                 MenuItem::separator(),
-                MenuItem::action("Prevent Editing", actions::format::ToggleEditable),
+                MenuItem::action(
+                    if state.editable {
+                        "Prevent Editing"
+                    } else {
+                        "Allow Editing"
+                    },
+                    actions::format::ToggleEditable,
+                ),
             ],
             disabled: false,
         },

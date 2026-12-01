@@ -35,6 +35,7 @@ pub mod bridge;
 pub mod color_sheet;
 pub mod column_editor_sheet;
 pub mod command_bar;
+pub mod command_line;
 pub mod command_line_tool;
 pub mod console;
 pub mod count_panel;
@@ -101,8 +102,8 @@ pub(crate) fn host_os() -> gpui_kit::OperatingSystem {
 /// Files named on the command line are opened in the first window, which is
 /// what `open -a CotEditor foo.txt` does on macOS and what every editor does
 /// on the other two platforms.
-pub fn run() {
-    run_inner(false);
+pub fn run(launch: command_line::Launch) {
+    run_inner(false, launch);
 }
 
 /// Start the application and print what the launch found first.
@@ -113,10 +114,10 @@ pub fn run() {
 /// adapter list and the reason the window could not open. Diagnostics go to
 /// stdout so `subtext --diagnose > report.txt 2>&1` captures everything.
 pub fn diagnose() {
-    run_inner(true);
+    run_inner(true, command_line::Launch::default());
 }
 
-fn run_inner(diagnose: bool) {
+fn run_inner(diagnose: bool, launch: command_line::Launch) {
     // Before `application()`: constructing the platform connects to the
     // display server, and a failure there panics before any window or callback
     // exists. The logger and the panic hook are what make that failure visible
@@ -134,11 +135,12 @@ fn run_inner(diagnose: bool) {
         startup::fatal(&startup::summary_text(), &problem);
     }
 
-    let paths: Vec<PathBuf> = std::env::args()
-        .skip(1)
-        .filter(|argument| !argument.starts_with('-'))
-        .map(PathBuf::from)
-        .collect();
+    // The files the command line named, already separated from the options by
+    // `command_line::parse`. Nothing is restored from the last session when a
+    // launch asks for a specific document — a piped-in text or `--new` — which
+    // is the script's rule too: the launch is the whole request.
+    let named = launch.files.clone();
+    let explicit = !named.is_empty() || launch.stdin.is_some() || launch.new_document;
 
     gpui_kit::application()
         // The full Lucide catalog, so the toolbar and the inspectors are not
@@ -236,13 +238,26 @@ fn run_inner(diagnose: bool) {
 
             // Reopen the last session's files when asked and nothing was named
             // on the command line; an explicit path always wins.
-            let paths = settings.session_paths_to_restore(paths);
+            let paths = if explicit {
+                named.clone()
+            } else {
+                settings.session_paths_to_restore(named.clone())
+            };
             let open_dialog_on_launch = paths.is_empty()
+                && !explicit
                 && matches!(
                     settings.general.no_document_on_launch_option,
                     crate::settings::NoDocumentOnLaunchOption::ShowOpenDialog
                 );
-            open_main_window(cx, syntaxes, themes, settings, paths, open_dialog_on_launch);
+            open_main_window(
+                cx,
+                syntaxes,
+                themes,
+                settings,
+                paths,
+                open_dialog_on_launch,
+                launch,
+            );
         });
 }
 
@@ -253,6 +268,7 @@ fn open_main_window(
     settings: Settings,
     paths: Vec<PathBuf>,
     open_dialog_on_launch: bool,
+    launch: command_line::Launch,
 ) {
     // Upstream's document window has no title bar of its own: the toolbar is
     // drawn *in* the title bar row, with the traffic lights at its left and the
@@ -275,15 +291,29 @@ fn open_main_window(
     let options = WindowOptions {
         window_min_size: Some(workspace::document_window_min_size()),
         window_background: workspace::Workspace::window_appearance(window_alpha),
+        // `-g` starts the editor without taking the front: the window opens
+        // behind whatever the user was doing, which is what the script's
+        // `launch(background:)` asks AppKit for.
+        focus: !launch.background,
         ..gpui_kit::component::TitleBar::window_options()
     };
 
+    // What the launch adds to the window beyond its files. The constructor
+    // opens the paths, so a document that comes from the command line rather
+    // than a path — piped text, or `--new` with nothing to open — has to be
+    // made here, in the same closure, or the window would draw a frame with
+    // the wrong document in it.
+    // The window's copy: the launch is still needed below for `-w`.
+    let for_window = launch.clone();
     let opened = gpui_kit::open_window(options, cx, move |window, cx| {
         // Files named on the command line are opened by the constructor, not
         // after it: a starter document created here would sit beside them as a
         // second, unwanted tab.
         let workspace =
             cx.new(|cx| Workspace::new_with_paths(syntaxes, themes, settings, paths, window, cx));
+        workspace.update(cx, |workspace, cx| {
+            workspace.apply_launch(&for_window, window, cx);
+        });
         bridge::register(workspace.downgrade(), window.window_handle(), cx);
         workspace
     });
@@ -298,6 +328,22 @@ fn open_main_window(
             &format!("could not open the main window: {error}"),
         ),
     };
+
+    // `-w` keeps the process alive until this window closes, which is what lets
+    // `subtext -w notes.txt` behave like `$EDITOR`: the caller waits for the
+    // file to be closed. The platform already quits when the last window goes
+    // on Windows and Linux; macOS deliberately keeps the application running,
+    // so the wait has to be stated. `cx.quit()` is the same call the Quit item
+    // makes, so unsaved work still asks.
+    if launch.wait {
+        let window_id = handle.window_id();
+        cx.on_window_closed(move |cx, closed| {
+            if closed == window_id {
+                cx.quit();
+            }
+        })
+        .detach();
+    }
 
     // The saved size, applied to the window that just opened: by the time the
     // first frame is drawn it already has the size the user left it at.

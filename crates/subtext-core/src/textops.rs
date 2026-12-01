@@ -2475,6 +2475,96 @@ pub fn status_position(text: &str, offset: usize) -> (usize, usize, usize) {
     (line, column, location)
 }
 
+/// Where a line and column put the caret, as CotEditor's `fuzzyLocation` does.
+///
+/// CotEditor's `cot` script takes `--line` and `--column` that may be
+/// negative, and counts from the end of the document when they are; the same
+/// rule is what the `jump` AppleScript command uses, and it lives in
+/// `String+FuzzyRange.swift` upstream. This is that rule, kept beside the other
+/// offset arithmetic because it is about text rather than about arguments.
+///
+/// | Input | Meaning |
+/// | ----- | ------- |
+/// | line 0 | the first line, as line 1 does |
+/// | line N > 0 | the Nth line; past the end, the end of the document |
+/// | line N < 0 | counted back from the last line, -1 being the last |
+/// | column 0 | the start of the line |
+/// | column N > 0 | N characters into the line; past its end is an error |
+/// | column N < 0 | counted back from the end of the line, -1 being its end |
+///
+/// A column counts extended grapheme clusters, which is what Swift's
+/// `String.count` counts: a combining accent and the letter under it are one
+/// column, and so is a family emoji.
+pub fn fuzzy_location(text: &str, line: i64, column: i64) -> Result<usize, LocationError> {
+    let lines = line_bounds(text);
+
+    // Line 0 is line 1; upstream maps it before asking.
+    let line = if line == 0 { 1 } else { line };
+    // A positive line past the end is the end of the document rather than an
+    // error: upstream's `rangeForLine` answers with an empty range there.
+    if line > lines.len() as i64 {
+        return Ok(text.len());
+    }
+    let index = if line > 0 {
+        line - 1
+    } else {
+        // Negative: counted back from the last line, -1 being the last.
+        lines.len() as i64 + line
+    };
+    if index < 0 || index >= lines.len() as i64 {
+        return Err(LocationError::Line(line));
+    }
+
+    let (start, end) = lines[index as usize];
+    let offset = column_offset(&text[start..end], column).ok_or(LocationError::Column(column))?;
+    Ok(start + offset)
+}
+
+/// Why a line or column could not be resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LocationError {
+    Line(i64),
+    Column(i64),
+}
+
+impl std::fmt::Display for LocationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LocationError::Line(line) => {
+                write!(f, "The line number {line} is out of the range.")
+            }
+            LocationError::Column(column) => {
+                write!(f, "The column number {column} is out of the range.")
+            }
+        }
+    }
+}
+
+/// The byte offset a column names inside one line's contents.
+///
+/// Counted in extended grapheme clusters, so a column means what the status bar
+/// calls a column. Negative counts back from the end, -1 being the position
+/// after the last character.
+fn column_offset(content: &str, column: i64) -> Option<usize> {
+    let clusters: Vec<&str> = content.graphemes(true).collect();
+    let length = clusters.len() as i64;
+    let index = if column >= 0 {
+        column
+    } else {
+        length + column + 1
+    };
+    if index < 0 || index > length {
+        return None;
+    }
+    Some(
+        clusters
+            .iter()
+            .take(index as usize)
+            .map(|cluster| cluster.len())
+            .sum(),
+    )
+}
+
 /// Byte offset of the start of 1-based `line`.
 pub fn offset_of_line(text: &str, line: usize) -> usize {
     if line <= 1 {
@@ -4232,5 +4322,71 @@ mod tests {
         // extension, which is why the rows in the inspector use a much larger
         // limit than this test does.
         assert_eq!(elided, "/文….md", "{elided}");
+    }
+
+    /// CotEditor's `fuzzyLocation`, against the vectors its own test file pins
+    /// down: mixed line endings, and every position in the fixture.
+    #[test]
+    fn a_fuzzy_location_resolves_the_way_upstream_resolves_it() {
+        let text = "1\r\n2\r\n3\r\n456\n567";
+        // Lines only.
+        assert_eq!(fuzzy_location(text, 0, 0), Ok(0));
+        assert_eq!(fuzzy_location(text, 1, 0), Ok(0));
+        assert_eq!(fuzzy_location(text, 2, 0), Ok(3));
+        assert_eq!(fuzzy_location(text, 4, 0), Ok(9));
+        assert_eq!(fuzzy_location(text, 5, 0), Ok(13));
+        // Negative lines count back from the last one.
+        assert_eq!(fuzzy_location(text, -1, 0), Ok(13));
+        assert_eq!(fuzzy_location(text, -2, 0), Ok(9));
+        assert_eq!(fuzzy_location(text, -5, 0), Ok(0));
+        assert_eq!(fuzzy_location(text, -6, 0), Err(LocationError::Line(-6)));
+        // A line with an ending behind it.
+        assert_eq!(fuzzy_location(text, 4, 1), Ok(10));
+        assert_eq!(fuzzy_location(text, 4, 3), Ok(12));
+        assert_eq!(fuzzy_location(text, 4, 4), Err(LocationError::Column(4)));
+        assert_eq!(fuzzy_location(text, 4, -1), Ok(12));
+        assert_eq!(fuzzy_location(text, 4, -2), Ok(11));
+        // The last line has no ending after it.
+        assert_eq!(fuzzy_location(text, 5, 1), Ok(14));
+        assert_eq!(fuzzy_location(text, 5, 3), Ok(16));
+        assert_eq!(fuzzy_location(text, 5, 4), Err(LocationError::Column(4)));
+        assert_eq!(fuzzy_location(text, 5, -1), Ok(16));
+        assert_eq!(fuzzy_location(text, 5, -2), Ok(15));
+    }
+
+    /// A line past the end is the end of the document, not an error: upstream's
+    /// `rangeForLine` answers with an empty range there.
+    #[test]
+    fn a_line_past_the_end_is_the_end_of_the_document() {
+        assert_eq!(fuzzy_location("abc\ndef", 99, 0), Ok(7));
+    }
+
+    /// A column counts extended grapheme clusters, which is what Swift's
+    /// `String.count` counts — so an accent or an emoji is one column.
+    #[test]
+    fn a_column_counts_grapheme_clusters() {
+        // "e" + combining acute is one character to a reader, three bytes to
+        // the buffer.
+        let text = "e\u{301}xy";
+        assert_eq!(fuzzy_location(text, 1, 1), Ok(3));
+        assert_eq!(fuzzy_location(text, 1, 3), Ok(5));
+        // A family emoji is one cluster however many scalars it takes.
+        let family = "👨‍👩‍👧‍👦";
+        let text = format!("{family}ab");
+        assert_eq!(fuzzy_location(&text, 1, 1), Ok(family.len()));
+    }
+
+    /// The two errors say what upstream's say, because the `cot` script puts
+    /// them in front of the user verbatim.
+    #[test]
+    fn a_location_error_names_the_number_that_failed() {
+        assert_eq!(
+            LocationError::Line(-6).to_string(),
+            "The line number -6 is out of the range."
+        );
+        assert_eq!(
+            LocationError::Column(4).to_string(),
+            "The column number 4 is out of the range."
+        );
     }
 }

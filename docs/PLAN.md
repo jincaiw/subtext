@@ -4916,6 +4916,81 @@ tooltip 上，和上游把 `message` 交给 `.help()` 一样。
 状态行的有无跟着它走，本机没有 `/usr/local/bin/subtext`，所以跑的是未安装分支）。
 `tools/check.sh` 全绿。
 
+### 22.69 命令行认全了 cot 的开关，只读变成了每篇文档的事
+
+上游的 `cot` 是一个 Python 脚本（`CotEditor/Resources/cot`），它做的事分两步：
+先用 AppleScript 让应用 `open` 每个文件 / `make new document` 塞入 stdin 的文本，
+再 `launch`，然后按 `document_count` 对**这一批**文档设置 `editable`、`coloring style`，
+最后 `jump`。SubText 原来只把不以 `-` 开头的参数当路径，其余一概不认。
+
+**解析**：新增 `crates/subtext-app/src/command_line.rs`，把脚本的选项表搬成
+`Launch` 结构（`files` / `stdin` / `new_document` / `wait` / `background` /
+`readonly` / `syntax` / `goto` / `version` / `help`）。`-h` 打印的 `USAGE`
+就是选项表的唯一出处——选项名、是否取值、说明都在那张表里，解析器读它而不是
+在 match 里再抄一遍，所以不会出现「帮助里写了、解析器不认」。`--goto` 与
+`-l`/`-c` 互斥、`--goto` 与位置参数互斥，两条都按脚本的 `parser.error` 拒绝。
+`--goto` 的 `FILE[:LINE[:COLUMN]]` 从右往左 `rsplit_once(':')`，所以
+`a:b:c.txt` 这种带冒号的文件名不会被误切。
+
+**stdin**：脚本的规则是「`-` 表示标准输入；没给文件且 stdin 不是终端时读管道」。
+`read_standard_input(launch, is_terminal, read)` 把这个判断抽成纯函数（`is_terminal`
+和读取器都由调用方注入），因此三种情形都有单测：`-` 读管道、空参数 + 管道读、
+空参数 + 终端不读。`main.rs` 用 `std::io::IsTerminal` 与
+`std::io::read_to_string(stdin())` 提供这两样。
+
+**顺序**：`Workspace::apply_launch` 在构造函数之后、首帧之前跑一次，作用范围是
+「这次启动拥有的文档数」（脚本里的 `document_count`）——stdin 的文档与 `-n` 的
+空白文档先建，再统一 `readonly`、`syntax`、`goto`。跳转复用
+`subtext_core::textops::fuzzy_location`（与 Swift 的 `fuzzyLocation(line:column:)`
+同语义：行 0 当 1、负行从末尾数、列 0 是行首、负列从行尾数），失败时把
+`The line number N is out of the range.` 放进状态栏而不是静默不动。
+
+**`-w`**：`WindowOptions::focus` 取 `!background`，`wait` 则在
+`cx.on_window_closed` 里比对窗口 id 后 `cx.quit()`——`subtext -w notes.txt`
+因此能像 `$EDITOR` 一样被调用方等待。
+
+**每文档只读**：上游的 `Document.isEditable` 是**每篇文档**的属性，
+`self.isEditable = !openOptions.isReadOnly`；SubText 原来是全局
+`settings.editor.editable`，翻转一篇文档等于翻转所有窗口的所有文档。
+现在 `OpenDocument` 带 `editable: bool`，`EditorOptions.editable` 与
+`EditOptions.editable`（后者从未被读过）一起删掉。8 个读取点全部改读当前文档：
+`new_editor` 的 `set_readonly`、`sync_menu_gates`、`apply_settings`、
+`toolbar_item_enabled` 的 Comment 与 Indent、Editable 工具栏按钮、
+状态栏徽标与行尾选择器。`apply_settings` 不再把每篇文档重置回设置值——
+设置里已经没有这个开关，用户显式翻转的结果必须活过下一次改字号。
+
+**一个真 bug**：只读状态的真正写入点在**元素**上，不在 state 上。
+`gpui-component` 的 `Input` 每次 render 都会
+`state.set_readonly(self.readonly, cx)`，而 `Editor` 元素的 `readonly`
+默认 `false`——所以只改 state 的 `set_readonly` 会在下一帧被冲掉，
+表现为「点了 Prevent Editing，一帧后又变成可编辑」。修法是在
+`Editor::new(&editor)` 上链 `.readonly(!document.editable)`，
+让元素每帧自己声明。这条也是 `prevent_editing_applies_to_one_document_at_a_time`
+先失败、加 `.readonly` 后通过的原因。
+
+**菜单标题**：上游在 `validateUserInterfaceItem` 里按 `isEditable` 把菜单项
+在 *Prevent Editing* / *Allow Editing* 之间改标题。SubText 的菜单是 set-once 的树，
+标题和禁用状态一样被烘焙进生成代码，所以 `MenuGates` 新增 `editable` 字段，
+`tools/generate_menu.py` 的 `TITLE_EXPRESSIONS` 加一条
+`if state.editable { "Prevent Editing" } else { "Allow Editing" }`，
+重跑生成器即可；`MenuGates` 因此去掉 `Default` 派生、改手写
+（`editable: true` 其余 `false`），避免「默认不可编辑」这种错误默认值。
+
+**工具栏方向**：上游 `StatableToolbarItem` 的 `state` 在可编辑时是 `.off`，
+`stateImages[.on] = "pencil"`、`[.off] = "pencil.slash"`——即
+「按下 = 已锁定」。SubText 原来传 `on = editable`，正好反了；现在传
+`on = !editable`，tooltip 仍按可编辑与否选文案。
+
+**验证**：`command_line` 11 个单测（选项全解析、`--goto` 缺省补齐、`--goto`
+与 `-l`/`-c` 冲突、带冒号文件名、`-` 是 stdin、值可以是负数、坏值被拒、
+`-v`/`-h` 被识别、stdin 三种情形、`USAGE` 覆盖每个选项）；
+`textops::fuzzy_location` 的向量照抄上游 Swift 测试夹具；3 个 UI 测试
+（`prevent_editing_applies_to_one_document_at_a_time`、
+`a_launch_applies_its_read_only_syntax_and_jump`、
+`a_launch_opens_piped_text_and_one_blank_document`），
+另有 `menu_contract` 的 `the_editable_item_is_titled_by_the_document`。
+`tools/check.sh` 全绿（86 个 UI 测试）。
+
 ---
 
 ## 已知缺口（不阻塞，但需记账）
@@ -4929,7 +5004,7 @@ tooltip 上，和上游把 `message` 交给 `.help()` 一样。
 | 外观模式 | ~~只存不用~~ **已实现**：System / Light / Dark 可设置、保存并影响界面。 |
 | General 面板的启动/保存选项 | ~~只存不用~~ **已实现**：会话恢复、自动保存、冲突三选项、启动三选项都已接通并有 UI 测试。 |
 | rmate 远程编辑 | ~~没有监听器~~ **已实现**：127.0.0.1 监听、远程文件打开、`save`/`data` 回写（协议单测 + 端到端 UI 测试）。 |
-| 命令行工具没有安装程序 | 状态现在是查出来的：`/usr/local/bin/subtext` 与 `PATH` 都会探测，四种状态与上游一致（§22.68）。仍然没有 `.app` 内的启动器安装动作，也没有命令行开关（`-n`/`-w`/`-r`/`-g`/`-l`/`-c`/`--goto`/stdin 都不认），说明文字因此不提它们。 |
+| 命令行工具没有安装程序 | 状态现在是查出来的：`/usr/local/bin/subtext` 与 `PATH` 都会探测，四种状态与上游一致（§22.68）。开关已全部认了——`-v`/`-h`/`-w`/`-g`/`-r`/`-n`/`-s`/`-l`/`-c`/`--goto`/stdin 与上游 `cot` 同语义（§22.69）。仍然没有 `.app` 内的启动器安装动作，所以说明文字只讲怎么手动链进 `PATH`。 |
 | tabbing 首项不显示系统当前偏好 | 上游在 *Respect System Setting* 后用次要颜色附上 `NSWindow.userTabbingPreference.label`；读它要 AppKit 的 `NSUserDefaults`，SubText 没有绑定 objc2。选择本身照常生效（§22.58）。 |
 | 不透明度滑块没有刻度 | 上游轨道下有 0.1 步长的刻度；gpui-component 的 `Slider` 没有刻度槽。宽度已对齐上游的 260 pt 上限（Appearance 面板用 7.5 rem 标签列，§22.56）；精确值也可走 64 pt 的百分比输入框。 |
 | 书写方向与竖排布局不可设置 | 上游分别设 `NSTextView.baseWritingDirection` 与 `NSLayoutManager.TextLayoutOrientation.vertical`。GPUI 的 bidi shaping 只按字符排列，没有段落基准方向；排版只有横向。菜单与工具栏项保留，触发时说明原因（§22.54）。 |

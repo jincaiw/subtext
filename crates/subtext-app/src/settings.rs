@@ -276,7 +276,6 @@ pub struct EditorOptions {
     pub page_guide_column: usize,
     pub wrap_lines: bool,
     pub highlight_current_line: bool,
-    pub editable: bool,
 }
 
 impl Default for EditorOptions {
@@ -301,7 +300,6 @@ impl EditorOptions {
             page_guide_column: 80,
             wrap_lines: false,
             highlight_current_line: true,
-            editable: true,
         }
     }
 }
@@ -446,8 +444,6 @@ pub struct EditOptions {
     /// [`Settings::default_file_encoding`] rather than directly, so a stored
     /// flag can never disagree with the codec it belongs to.
     pub save_utf8_bom: bool,
-    /// Whether the editor is read-only.
-    pub editable: bool,
 }
 
 impl Default for EditOptions {
@@ -473,7 +469,6 @@ impl EditOptions {
             highlight_selection_instance: true,
             selection_instance_highlight_delay: 0.5,
             save_utf8_bom: false,
-            editable: true,
         }
     }
 }

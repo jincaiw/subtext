@@ -231,8 +231,7 @@ impl Workspace {
             "ToggleLineWrap" => self.update_editor_options(window, cx, |options| {
                 options.wrap_lines = !options.wrap_lines
             }),
-            "ToggleEditable" => self
-                .update_editor_options(window, cx, |options| options.editable = !options.editable),
+            "ToggleEditable" => self.toggle_editable(cx),
             // NSTextView's `baseWritingDirection` and the layout manager's
             // vertical orientation are the two text-engine settings GPUI does
             // not expose: its shaping is per-character bidi with no paragraph

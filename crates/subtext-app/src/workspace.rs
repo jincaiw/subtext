@@ -311,6 +311,14 @@ pub struct OpenDocument {
     pub remote: bool,
     /// The handle that saves this remote document back to its client.
     remote_control: Option<crate::rmate::RmateControl>,
+    /// Whether this document may be edited.
+    ///
+    /// Upstream keeps this on the document (`Document.isEditable`), not in a
+    /// preference: one tab can be read-only while the next is not, and the
+    /// choice survives switching between them. `--readonly` and the Open
+    /// panel's accessory set it when the document opens; Format ▸ Prevent
+    /// Editing flips it afterwards. A new document starts editable.
+    pub editable: bool,
     /// The status bar's three counts, kept from the last time the text changed.
     ///
     /// Counting a megabyte of text takes 24 ms in release — and the status bar
@@ -1685,7 +1693,7 @@ impl Workspace {
         } else {
             None
         };
-        let editor = self.new_editor(text, &syntax_name, window, cx);
+        let editor = self.new_editor(text, &syntax_name, true, window, cx);
         let pane = self.new_pane(editor, window, cx);
 
         let id = DocumentId(self.next_document_id);
@@ -1701,6 +1709,7 @@ impl Workspace {
             indent_override,
             remote: false,
             remote_control: None,
+            editable: true,
             // Filled on the first repaint: `push_document` has just read the
             // text, and counting it there would put a megabyte's worth of work
             // in front of the window appearing.
@@ -1829,6 +1838,7 @@ impl Workspace {
         &self,
         text: String,
         syntax_name: &str,
+        editable: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<gpui_kit::base::input::EditorState> {
@@ -1860,7 +1870,7 @@ impl Workspace {
             // CotEditor's *Auto indent*: keep the previous line's indentation
             // when Return is pressed. gpui calls it *smart indent*.
             state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
-            state.set_readonly(!options.editable, cx);
+            state.set_readonly(!editable, cx);
             // Upstream leaves no blank space below the last line unless the
             // Window pane's overscroll rate asks for some. GPUI's `None`
             // default means half a viewport, so the flush default has to be
@@ -2885,6 +2895,40 @@ impl Workspace {
         self.documents.get(self.active)
     }
 
+    /// Whether the front document may be edited.
+    ///
+    /// Upstream asks the document (`Document.isEditable`), not a preference, so
+    /// the menu bar, the toolbar, the status bar and the line-ending picker all
+    /// read it from here. With no document open nothing is editable, which is
+    /// the state the menu bar is built in at launch.
+    pub fn active_editable(&self) -> bool {
+        self.active_document()
+            .map(|document| document.editable)
+            .unwrap_or(true)
+    }
+
+    /// Format ▸ Prevent Editing: flip the front document's read-only state.
+    ///
+    /// Upstream's `Document.toggleEditable`, which is per document — the other
+    /// tabs keep the state they were opened or left in. The editor state has to
+    /// be told as well as the document, because the read-only flag lives on the
+    /// text input, and the menu bar's item is retitled from the same flag.
+    pub fn toggle_editable(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = self.documents.get_mut(self.active) else {
+            return;
+        };
+        document.editable = !document.editable;
+        let editable = document.editable;
+        let editors: Vec<_> = document.editors().cloned().collect();
+        for editor in editors {
+            editor.update(cx, |state, cx| state.set_readonly(!editable, cx));
+        }
+        // The item is retitled from the gate, so the bar has to be rebuilt;
+        // `sync_menu_gates` does that when the answer changes.
+        self.sync_menu_gates(cx);
+        cx.notify();
+    }
+
     /// The active document's syntax name, if a document is open.
     pub fn active_syntax_name(&self) -> Option<String> {
         self.active_syntax()
@@ -3859,7 +3903,11 @@ impl Workspace {
     fn sync_menu_gates(&mut self, cx: &mut Context<Self>) {
         let selection = self.active_selection(cx);
         let entries = self.ensure_outline(cx);
-        let editable = self.settings.editor.editable;
+        let editable = self
+            .documents
+            .get(self.active)
+            .map(|document| document.editable)
+            .unwrap_or(true);
 
         // Only the comment gates look at text, and `EditorState::value()`
         // materializes the whole buffer on every call. Read the rope instead
@@ -5577,17 +5625,18 @@ impl Workspace {
 
         let options = self.settings.editor;
         let rate = self.settings.window.overscroll_rate;
-        let editors: Vec<(String, Entity<gpui_kit::base::input::EditorState>)> = self
+        let editors: Vec<(String, bool, Entity<gpui_kit::base::input::EditorState>)> = self
             .documents
             .iter()
             .flat_map(|document| {
                 let syntax = document.syntax.to_string();
+                let editable = document.editable;
                 document
                     .editors()
-                    .map(move |editor| (syntax.clone(), editor.clone()))
+                    .map(move |editor| (syntax.clone(), editable, editor.clone()))
             })
             .collect();
-        for (syntax, editor) in editors {
+        for (syntax, editable, editor) in editors {
             let symbol_balancing = self
                 .settings
                 .mode_for(Some(&syntax))
@@ -5601,7 +5650,9 @@ impl Workspace {
                 state.set_indent_with_tab(self.settings.edit.indent_with_tab_key, cx);
                 state.set_auto_close(symbol_balancing, window, cx);
                 state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
-                state.set_readonly(!options.editable, cx);
+                // Per document: Format ▸ Prevent Editing flips one tab, and a
+                // settings change must not put it back.
+                state.set_readonly(!editable, cx);
                 // Every pane here has been laid out at least once, so the
                 // viewport's row count is known and the new rate applies
                 // immediately.
@@ -5757,6 +5808,9 @@ impl Workspace {
             (self.active + count - 1) % count
         };
         self.focus_active_editor(window, cx);
+        // The bar's editor-dependent items follow the front document, so a tab
+        // switch has to re-ask them: a read-only tab shows *Allow Editing*.
+        self.sync_menu_gates(cx);
         cx.notify();
     }
 
@@ -5782,10 +5836,11 @@ impl Workspace {
 
         let pane = document.active_pane();
         let syntax = document.syntax.to_string();
+        let editable = document.editable;
         let text = document.editor().read(cx).value().to_string();
         let caret = document.editor().read(cx).selected_range();
 
-        let editor = self.new_editor(text, &syntax, window, cx);
+        let editor = self.new_editor(text, &syntax, editable, window, cx);
         let split = self.new_pane(editor, window, cx);
         // CotEditor copies the current selection into the new pane and scrolls
         // both to it, so the split starts where the user was looking.
@@ -6167,6 +6222,80 @@ impl Workspace {
             return;
         }
         cx.reveal_path(&directory);
+    }
+
+    /// Apply what the command line asked for beyond the files it named.
+    ///
+    /// The script makes its documents before the application launches, then
+    /// applies `--readonly`, `--syntax` and the jump to the documents it just
+    /// made — never to whatever else the window happens to hold. That order is
+    /// kept here: the constructor has already opened the paths, so this runs
+    /// once, against the documents this launch produced.
+    ///
+    /// Piped text and `--new` come first because they are the document the rest
+    /// of the launch talks about: a jump into a document that does not exist yet
+    /// would land in the wrong tab.
+    pub fn apply_launch(
+        &mut self,
+        launch: &crate::command_line::Launch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // How many documents this launch owns: the script's `document_count`.
+        let mut owned = self.documents.len();
+
+        if let Some(text) = launch.stdin.clone() {
+            // The script's `make new document` + `set contents`, with the caret
+            // back at the start rather than after the text.
+            let syntax_name = self
+                .settings
+                .default_syntax
+                .clone()
+                .unwrap_or_else(|| self.syntaxes.plain_text().name.clone());
+            self.new_document_with(&text, &syntax_name, window, cx);
+            self.set_selection(0..0, cx);
+            owned += 1;
+        } else if launch.new_document && self.documents.is_empty() {
+            // `--new` with no file: one blank document. A window that already
+            // has one (the *CreateNewDocument* startup option) keeps it — the
+            // script would make a second, but two blank tabs on `subtext -n` is
+            // not what the option is for.
+            self.new_document(window, cx);
+            owned = self.documents.len();
+        }
+
+        if launch.readonly {
+            for document in self.documents.iter_mut().take(owned) {
+                document.editable = false;
+                let editors: Vec<_> = document.editors().cloned().collect();
+                for editor in editors {
+                    editor.update(cx, |state, cx| state.set_readonly(true, cx));
+                }
+            }
+        }
+
+        if let Some(name) = launch.syntax.clone() {
+            if self.syntaxes.by_name(&name).is_some() {
+                self.set_syntax(&name, window, cx);
+            } else {
+                self.notice(localization::tf("Unknown syntax: {}", &[&name]), cx);
+            }
+        }
+
+        if let Some((line, column)) = launch.goto {
+            let Some(text) = self.active_text(cx) else {
+                return;
+            };
+            match subtext_core::textops::fuzzy_location(&text, line, column) {
+                Ok(offset) => {
+                    self.set_selection(offset..offset, cx);
+                    self.center_selection_when_settled(window, cx);
+                }
+                Err(error) => self.notice(error.to_string(), cx),
+            }
+        }
+
+        self.sync_menu_gates(cx);
     }
 
     pub fn set_syntax(&mut self, name: &str, _window: &mut Window, cx: &mut Context<Self>) {
@@ -8164,10 +8293,10 @@ impl Workspace {
                     .by_name(syntax)
                     .map(Syntax::comment_delimiters)
                     .unwrap_or_default();
-                self.settings.editor.editable
+                self.active_editable()
                     && (delimiters.inline.is_some() || delimiters.block.is_some())
             }
-            ToolbarItemId::Indent => self.settings.editor.editable,
+            ToolbarItemId::Indent => self.active_editable(),
             _ => true,
         }
     }
@@ -8725,10 +8854,15 @@ impl Workspace {
                 .into_any_element()
             }
             ToolbarItemId::Editable => {
-                let on = self.settings.editor.editable;
+                let editable = self.active_editable();
+                // Upstream's `stateImages` put the slashed pencil on `.off` and
+                // `validateUserInterfaceItem` sets `.off` while the document is
+                // editable: the button's on-state is *read-only*, so the picture
+                // and the toggle both take the negation.
+                let on = !editable;
                 toolbar_symbol_button("toolbar-editable", ToolbarItemId::Editable, on, mode, cx)
                     .toggled(on)
-                    .tooltip(if on {
+                    .tooltip(if editable {
                         localization::t("Prevent the document from being edited")
                     } else {
                         localization::t("Allow editing the document")
@@ -11052,7 +11186,7 @@ impl Workspace {
             FileEncoding::of_document(document.document.encoding(), document.document.bom());
         let line_ending = document.document.line_ending();
         let file_size = document.document.file_size();
-        let editable = self.settings.editor.editable;
+        let editable = document.editable;
 
         let (text, selection) = {
             let state = document.editor().read(cx);
@@ -11395,6 +11529,10 @@ impl Workspace {
                                 // the highlighter. `Input` only takes an `InputState`.
                                 Editor::new(&editor)
                                     .bordered(false)
+                                    // The element writes its own flag into the
+                                    // state on every frame, so a read-only
+                                    // document has to say so here as well.
+                                    .readonly(!document.editable)
                                     .p_2()
                                     .flex_1()
                                     .min_h_0()
