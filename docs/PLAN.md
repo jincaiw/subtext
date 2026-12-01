@@ -4852,6 +4852,29 @@ workflow 的 runner 完成，本机没有对应的系统与工具链。**因此�
 Linux/Windows 已实际运行**，workflow 里先跑 `cargo test --workspace` 再打包，能证明的
 只是编译与测试通过。
 
+### 22.67 列选择改走视觉行：一个「做不了」原来是上游没公开
+
+**之前的状态**：缺口表里写着「列选择按逻辑行而不是视觉行」，理由是「GPUI 只公开
+`visible_row_range`，没有『偏移 → 显示行』的查询」。这句话的前半段是真的，后半段是
+结论下早了——查询一直都在 `DisplayMap` 里，只是两个方法是 `pub(crate)`。
+
+**改动**：
+
+1. 上游 PR **longbridge/gpui-kit#4268** 把 `DisplayMap::offset_to_display_row` 与
+   `display_row_column_to_offset` 公开（只改可见性 + 文档，+16/−3）。
+2. `workspace.rs` 的 `VisualRows` 从「一份预先算好的 span 列表」改成 `enum`：
+   `Painted(&DisplayMap)` 按需问行，`Spans(Vec<Range<usize>>)` 给首帧前的退化路径与
+   测试用。`row_of` / `span` / `len` 都带 `&self, text`，只有被问到的那一行才去查
+   display map，长文档按一次键不会遍历全文。
+3. `ColumnWalk` 的 `top` / `bottom` 语义从 1-based 逻辑行号改成 0-based 视觉行号；
+   `column_target` 拿 `rows.span(text, target)` 取代 `offset_of_line`，并把行尾的
+   `\n` 截掉——折叠的一段只画首行，列运算不能落进被藏起来的行里。
+
+**验证**：7 个 lib 测试（软换行三段逐行走、折叠算一行、宽字符按显示列、Tab 停靠点、
+短行夹到行尾、退化到逻辑行、光标越界停末行）与 1 个 UI 测试
+（`select_column_steps_through_the_rows_of_a_wrapped_line`：开软换行后连按两次，三个
+光标落在同一逻辑行上——旧的按行实现在这里根本找不到第二行）。`tools/check.sh` 全绿。
+
 ---
 
 ## 已知缺口（不阻塞，但需记账）
@@ -4869,7 +4892,7 @@ Linux/Windows 已实际运行**，workflow 里先跑 `cargo test --workspace` �
 | tabbing 首项不显示系统当前偏好 | 上游在 *Respect System Setting* 后用次要颜色附上 `NSWindow.userTabbingPreference.label`；读它要 AppKit 的 `NSUserDefaults`，SubText 没有绑定 objc2。选择本身照常生效（§22.58）。 |
 | 不透明度滑块没有刻度 | 上游轨道下有 0.1 步长的刻度；gpui-component 的 `Slider` 没有刻度槽。宽度已对齐上游的 260 pt 上限（Appearance 面板用 7.5 rem 标签列，§22.56）；精确值也可走 64 pt 的百分比输入框。 |
 | 书写方向与竖排布局不可设置 | 上游分别设 `NSTextView.baseWritingDirection` 与 `NSLayoutManager.TextLayoutOrientation.vertical`。GPUI 的 bidi shaping 只按字符排列，没有段落基准方向；排版只有横向。菜单与工具栏项保留，触发时说明原因（§22.54）。 |
-| 列选择按逻辑行而不是视觉行 | 上游 `addSelectedColumn` 用 `NSLayoutManager` 的 wrapped row 与 glyph 列；GPUI 只公开 `visible_row_range`，没有「偏移 → 显示行」的查询。`select_column` 按逻辑行 + 显示列（Tab 停靠点、宽字符 2 列），短行夹到行尾；未折行时与上游一致（§22.54）。 |
+| 列选择按逻辑行而不是视觉行 | ~~按逻辑行~~ **已改为视觉行**：上游 `addSelectedColumn` 问 `NSLayoutManager` 光标上方/下方的那一行，即屏幕上画出来的行（软换行一段是好几行、折叠一段是一行）。已向 gpui-kit 提交 PR **longbridge/gpui-kit#4268** 公开 `DisplayMap::offset_to_display_row` / `display_row_column_to_offset`，SubText 的 `select_column` 改为从 display map 按需取行（只查这次按键碰到的行），首帧前无行时退回一行一逻辑行。显示列仍按 Tab 停靠点与宽字符 2 列计，短行夹到行尾。 |
 | 编码注册表与上游默认列表的残余差异 | 已逐条对齐（§8.9f）：上游 60 条默认列表里 **40 条照搬**——名字按 Foundation 的 `localizedName` 校正（12 条改名）、新补 1 条（Russian (DOS) / cp866）、把 4 对重复条目合并成 4 条（windows-1250、ISO 8859-2、8859-4、8859-9 各有一对被拆在两组里）、另有 6 条降级出菜单；**22 条如实缺席**（11 条 Mac OS codec：MacJapanese、MacChineseTrad/Simp、MacKorean、macArabic、macGreek、macHebrew、macCyrillic、macCentralEurRoman、macTurkish、macIcelandic；Latin-US (DOS) 的 cp437；NextStep Latin；ASCII；EUC-TW；5 条被超集 codec 覆盖的 DOS/Big5-E：DOSJapanese/DOSKorean/DOSChineseTrad/DOSChineseSimplif/Big5-E；）。§17 补上了 Unicode (UTF-16)/(UTF-32) 两条。菜单另有 **5 条是超集近似**（§19 之后）：两条 Shift JIS → cp932、GB 2312 → GBK、Korean (EUC) → cp949、Big 5 HKSCS → WHATWG Big 5（HKSCS 映射到真实码点而非 PUA）。名字说一套、codec 是另一套这件事无法消除——`encoding_rs` 只有 WHATWG 的 codec 集合——但每一项都在 §8.9f 的表里写明。 |
 | Quick Actions 的行字形是替代品 | 上游给菜单命令画 SF Symbol `filemenu.and.selection`、给脚本画 AppleScript 字形；SubText 用组件库里最近的一对 `SquareMenu` / `SquareTerminal`，同一个方框。详见 §8.9e。 |
 | `Script` 菜单的四处偏差 | 无修饰键行为（上游 Option 打开 / Option+Shift 显示，GPUI 菜单项不带修饰键状态，点击恒为运行）；无 tooltip（上游的 `"Option-click to open script in editor."`）；`tell application "CotEditor"` 无处可去（SubText 不暴露 scripting dictionary）；事件脚本（`CotEditorHandlers` 的 `documentOpened` / `documentSaved`）未实现。目录变化由 2 秒轮询代替 `NSFilePresenter`。详见 §8.9d。 |

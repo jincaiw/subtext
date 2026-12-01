@@ -21,9 +21,13 @@
 
 ### 修复
 
+- **Edit › Select Column Up/Down 走视觉行**：此前按逻辑行行走，在软换行段落里按一次会跳到
+  下一段。现在沿屏幕上画出来的行走（软换行一段是好几行、折叠一段是一行），列仍按显示列
+  （Tab 停靠点、宽字符 2 列）对齐，短行夹到行尾。借助上游新增的
+  `DisplayMap::offset_to_display_row` / `display_row_column_to_offset`。
 - **Window › Indent wrapped lines**：该开关此前完全无效。现在开启时软换行续行沿用首行缩进
-  （`WrappingIndent::Same`），关闭时续行顶格（`None`）。**宽度（字符数）仍无法生效**：
-  gpui-base 0.11.0 的 `WrappingIndent` 只有 `None`/`Same` 两档。
+  （`WrappingIndent::Same`），关闭时续行顶格（`None`）。宽度见「新增」一节：上游
+  `WrappingIndent::Hanging` 落地后已按设定字符数生效。
 
 ## [0.7.0] — 2026-11-30
 

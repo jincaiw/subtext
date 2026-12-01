@@ -12,8 +12,9 @@ maintainer decision:
 | [longbridge/gpui-kit#4268](https://github.com/longbridge/gpui-kit/pull/4268) | expose `DisplayMap::offset_to_display_row` / `display_row_column_to_offset` (offset ↔ visual row) |
 
 `Cargo.toml` pins `gpui-base` to `jincaiw/gpui-kit` branch `integration/v0.11-all` at commit
-`c15ba5ff…`. The branch is exactly v0.11.0 plus the four changes SubText uses; #4268 is
-additive and not yet consumed, so it is not in the branch.
+`8debd317…`. The branch is exactly v0.11.0 plus all five changes; SubText consumes four of them
+directly (Tab mode, pointer→offset, gutter width, hanging indent) and the fifth through
+`select_column`, which now walks the display map's visual rows.
 
 A consolidated tracking issue for a maintainer decision is open: https://github.com/longbridge/gpui-kit/issues/4252
 
@@ -24,7 +25,7 @@ await CI and a maintainer's review, not because a reviewer asked for a change. h
 each is a correctness note ("the diff is right", "small and tested") that ends by deferring the
 decision; no review has requested a change. The tracking issue carries the same five.
 
-Whether they land does not gate SubText: the app wiring is done and exercised by tests, and it rides
+Whether they land does not gate SubText: all five are wired and exercised by tests, and they ride
 the fork through the `[patch.crates-io]` pin below. What landing buys is the switch-back plan.
 
 ## Three-platform CI
