@@ -17,6 +17,29 @@ additive and not yet consumed, so it is not in the branch.
 
 A consolidated tracking issue for a maintainer decision is open: https://github.com/longbridge/gpui-kit/issues/4252
 
+## Status (recorded, not a blocker)
+
+All five are `OPEN`, `mergeable: MERGEABLE`, `mergeStateStatus: BLOCKED` — blocked only because they
+await CI and a maintainer's review, not because a reviewer asked for a change. huacnlee's review on
+each is a correctness note ("the diff is right", "small and tested") that ends by deferring the
+decision; no review has requested a change. The tracking issue carries the same five.
+
+Whether they land does not gate SubText: the app wiring is done and exercised by tests, and it rides
+the fork through the `[patch.crates-io]` pin below. What landing buys is the switch-back plan.
+
+## Three-platform CI
+
+`.github/workflows/ci.yml` runs the same gates on `macos-latest`, `ubuntu-22.04` and
+`windows-latest`: `cargo test --workspace`, the UI integration suite, and
+`cargo clippy --all-targets -D warnings`. `cargo fmt --check` and the notices check run on macOS
+only, because they read the same bytes everywhere. The Linux leg installs the X11/Wayland
+development packages `gpui-pre` links against.
+
+This is what the platform blockers were worth checking against. The first all-green run of the
+Windows and Linux legs found two warnings on code paths that only exist off macOS — a `rtf` binding
+that no non-macOS writer reads, and a `return` inside a `#[cfg]` block — both now fixed. `release.yml`
+still builds the artifacts; CI is the gate.
+
 ## Switch-back plan
 
 When the PRs are merged and a gpui-kit release carries them:

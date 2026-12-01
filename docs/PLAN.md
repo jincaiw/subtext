@@ -4884,7 +4884,7 @@ Linux/Windows 已实际运行**，workflow 里先跑 `cargo test --workspace` �
 | 检查器的 `Created` 在部分平台为空 | `std::fs::Metadata::created()` 在 Linux 上没有 birthtime 时报错，那一格就是空的（上游的 `.creationDate` 在 APFS 上总有值）。 |
 | 检查器的 `Owner` 在 Windows 上为空 | `getpwuid_r` 是 unix 的调用。`std::fs` 在 Windows 上没有「取拥有者名字」的接口，所以返回 `None` 而不是一个数字替身。 |
 | 最近文档的条目标题不是 AppKit 的渲染 | 上游 `File ▸ Open Recent` 的条目由 `NSDocumentController` 自己画：这个构建既读不到它写什么标题，也没有那个钩子（见 §8.9g）。SubText 用文件名，与侧栏的最近文件行一致。数量（10）与「空历史时 `Clear Menu` 置灰」两条已实测对齐。 |
-| Windows / Linux 构建与测试 | **已由 CI 覆盖**：`release.yml` 在 windows-latest / ubuntu-22.04 上构建并运行测试，v0.7.1、v0.7.2 均产出三平台二进制。作者本机仍只人工验证 macOS。 |
+| Windows / Linux 构建与测试 | **已由 CI 覆盖**：`ci.yml` 在 `macos-latest` / `ubuntu-22.04` / `windows-latest` 三平台跑同一套门禁（`cargo test --workspace`、UI 测试、`clippy -D warnings`），首次全绿暴露并修掉了两处只在非 macOS 编译的代码里存在的告警（`put_rich_text_on_the_pasteboard` 的 `rtf` 参数、`libc_version` 的 `return`）。`release.yml` 仍负责在 windows-latest / ubuntu-22.04 上构建产物，v0.7.1、v0.7.2 均产出三平台二进制。作者本机仍只人工验证 macOS。 |
 | 冒烟测试的非 GUI 环境崩溃 | 10-14 23:34 有一份 `did_finish_launching` 的 SIGABRT 报告，发生在由 agent shell 以后台角色启动时。3 次复现未出现，未定位。 |
 | `Indent with Tab key`（上游 PR 进行中）：已获 huacnlee 评审（改动小且带测试，等 maintainer 决定）； | 已向 gpui-kit 提交 PR **longbridge/gpui-kit#4241**：为 `InputBaseState` 增加 `indent_with_tab`/`set_indent_with_tab`，关闭时 Tab 插入字面制表符（Shift-Tab 仍反缩进），并附测试；本地用 `[patch.crates-io]` 指向该 PR 修订版跑通下游 UI 测试。**待 PR 合并并发布 gpui-kit 后**在 SubText 接线（当前仍受限）。 已在 SubText 通过 integration 分支接线并随 v0.7.5 发布；上游合并后切回官方依赖。 |
 | 鼠标位置 → 文本偏移：已获 huacnlee 评审（一行可见性改动，等 maintainer 决定）； | 原为 `pub(crate)`。已提交上游 PR **longbridge/gpui-kit#4242** 将其公开，供应用自行命中（链接点击、覆盖层）；合并且发布后可用于点击命中测试。 已在 SubText 通过 integration 分支接线并随 v0.7.5 发布；上游合并后切回官方依赖。 |
