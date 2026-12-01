@@ -299,52 +299,67 @@ pub fn trim_trailing_whitespace(text: &str, selection: &Range<usize>) -> Edit {
     map_selected_lines(text, selection, |line| line.trim_end().to_string())
 }
 
-/// Detect a document's indentation from its leading whitespace, for CotEditor's
-/// *Detect indent style on document opening*.
-///
-/// Only space indentation is reported: a document indented with tabs (or mixing
-/// tabs and spaces) returns `None`, leaving the user's mode/Edit-pane choice in
-/// force rather than guessing a tab width. For spaces, the width is the greatest
-/// common divisor of the observed runs — 2 for [2, 4, 6], 4 for [4, 8] — which is
-/// what makes a 2-space file read as 2 even when a single 6-space continuation
-/// appears. Returns `(uses_spaces, width)`.
-pub fn detect_indentation(text: &str) -> Option<(bool, usize)> {
-    let mut widths: Vec<usize> = Vec::new();
-    for line in text.split('\n') {
-        let body = line.strip_suffix('\r').unwrap_or(line);
-        if body.trim().is_empty() {
-            continue;
-        }
-        let leading: String = body
-            .chars()
-            .take_while(|c| *c == ' ' || *c == '\t')
-            .collect();
-        if leading.is_empty() {
-            continue;
-        }
-        // A tab anywhere means this is not a spaces-indented document.
-        if leading.contains('\t') {
-            return None;
-        }
-        widths.push(leading.len());
-    }
-    let mut width = 0usize;
-    for value in widths {
-        width = gcd(width, value);
-    }
-    if width == 0 {
-        return None;
-    }
-    Some((true, width.clamp(1, 99)))
+/// How a document's lines are indented, for CotEditor's *Detect indent style on
+/// document opening*.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndentStyle {
+    Tab,
+    Space,
 }
 
-fn gcd(mut a: usize, mut b: usize) -> usize {
-    while b != 0 {
-        let remainder = a % b;
-        a = b;
-        b = remainder;
+/// Detect a document's indentation style from its leading whitespace, for
+/// CotEditor's *Detect indent style on document opening*.
+///
+/// This is upstream's `String.detectedIndentStyle` (EditorCore
+/// `String+Indenting.swift`) line for line: the first 100 lines are counted by
+/// their first character — a line starting with a tab counts as tab-indented,
+/// a line starting with two spaces as space-indented — and at least 3 lines of
+/// one kind or the other are needed before anything is guessed. The style is
+/// tab when tab lines outnumber space lines more than two to one, space when
+/// space lines outnumber tab lines more than two to one, and otherwise nothing
+/// is detected: a mixed file keeps the user's choice rather than guessing.
+///
+/// Only the style is reported, never a width: upstream sets the text view's
+/// tab-expansion flag from it and leaves the width at whatever the mode or the
+/// Edit pane says.
+pub fn detected_indent_style(text: &str) -> Option<IndentStyle> {
+    // Upstream's limits: `DetectionLines.min = 3`, `DetectionLines.max = 100`.
+    const MIN_LINES: usize = 3;
+    const MAX_LINES: usize = 100;
+
+    if text.is_empty() {
+        return None;
     }
-    a
+
+    let mut tab_count = 0usize;
+    let mut space_count = 0usize;
+    let mut line_count = 0usize;
+    for line in text.lines() {
+        // `str::lines` already strips the `\r` of a CRLF ending, which is what
+        // `enumerateLines` does on the Swift side.
+        match line.as_bytes().first() {
+            Some(b'\t') => tab_count += 1,
+            Some(b' ') if line.starts_with("  ") => space_count += 1,
+            _ => {}
+        }
+        line_count += 1;
+        if line_count >= MAX_LINES {
+            break;
+        }
+    }
+
+    // Not enough lines to detect.
+    if tab_count.max(space_count) < MIN_LINES {
+        return None;
+    }
+
+    if tab_count > space_count * 2 {
+        return Some(IndentStyle::Tab);
+    }
+    if space_count > tab_count * 2 {
+        return Some(IndentStyle::Space);
+    }
+    None
 }
 
 /// CotEditor's *Automatically trim trailing whitespace*, with the *Including
@@ -2999,15 +3014,51 @@ mod tests {
     }
 
     #[test]
-    fn detected_indentation_is_the_gcd_of_space_runs() {
-        assert_eq!(detect_indentation("  a\n    b\n"), Some((true, 2)));
-        assert_eq!(detect_indentation("    a\n        b\n"), Some((true, 4)));
-        assert_eq!(detect_indentation("   a\n"), Some((true, 3)));
-        // No indentation, or tab indentation, is not detected.
-        assert_eq!(detect_indentation("a\nb\n"), None);
-        assert_eq!(detect_indentation("\ta\n\t\tb\n"), None);
-        // A line at column zero does not drag the width to 1.
-        assert_eq!(detect_indentation("a\n    b\n"), Some((true, 4)));
+    fn detected_indent_style_follows_the_first_hundred_lines() {
+        use super::{IndentStyle, detected_indent_style};
+        // Upstream's `StringIndentingTests.detectIndentStyle` vectors.
+        assert_eq!(
+            detected_indent_style("\t\tfoo\tbar"),
+            None,
+            "one line is not enough"
+        );
+        assert_eq!(
+            detected_indent_style("\tfoo\n\tbar\n\tbaz\n"),
+            Some(IndentStyle::Tab)
+        );
+        assert_eq!(
+            detected_indent_style("  foo\n  bar\n  baz\n"),
+            Some(IndentStyle::Space)
+        );
+        // Two lines fall short of the three-line minimum.
+        assert_eq!(detected_indent_style("\tfoo\n  bar\n"), None);
+        // Two of each: neither outnumbers the other two to one.
+        assert_eq!(detected_indent_style("\tfoo\n  bar\n\tbaz\n  qux\n"), None);
+        // A single leading space is not space indentation.
+        assert_eq!(detected_indent_style(" foo\n bar\n baz\n"), None);
+        // Empty, and lines that start flush, detect nothing.
+        assert_eq!(detected_indent_style(""), None);
+        assert_eq!(detected_indent_style("a\nb\nc\n"), None);
+        // CRLF endings do not count the `\r` as the first character.
+        assert_eq!(
+            detected_indent_style("\tfoo\r\n\tbar\r\n\tbaz\r\n"),
+            Some(IndentStyle::Tab)
+        );
+        // Only the first 100 lines are looked at: three tab lines after the
+        // limit cannot outweigh three space lines before it.
+        let mut text = String::from("  a\n  b\n  c\n");
+        for i in 0..97 {
+            text.push_str(&format!("line {i}\n"));
+        }
+        text.push_str("\t1\n\t2\n\t3\n");
+        assert_eq!(detected_indent_style(&text), Some(IndentStyle::Space));
+        // A minority of space lines within the first 100 does not block a tab
+        // majority of three.
+        let mut text = String::from("\ta\n\tb\n\tc\n  d\n");
+        for i in 0..96 {
+            text.push_str(&format!("line {i}\n"));
+        }
+        assert_eq!(detected_indent_style(&text), Some(IndentStyle::Tab));
     }
 
     #[test]

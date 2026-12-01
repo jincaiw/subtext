@@ -10,6 +10,24 @@
 
 ### 新增
 
+- **文件浏览器侧栏重写为真浏览器**：此前侧栏的 *File Browser* 只是最近文件列表。
+  现在是上游 `FileBrowserViewController` 的对应物——活动文档所在目录的树（文件夹在前、
+  Finder 式大小写不敏感+数字排序）、500 ms 防抖过滤（命中父级自动展开、无结果显示
+  *No Filter Results*）、"+" 按钮新建文件/文件夹、右键菜单（在 Finder/文件管理器中显示、
+  新窗口打开、外部编辑器打开、移到废纸篓、复制、新建、显示隐藏文件）、双击/回车打开、
+  方向键导航、⌘C 复制纯文本路径。展开状态与隐藏文件开关随设置持久化；目录读取全部在
+  后台线程。Folder Find 结果行的 **Reveal in File Browser** 随之回归。
+- **缩进检测对齐上游 `detectedIndentStyle`**：*Detect indent style on document opening*
+  逐行复刻上游 `String+Indenting.swift` 的语义——只看前 100 行的行首字符（Tab 一行、
+  两空格起头的行算空格一行），至少 3 行才下结论，某一种以 2:1 以上的多数胜出才算数。
+  此前 SubText 只检出「空格 + 宽度取 gcd」，一个 Tab 缩进的文件永远检测不出、宽度还会
+  被某几行的连续空格拉走；现在 Tab 文件照上游保持字面 Tab，空格文件沿用模式/Edit 面板
+  的宽度而不猜一个。
+- **Format ▸ Tab Width 是文档自己的状态**：此前在「模式带缩进覆盖」的文档上，菜单改的
+  是模式本身（所有该语法的文档跟着变），与上游 `DocumentViewController.tabWidth`（写
+  文本视图，不写模式）不一致。现在宽度与 Tab/空格选择都记在文档上，压过模式的 options；
+  只有当「模式 options 或 Edit 面板默认值」这条基线真的被改掉时（Settings 编辑、换语法）
+  才按上游 7.2.1 `f574a7a` 的语义清除——改模式的其它选项不再误伤已选的宽度。
 - **命令行与 CotEditor 的 `cot` 对齐**：`subtext` 现在认 `-v`/`-h`/`-w`/`-g`/`-r`/`-n`/`-s`/`-l`/`-c`/`--goto` 与 stdin（`-` 或管道）。`-w` 让调用方等到窗口关闭（可当 `$EDITOR`），`-g` 不在前台打开，`--goto FILE:LINE:COLUMN` 按上游的模糊行号语义跳转（负数从末尾数），`-r` 只读、`-s` 指定语法只作用于这次启动打开的文档。
 - **Edit › Indent with Tab key 生效**：关闭后 Tab 插入字面制表符、Shift-Tab 仍反缩进（借助上游 gpui-base 新增的 `set_indent_with_tab`）。
 - **Window › Indent wrapped lines 宽度生效**：开启后按设定字符数固定悬挂缩进（上游新增 `WrappingIndent::Hanging`）。
@@ -30,8 +48,9 @@
 
 - **缩进宽度真的生效了**：此前编辑器从不把 `tab_width` 交给 gpui-base，Tab 键、
   缩进参考线、软换行续行与装订线一律按默认的 2 列算，设置里的 4 与 Format ›
-  Tab Width 都只是记了个数。现在每篇文档按「模式覆盖 → 文档自身缩进 → Edit 面板」
-  这条链把宽度与制表符/空格交给编辑器，改设置、改语法、改 Tab Width 都立即生效。
+  Tab Width 都只是记了个数。现在每篇文档按「文档自身缩进 → 模式覆盖 → Edit 面板」
+  这条链把宽度与制表符/空格交给编辑器（与上游一致：文档状态压过模式 options），
+  改设置、改语法、改 Tab Width 都立即生效。
 - **同一个文件写两遍只开一篇**：`subtext a.md ./a.md` 以前会开两份，于是 `-r`、
   `-s` 与跳转按「第几篇文档」定位时就落到错的那份上。现在按解析后的真实路径去重
   （还不存在的 `-n` 新文件按字面比较，见上游 7.2.0 `d6808ed`）。
@@ -47,6 +66,9 @@
 - **Window › Indent wrapped lines**：该开关此前完全无效。现在开启时软换行续行沿用首行缩进
   （`WrappingIndent::Same`），关闭时续行顶格（`None`）。宽度见「新增」一节：上游
   `WrappingIndent::Hanging` 落地后已按设定字符数生效。
+- **Integration 面板的 rmate 描述挪进开关标签**：上游 7.2.0 `7edb3d0` 把说明文字放进
+  checkbox 的标签（标题下一行），端口行紧随其后；SubText 原来把说明放在端口行之后。
+  描述文案同步更新——rmate 已实现，不再是「监听器尚未实现」的旧话。
 
 ## [0.7.0] — 2026-11-30
 

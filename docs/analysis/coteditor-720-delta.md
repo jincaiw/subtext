@@ -90,7 +90,7 @@
 | General「Enable Auto Save with Versions」 | 既有 | 可移植 | ✅ 已实现（防抖原地保存；无版本库，默认关） | ✅ |
 | General「On startup: Create New / Show Open Dialog / Do Nothing」 | 既有 | 可移植 | ✅ 已实现（支持零文档窗口） | ✅ |
 | Mode 面板按语法分别设置（字体/缩进/补全） | 既有 | 可移植 | ✅ 已实现（模式列表 + 运行期按语法取用） | ✅ |
-| Edit「Detect indent style on document opening」 | 既有 | 可移植 | ✅ 已实现（按文档推断：空格取缩进宽度 gcd；含制表符不猜） | ✅ |
+| Edit「Detect indent style on document opening」 | 既有 | 可移植 | ✅ 已实现并改齐上游 7.2.1 语义：`detectedIndentStyle` 逐行对照（前 100 行、首字符计数、3 行下限、2:1 多数决），检出 tab 风格也生效；只切「Tab 展开」开关，宽度仍走模式/Edit 面板 | ✅ |
 | Edit「Highlight braces」匹配括号提示开关 | 既有 | 可移植 | ✅ 已实现（关闭则不出提示） | ✅ |
 | Edit「Auto indent」回车自动缩进 | 既有 | 可移植 | ✅ 已实现（映射编辑器智能缩进） | ✅ |
 | General「Inconsistent line endings」打开提示 | 既有 | 可移植 | ✅ 已实现（状态栏提示；关闭开关即静默） | ✅ |
@@ -101,6 +101,27 @@
 **判定**：7.1 的“大件”本仓已基本落地；7.2 的剩余真实缺口集中在**几个面板内交互**、
 **可自定义的编辑命令快捷键**、以及**若干编辑行为细节**。iCloud / rmate 属 macOS 生态，
 跨平台不追求逐字一致（与既有非目标一致：Services、AppleScript、Sparkle 同理）。
+
+---
+
+## 4b. 上游 7.2.0 之后的提交（7.2.0..main，截至 2026-12-01）
+
+上游 `main` 在 7.2.0 之后有 20 条提交（多数是 VoiceOver/本地化微调）。逐条核对：
+
+| 提交 | 内容 | SubText 处置 |
+| --- | --- | --- |
+| `c57f1c3` / `98da51e` | VoiceOver 通告 | GPUI 测试树可断言 label；运行期 VoiceOver 通告不可用（既有非目标） |
+| `146963e` | 竖排文本的箭头快捷键 | 竖排布局不可用（既有非目标） |
+| `d248a8b` / `84a5368` / `1cee3ad` | 本地化微调 | 随用随取；hu 本地化仍缺（可选） |
+| `f574a7a` | **模式改动后缩进宽度被重置** — 上游的修复是：偏好发布者只在「该文档自己的 indent options 真的变了」时才重放。已对齐：文档记 `base_indent`，`rebase_indent` 比较后才清 override；模式切换（`applyMode`）仍无条件重放 | ✅ 已对齐并加 UI 测试 |
+| `77eabc2` | General 面板 iCloud 导入菜单列出已删除副本 | SubText 导入走本地文件对话框，无 iCloud 元数据缓存，问题不存在 |
+| `7edb3d0` | Integration 面板 rmate 描述挪进 toggle 标签 | ✅ 已对齐（描述在 checkbox 标题下、端口行在上） |
+| `1e72c13` | 编辑器最大放大 4×→6× | ✅ 已随命令行一轮对齐（0.7.5） |
+| `0365d59` | 替换为空也报结果 | ✅ 已随 0.7.5 对齐 |
+| `ca52497` | Copy File Path 写纯文本而非 NSURL | ✅ 本就写 `NSPasteboardTypeString` 纯文本，注释记录 |
+| `715bee1` | 过滤时新增文件崩溃 | SubText 文件浏览器按上游重写后不容忍过期节点（无 unwrap） |
+| `fb7dd5c` | tree-sitter-scala 0.26.14 | ✅ 已随 7.2.0 资源同步 |
+| 其余 | README/图标/代码风格 | 不适用 |
 
 ---
 

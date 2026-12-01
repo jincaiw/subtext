@@ -3852,18 +3852,36 @@ impl SettingsWindow {
                 cx,
             ));
 
+        // Upstream 7.2.0 `7edb3d0` moved the rmate description inside the
+        // toggle's label, under the title, and indented the port row below
+        // it; the description keeps the secondary tone.
         let remote = v_flex()
             .gap_2()
             .child(
-                Checkbox::new("enables-remote-editing")
-                    .checked(settings.enables_remote_editing)
-                    .label(localization::t("Accept rmate connections"))
-                    .on_click(cx.listener(|this, checked, _, cx| {
-                        let checked = *checked;
-                        this.edit(cx, move |settings| {
-                            settings.enables_remote_editing = checked
-                        });
-                    })),
+                v_flex()
+                    .gap_1()
+                    .child(
+                        Checkbox::new("enables-remote-editing")
+                            .checked(settings.enables_remote_editing)
+                            .label(localization::t("Accept rmate connections"))
+                            .on_click(cx.listener(|this, checked, _, cx| {
+                                let checked = *checked;
+                                this.edit(cx, move |settings| {
+                                    settings.enables_remote_editing = checked
+                                });
+                            })),
+                    )
+                    .child(
+                        div()
+                            .pl_5()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(localization::t(
+                                "Allow remote files to be opened in SubText over the rmate \
+                                 protocol. Incoming files open as documents, and saving \
+                                 writes them back to the remote host.",
+                            )),
+                    ),
             )
             // Upstream greys the `Port:` label along with the field it names,
             // so the row reads as one disabled control rather than a live label
@@ -3899,15 +3917,7 @@ impl SettingsWindow {
                             })
                         },
                     )),
-            )
-            .child(div().pl_5().child(note(
-                localization::t(
-                    "Allow remote files to be opened in SubText over the rmate protocol. \
-                         Incoming files open as documents, and saving writes them back to the \
-                         remote host.",
-                ),
-                cx,
-            )));
+            );
 
         v_flex()
             .gap_4()

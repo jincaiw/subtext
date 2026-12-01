@@ -881,6 +881,19 @@ pub struct Settings {
     /// there is no file to reopen.
     pub last_session_documents: Vec<PathBuf>,
 
+    /// Whether the File Browser lists hidden files.
+    ///
+    /// CotEditor's `fileBrowserShowsHiddenFiles`, whose default is `false`.
+    pub file_browser_shows_hidden_files: bool,
+    /// The File Browser's expanded folders, as `/`-separated paths relative
+    /// to the browsed folder.
+    ///
+    /// Upstream autosaves the outline's expansion under the name
+    /// `FileBrowserOutlineView`, storing each item as its path relative to
+    /// the folder — which is why one list serves every folder the browser
+    /// points at. SubText stores the same shape in the settings file.
+    pub file_browser_expanded_items: Vec<String>,
+
     /// Folder Find's *Text / Regular Expression* menu.
     ///
     /// CotEditor keeps the four switches below in `UserDefaults` and restores
@@ -1023,6 +1036,9 @@ impl Default for Settings {
             color_code_type: subtext_core::colorcode::ColorCodeType::default().raw_value(),
             recent_documents: Vec::new(),
             last_session_documents: Vec::new(),
+            // CotEditor's `fileBrowserShowsHiddenFiles` default is `false`.
+            file_browser_shows_hidden_files: false,
+            file_browser_expanded_items: Vec::new(),
             folder_find_uses_regular_expression: false,
             // CotEditor's `folderFindIgnoresCase` default is `false`, so the
             // folder pane starts case sensitive.
@@ -1223,6 +1239,24 @@ impl Settings {
         match self.mode_for(syntax).indent {
             Some(indent) => (indent.expands_tab, indent.width.clamp(1, 99)),
             None => (self.edit.auto_expand_tab, self.edit.tab_width.clamp(1, 99)),
+        }
+    }
+
+    /// The indentation a document with `syntax` lays its text out with: the
+    /// document's own (detection or the Format menu) when it has one, otherwise
+    /// [`Self::effective_indentation_for`].
+    ///
+    /// Upstream keeps the document's `tabWidth` / `isAutomaticTabExpansionEnabled`
+    /// on its text views, so they sit above the mode's options — the opposite of
+    /// the settings window's precedence, which edits the base itself.
+    pub fn indentation_for(
+        &self,
+        syntax: Option<&str>,
+        indent_override: Option<(bool, usize)>,
+    ) -> (bool, usize) {
+        match indent_override {
+            Some((uses_spaces, width)) => (uses_spaces, width.clamp(1, 99)),
+            None => self.effective_indentation_for(syntax),
         }
     }
 

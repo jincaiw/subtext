@@ -496,7 +496,7 @@ Color:	颜色：
 Command-line tool:	命令行工具：
 Completion list includes:	补全列表包括：
 Conditions	条件
-Allow remote files to be opened in SubText over the rmate protocol. The port is stored, but the listener is not implemented yet: no socket is opened and no remote file can be received.	允许通过 rmate 协议在 SubText 中打开远程文件。端口会被保存，但监听器尚未实现：不会打开套接字，也不会收到远程文件。
+Allow remote files to be opened in SubText over the rmate protocol. Incoming files open as documents, and saving writes them back to the remote host.	允许通过 rmate 协议在 SubText 中打开远程文件。接收到的文件会作为文档打开，保存时写回远程主机。
 Convert	转换
 Custom Surround	自定义环绕
 Customize Toolbar	自定义工具栏…
@@ -934,3 +934,34 @@ Nothing on this system provides a “subtext” command yet. Link the executable
 installed at {}	已安装于 {}
 The current “subtext” symbolic link doesn’t target the running SubText.	当前的“subtext”符号链接并未指向正在运行的 SubText。
 The current “subtext” symbolic link may target an invalid path.	当前的“subtext”符号链接可能指向了无效路径。
+# The File Browser pane. The context-menu items, the trash confirmation and
+# the two copy-format names are upstream's (`Document.xcstrings` and the
+# Application catalog); *Reveal in File Manager* is the non-macOS label for
+# upstream's *Show in Finder*, and the remaining sentences are the ones this
+# implementation writes for what the platform cannot do.
+Duplicate	复制
+Show Hidden Files	显示隐藏文件
+Open with External Editor	在外部编辑器中打开
+Open in New Window	在新窗口中打开
+New File	新建文件
+New Folder	新建文件夹
+Move to Trash	移到废纸篓
+Reveal in File Browser	在文件浏览器中显示
+Reveal in File Manager	在文件管理器中显示
+Untitled	未命名
+untitled folder	未命名文件夹
+Expand	展开
+Collapse	折叠
+Do you want to move “{}” to the Trash?	你确定要将“{}”移到废纸篓吗？
+Do you want to move {} selected items to the Trash?	你确定要将这{}个所选项目移到废纸篓吗？
+This operation cannot be undone.	此操作不能撤销。
+Permanently delete “{}”?	确定要永久删除“{}”吗？
+Permanently delete {} items?	确定要永久删除这{}个项目吗？
+No Trash service was found, so the items will be deleted immediately. This cannot be undone.	未找到废纸篓服务，项目将被立即删除，且无法撤销。
+Could not move “{}” to the Trash: {}	无法将“{}”移到废纸篓：{}
+Could not delete “{}”: {}	无法删除“{}”：{}
+Could not create “{}”: {}	无法创建“{}”：{}
+Could not duplicate “{}”: {}	无法复制“{}”：{}
+The file is outside the browsed folder.	该文件不在所浏览的文件夹中。
+Opening a folder in its own window is not supported.	尚不支持在新窗口中打开文件夹。
+Sharing is not available on this platform.	此平台不支持共享。

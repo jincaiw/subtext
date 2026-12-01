@@ -1133,14 +1133,17 @@ fn importing_settings_applies_them(cx: &mut TestAppContext) {
     );
 }
 
-/// Detection on open feeds the indent command: a two-space file shifts by two.
+/// Detection on open feeds the indent command: a tab-indented file shifts by a
+/// literal tab even while the Edit pane expands tabs, because upstream's
+/// `detectedIndentStyle` only flips the text view's tab-expansion flag — the
+/// width stays the Edit pane's.
 #[gpui_kit::test]
 fn detected_indent_drives_shift_right(cx: &mut TestAppContext) {
-    let (window, workspace) = open_workspace_with_document(cx, "detect-shift", "  a\n    b\n");
+    let (window, workspace) = open_workspace_with_document(cx, "detect-shift", "\ta\n\tb\n\tc\n");
 
     cx.update_window(window, |_, window, cx| {
         workspace.update(cx, |workspace, cx| {
-            workspace.dispatch("ShiftRight", window, cx);
+            workspace.dispatch("ShiftRight", window, cx)
         });
     })
     .expect("shift right");
@@ -1150,8 +1153,8 @@ fn detected_indent_drives_shift_right(cx: &mut TestAppContext) {
         .update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)))
         .unwrap_or_default();
     assert_eq!(
-        text, "    a\n    b\n",
-        "the detected two-space indent should add two spaces to the caret line"
+        text, "\t\ta\n\tb\n\tc\n",
+        "a detected tab indent shifts by a tab"
     );
 }
 
@@ -1533,6 +1536,55 @@ fn integration_pane_reports_the_command_line_tool_state(cx: &mut TestAppContext)
         );
     })
     .expect("render the Integration pane");
+}
+
+/// Upstream 7.2.0 `7edb3d0` moved the rmate description into the toggle's
+/// label: the checkbox keeps its title, the description sits under it, and the
+/// port row stays below both.
+#[gpui_kit::test]
+fn integration_pane_keeps_the_rmate_description_under_the_toggle(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "integration-rmate", "abc");
+
+    let window = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(580.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Integration), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+
+        let toggle = window
+            .try_find("enables-remote-editing")
+            .expect("the rmate toggle");
+        let port = window
+            .try_find("remote-editing-port-decrement")
+            .expect("the port stepper");
+        // The description renders inside the checkbox's label column, so the
+        // port row lands below the toggle — upstream stacks them in one VStack.
+        assert!(
+            toggle.bounds().origin.y <= port.bounds().origin.y,
+            "the description under the toggle must not push the port row above it"
+        );
+    })
+    .expect("render the rmate section");
 }
 
 /// With Link URLs on, opening the link under the caret hands the URL to the system.
@@ -1937,18 +1989,180 @@ fn a_syntax_mode_edits_only_that_syntax(cx: &mut TestAppContext) {
     .expect("drive a syntax mode's indentation");
 }
 
-/// *Detect indent style on document opening*: a two-space file reports a
-/// two-space indent rather than the Edit pane's default.
+/// *Detect indent style on document opening*: upstream's `detectedIndentStyle`
+/// sets only the text view's tab-expansion flag, so a two-space file opens with
+/// tabs expanding and a tab-indented file with literal tabs — the width stays
+/// whatever the Edit pane says, and a mixed or too-short file detects nothing.
 #[gpui_kit::test]
 fn opening_detects_the_indent_style(cx: &mut TestAppContext) {
-    let (_document, workspace) = open_workspace_with_document(cx, "detect-indent", "  a\n    b\n");
+    let (_document, workspace) =
+        open_workspace_with_document(cx, "detect-indent", "  a\n  b\n  c\n");
     // Assert the detection recorded on the document itself, so a same-process
     // mode override loaded from a shared settings file cannot mask it.
+    let (detected, default_width) = cx.update(|cx| {
+        let ws = workspace.read(cx);
+        (ws.active_indent_override(), ws.settings.edit.tab_width)
+    });
+    assert_eq!(
+        detected,
+        Some((true, default_width)),
+        "three two-space lines: tabs expand, at the Edit pane's width"
+    );
+
+    // A tab-indented file is detected too: upstream's `.tab` style keeps tabs
+    // literal, where SubText previously only ever detected spaces.
+    let (_document, workspace) =
+        open_workspace_with_document(cx, "detect-indent-tab", "\ta\n\tb\n\tc\n");
     let detected = cx.update(|cx| workspace.read(cx).active_indent_override());
     assert_eq!(
         detected,
-        Some((true, 2)),
-        "a two-space file should record a two-space indent"
+        Some((false, default_width)),
+        "three tab lines: literal tabs"
+    );
+
+    // Too few lines to tell.
+    let (_document, workspace) =
+        open_workspace_with_document(cx, "detect-indent-short", "  a\n  b\n");
+    let detected = cx.update(|cx| workspace.read(cx).active_indent_override());
+    assert_eq!(
+        detected, None,
+        "two lines are short of upstream's three-line minimum"
+    );
+}
+
+/// Format ▸ Tab Width is the document's own, as upstream's `tabWidth` on the
+/// text views is: it wins over a mode's options, survives editing settings that
+/// leave the base alone (7.2.1 `f574a7a`), and is cleared when the base under
+/// it changes or the document switches modes (`applyMode`).
+#[gpui_kit::test]
+fn a_document_tab_width_sits_on_its_base(cx: &mut TestAppContext) {
+    use subtext_app::settings::{ModeIndent, ModeOptions};
+    use subtext_app::workspace::Workspace;
+
+    let (window, workspace) = open_workspace_with_document(cx, "tab-base", "abc\n");
+    // The syntax the test documents open in, and one with a mode of its own.
+    let plain = cx.update(|cx| workspace.read(cx).active_syntax_name().expect("a syntax"));
+    let rust = "Rust";
+
+    // Change the settings the way the workspace's own callers do.
+    let edit =
+        |cx: &mut TestAppContext,
+         f: &dyn Fn(&mut Workspace, &mut Window, &mut gpui_kit::Context<Workspace>)| {
+            cx.update_window(window, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| f(workspace, window, cx))
+            })
+            .expect("edit");
+        };
+    // A Tab at the start of the line shows the width in force; undone after.
+    let tab_text = |cx: &mut TestAppContext| -> (String, Option<(bool, usize)>) {
+        cx.update_window(window, |_, window, cx| {
+            window.press("home", cx);
+            window.press("tab", cx);
+            window.render_frame(cx);
+        })
+        .expect("press tab");
+        let (text, indent) = cx.update(|cx| {
+            let ws = workspace.read(cx);
+            (
+                ws.active_text(cx).unwrap_or_default(),
+                ws.active_indent_override(),
+            )
+        });
+        // Put the buffer back for the next step.
+        edit(cx, &|workspace, window, cx| {
+            workspace.dispatch("Undo", window, cx);
+        });
+        (text, indent)
+    };
+
+    edit(cx, &|workspace, window, cx| {
+        workspace.settings.edit.auto_expand_tab = true;
+        workspace.settings.edit.tab_width = 4;
+        workspace.apply_settings(window, cx);
+        workspace.set_tab_width(8, cx);
+    });
+    assert_eq!(tab_text(cx), ("        abc\n".into(), Some((true, 8))));
+
+    // An unrelated settings edit leaves the document's width alone.
+    edit(cx, &|workspace, window, cx| {
+        workspace.settings.edit.auto_indent = !workspace.settings.edit.auto_indent;
+        workspace.apply_settings(window, cx);
+    });
+    assert_eq!(
+        tab_text(cx),
+        ("        abc\n".into(), Some((true, 8))),
+        "editing a setting that is not the indent base must not reset the width"
+    );
+
+    // Editing the base — the Edit pane's width — re-applies it.
+    edit(cx, &|workspace, window, cx| {
+        workspace.settings.edit.tab_width = 2;
+        workspace.apply_settings(window, cx);
+    });
+    assert_eq!(tab_text(cx), ("  abc\n".into(), None));
+
+    // A mode's indent options are a base too.
+    edit(cx, &|workspace, window, cx| {
+        workspace.set_syntax(rust, window, cx);
+        workspace.settings.syntax_modes.insert(
+            rust.to_string(),
+            ModeOptions {
+                indent: Some(ModeIndent {
+                    expands_tab: true,
+                    width: 4,
+                }),
+                ..workspace.settings.mode_for(Some(rust)).clone()
+            },
+        );
+        workspace.apply_settings(window, cx);
+    });
+    assert_eq!(tab_text(cx), ("    abc\n".into(), None));
+
+    // A width picked on top of the mode's options is the document's, not the
+    // mode's: the settings are untouched.
+    edit(cx, &|workspace, _, cx| workspace.set_tab_width(8, cx));
+    assert_eq!(tab_text(cx), ("        abc\n".into(), Some((true, 8))));
+    let mode_indent = cx.update(|cx| workspace.read(cx).settings.syntax_modes[rust].indent);
+    assert_eq!(
+        mode_indent,
+        Some(ModeIndent {
+            expands_tab: true,
+            width: 4
+        }),
+        "the Format menu never edits the mode"
+    );
+
+    // Editing another option of the same mode keeps the width (7.2.1 f574a7a);
+    // editing its indent options replaces it.
+    edit(cx, &|workspace, window, cx| {
+        let mode = workspace.settings.syntax_modes.get_mut(rust).expect("mode");
+        mode.automatic_symbol_balancing = !mode.automatic_symbol_balancing;
+        workspace.apply_settings(window, cx);
+    });
+    assert_eq!(tab_text(cx), ("        abc\n".into(), Some((true, 8))));
+    edit(cx, &|workspace, window, cx| {
+        workspace
+            .settings
+            .syntax_modes
+            .get_mut(rust)
+            .expect("mode")
+            .indent = Some(ModeIndent {
+            expands_tab: true,
+            width: 2,
+        });
+        workspace.apply_settings(window, cx);
+    });
+    assert_eq!(tab_text(cx), ("  abc\n".into(), None));
+
+    // A width picked, then a mode change: the new mode's options apply.
+    edit(cx, &|workspace, _, cx| workspace.set_tab_width(8, cx));
+    edit(cx, &|workspace, window, cx| {
+        workspace.set_syntax(&plain, window, cx)
+    });
+    assert_eq!(
+        tab_text(cx),
+        ("  abc\n".into(), None),
+        "a mode change re-applies the indent options"
     );
 }
 
@@ -4149,4 +4363,265 @@ fn trim_trailing_whitespace_from_the_menu_cleans_the_document(cx: &mut TestAppCo
     cx.run_until_parked();
 
     assert_eq!(active_text(cx, &workspace), Some("a\nb\nc".to_owned()));
+}
+
+// ---- the File Browser pane -------------------------------------------------
+
+/// A workspace whose sidebar shows the File Browser, over a folder with the
+/// given files and directories. The first file is opened as the document, so
+/// the browser has a folder to follow.
+///
+/// The frames and parked runs in the middle are what turns the pane on: the
+/// first render notices the folder, the background read fills the rows, and
+/// the last frame draws them.
+fn open_workspace_browsing(
+    cx: &mut TestAppContext,
+    name: &str,
+    files: &[(&str, &str)],
+    directories: &[&str],
+) -> (
+    std::path::PathBuf,
+    gpui_kit::AnyWindowHandle,
+    gpui_kit::Entity<subtext_app::workspace::Workspace>,
+) {
+    use subtext_app::settings::{Settings, SidebarPane};
+    use subtext_app::workspace::Workspace;
+    use subtext_app::{load_syntaxes, load_themes};
+
+    cx.update(gpui_kit::init);
+    subtext_app::resources::use_config_root(std::env::temp_dir().join(format!(
+        "subtext-ui-tests-config-{}-browser-{name}",
+        std::process::id()
+    )));
+
+    let dir = std::env::temp_dir().join(format!("subtext-ui-tests-browser-{name}"));
+    // A stale run's files would masquerade as fixture content, so the folder
+    // starts empty every time.
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create the browsed folder");
+    for (file_name, contents) in files {
+        std::fs::write(dir.join(file_name), contents).expect("write the fixture file");
+    }
+    for directory in directories {
+        std::fs::create_dir_all(dir.join(directory)).expect("write the fixture folder");
+    }
+    let document = dir.join(files[0].0);
+
+    let (window, workspace) = cx.update(move |cx| {
+        let resources = subtext_app::resources::Resources::discover();
+        let syntaxes = load_syntaxes(resources.as_ref());
+        let themes = load_themes(resources.as_ref());
+        let mut settings = Settings::default();
+        settings.window.show_sidebar = true;
+        settings.sidebar_pane = SidebarPane::FileBrowser;
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(900.), px(600.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| {
+                    Workspace::new_with_paths(
+                        syntaxes,
+                        themes,
+                        settings,
+                        vec![document],
+                        window,
+                        cx,
+                    )
+                })
+            },
+        )
+        .expect("open the test window")
+    });
+
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .expect("render the browser");
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .expect("render the browser rows");
+
+    (dir, window, workspace)
+}
+
+/// The browser's rows are the active document's folder, and the active
+/// document is the selected row — upstream's `selectCurrentDocument()` on
+/// activation.
+#[gpui_kit::test]
+fn the_file_browser_lists_the_active_documents_folder_and_selects_the_document(
+    cx: &mut TestAppContext,
+) {
+    let (_dir, window, _workspace) = open_workspace_browsing(
+        cx,
+        "browser-lists",
+        &[("a.txt", "alpha"), ("b.md", "beta")],
+        &["sub"],
+    );
+
+    cx.update_window(window, |_, window, _| {
+        let document_row = window.find("file-browser-row:a.txt");
+        assert_eq!(
+            document_row.selected(),
+            Some(true),
+            "the active document's row should be selected"
+        );
+        assert!(
+            window.try_find("file-browser-row:b.md").is_some(),
+            "the sibling file should be listed"
+        );
+        assert!(
+            window.try_find("file-browser-row:sub").is_some(),
+            "the sibling folder should be listed"
+        );
+    })
+    .expect("read the browser rows");
+}
+
+/// Typing in the filter field narrows the list to the matched nodes, and an
+/// unmatched query shows the *No Filter Results* state — upstream's
+/// `updateFilter`, with its half-second debounce.
+#[gpui_kit::test]
+fn typing_in_the_file_browser_filter_shows_the_matches(cx: &mut TestAppContext) {
+    let (_dir, window, _workspace) = open_workspace_browsing(
+        cx,
+        "browser-filter",
+        &[("a.txt", "alpha"), ("b.md", "beta")],
+        &[],
+    );
+
+    cx.update_window(window, |_, window, cx| {
+        window.click("file-browser-filter", cx);
+        window.input("b", cx);
+        window.render_frame(cx);
+    })
+    .expect("type in the filter");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(600));
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .expect("render the filtered list");
+
+    cx.update_window(window, |_, window, _| {
+        assert!(
+            window.try_find("file-browser-row:b.md").is_some(),
+            "the matched file should be listed"
+        );
+        assert!(
+            window.try_find("file-browser-row:a.txt").is_none(),
+            "a node the query does not match should be hidden"
+        );
+    })
+    .expect("read the filtered list");
+
+    // A query nothing matches turns the list into the empty state.
+    cx.update_window(window, |_, window, cx| {
+        window.input("zzz", cx);
+        window.render_frame(cx);
+    })
+    .expect("type an unmatched query");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(600));
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .expect("render the empty state");
+
+    cx.update_window(window, |_, window, _| {
+        assert!(
+            window.try_find("file-browser-no-results").is_some(),
+            "an unmatched query should show the No Filter Results state"
+        );
+        assert!(
+            window.try_find("file-browser-row:b.md").is_none(),
+            "no rows survive an unmatched query"
+        );
+    })
+    .expect("read the empty state");
+}
+
+/// *New File* creates the file on disk and clears the filter, so the new row
+/// is visible — upstream's `addFile`, which clears the filter before it
+/// creates anything.
+#[gpui_kit::test]
+fn creating_a_new_file_from_the_browser_clears_the_filter(cx: &mut TestAppContext) {
+    let (dir, window, _workspace) = open_workspace_browsing(
+        cx,
+        "browser-add",
+        &[("a.txt", "alpha"), ("b.md", "beta")],
+        &[],
+    );
+
+    // Filter first, so the add has a filter to clear.
+    cx.update_window(window, |_, window, cx| {
+        window.click("file-browser-filter", cx);
+        window.input("b", cx);
+        window.render_frame(cx);
+    })
+    .expect("type in the filter");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(600));
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .expect("render the filtered list");
+
+    // Open the + menu and choose New File.
+    cx.update_window(window, |_, window, cx| {
+        window.click("file-browser-add-trigger", cx);
+        window.render_frame(cx);
+        window.render_frame(cx);
+        assert!(
+            window.try_find("file-browser-add-file").is_some(),
+            "the add menu should be open"
+        );
+        window.click("file-browser-add-file", cx);
+        window.render_frame(cx);
+    })
+    .expect("choose New File");
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .expect("render the cleared list");
+
+    // The new item's name is the localized *Untitled* — the test reads it off
+    // the directory rather than pinning a translation.
+    let created: Vec<_> = std::fs::read_dir(&dir)
+        .expect("read the browsed folder")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name != "a.txt" && name != "b.md")
+        .collect();
+    assert_eq!(
+        created.len(),
+        1,
+        "New File should create exactly one file, found {created:?}"
+    );
+    cx.update_window(window, |_, window, _| {
+        assert_eq!(
+            window.find("file-browser-filter").value(),
+            Some(""),
+            "adding should clear the filter"
+        );
+        let row_id: &'static str =
+            Box::leak(format!("file-browser-row:{}", created[0]).into_boxed_str());
+        assert!(
+            window.try_find(row_id).is_some(),
+            "the new file should be listed once the filter is gone"
+        );
+    })
+    .expect("read the cleared browser");
 }

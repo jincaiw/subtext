@@ -43,6 +43,7 @@ pub mod dialog_escape;
 pub mod dialogs;
 pub mod dispatch;
 pub mod encoding_list_sheet;
+pub mod file_browser;
 pub mod find_panel;
 pub mod folder_find;
 pub mod fonts;

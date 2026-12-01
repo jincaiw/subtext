@@ -613,9 +613,10 @@ Rust 标准库无 ICU，该开关在 sheet 里渲染为 **disabled** 并注明�
    再写两条**接缝测试**：用面板的公开算法算出 `Options` 与谓词，
    喂给真实的 `Search` 跑一遍临时目录。这样测的是「面板 → 核心」这条线，
    而不是「面板长什么样」。
-7. **去掉 *Reveal in File Browser***：上游结果行的右键菜单里有这一项，
-   依赖一个真正的文件浏览器侧栏。SubText 的 File Browser 只是最近文件列表，
-   没有可 reveal 的位置，所以这一项不出现（而不是灰掉）。
+7. ***Reveal in File Browser* 回来了**：上游结果行的右键菜单里有这一项。
+   SubText 的 File Browser 重写为真浏览器后，这项重新出现：它把侧栏切到
+   File Browser 并选中该文件（`Workspace::reveal_in_file_browser`）。
+   之前浏览器只是最近文件列表，无可 reveal 之处，所以当时这一项被去掉。
 8. **不支持跨应用拖拽**：上游可以把结果行拖到别的应用。gpui-kit 的拖放
    只在应用内，跨应用拖拽没有通道。
 9. **结果开在本窗口新标签页**：上游每次命中开一个新窗口。SubText 统一走
@@ -5110,6 +5111,7 @@ SubText 的 `crates/subtext-app/src/find_panel.rs` 有同样的错位：
 
 | 缺口 | 说明 |
 | --- | --- |
+| 文件浏览器侧栏 | ~~只是最近文件列表~~ **已重写为真浏览器**（0.7.6）：活动文档目录的树、过滤、新建/复制/废纸篓、右键菜单、方向键导航、展开状态与隐藏文件开关持久化。刻意不同：无内联重命名与 FSEvents 监视（GPUI 无内联编辑单元格、无文件监视 API，外部改动在下一次加载时出现）；Space 不开 Quick Look；搜索框无 recents；点击只选中、双击/回车才打开。详见 `file_browser.rs` 模块注释。
 | 文档窗口只还原尺寸，不还原位置 | 上游 `windowFrameAutosaveName = "Document"` 连位置一起还原。GPUI 的 `window_bounds()` 是翻转坐标（左上原点）的整窗 frame，`MacWindowState::open` 把它交给 `initWithContentRect:` 时没有换算 y，喂回去会整窗下移一个标题栏高；且没有 `set_position`。位置留给 `default_bounds` 的 25pt 级联（对应上游 `cascadeTopLeft`）。另：尺寸在拖拽停手 250 ms 后才落盘，拖完立刻退出会丢这一次（§22.55）。 |
 | 内嵌语言（injections） | ~~没有跟随~~ **已实现**：按 `injections.scm` 叠加 HTML `<script>/<style>`、PHP combined、Makefile 配方、Rust 宏体（CHANGELOG 0.7.0）。 |
 | 打印 / 页面设置没有实现 | 上游用 AppKit 的 `NSPrintOperation` 与 `PrintTextView`；GPUI 不暴露打印面板或页面布局模型，没有可交给系统的对象。菜单保留，触发时说明原因（§22.54）。 |

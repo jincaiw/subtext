@@ -29,9 +29,11 @@
 //! * Upstream's *Manage Saved Scopes…* is a separate window; this is a dialog
 //!   with the same three operations, and its rename and delete replace the
 //!   context menu upstream puts on the list.
-//! * *Reveal in File Browser* is dropped. SubText's File Browser is a list of
-//!   recent documents, so there is nothing to reveal a result *in*; *Show in
-//!   Finder* and *Copy Path* carry the useful half of that menu.
+//! * *Reveal in File Browser* hands the result to the sidebar's File Browser
+//!   pane, which switches itself forward and selects the file — upstream's
+//!   `revealInFileBrowser(fileURL:)` against SubText's pane. It was dropped
+//!   while the File Browser was still a list of recent documents; now that
+//!   the pane browses the real folder, the item is back.
 //! * Dragging a result onto another application is not reproduced: GPUI has no
 //!   cross-application drag source.
 //! * A result opens in a tab of this window rather than in a new window, which
@@ -1090,7 +1092,31 @@ impl FolderFindPane {
                             let finder_path = path.clone();
                             let open_path = path.clone();
                             let copy_path = path.clone();
+                            let reveal_path = path.clone();
+                            let reveal_pane = pane.clone();
                             menu.item(
+                                // Upstream's first item: hand the file to the
+                                // File Browser pane, which switches itself
+                                // forward and selects the row.
+                                PopupMenuItem::new(localization::t("Reveal in File Browser"))
+                                    .icon(gpui_kit::assets::IconName::Folder)
+                                    .on_click(move |_, _, cx| {
+                                        reveal_pane
+                                            .update(cx, |pane, cx| {
+                                                let workspace = pane.workspace.clone();
+                                                workspace
+                                                    .update(cx, |workspace, cx| {
+                                                        workspace.reveal_in_file_browser(
+                                                            reveal_path.clone(),
+                                                            cx,
+                                                        )
+                                                    })
+                                                    .ok();
+                                            })
+                                            .ok();
+                                    }),
+                            )
+                            .item(
                                 PopupMenuItem::new(localization::t("Show in Finder"))
                                     .icon(gpui_kit::assets::IconName::FolderSearch)
                                     .on_click(move |_, _, cx| cx.reveal_path(&finder_path)),

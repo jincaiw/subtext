@@ -154,7 +154,7 @@
 | 工具栏自定义 | `customize_toolbar` + `toolbar::ToolbarSheet` | ✅ *View ▸ Customize Toolbar…* 打开 AppKit 样式的调色板：说明文字、**四列可用项格子**（每格画的是它变成的控件）、当前工具栏的预览条、底部「显示」弹出按钮 + *Default Set* / *Done*。允许项与上游 `toolbarAllowedItemIdentifiers(_:)` 同序；`flexibleSpace` 与 `toggleInspector` 与上游一样不可移除。手势也与上游一致：从格子把项**拖进真实工具栏**、在工具栏内拖动改序、把工具栏项拖出去放到调色板上移除（点击格子是给不方便拖动的手留的等价操作）。调色板是工作区画的浮动层而非 `Dialog`——`Dialog` 的遮罩让真实工具栏无法成为落点（PLAN §22.52）。每次编辑立即写回设置（上游 `NSToolbar` 也是即时 autosave） |
 | 快速操作 | `show_quick_actions` | ✅ 浮动面板 + 子序列匹配菜单路径；空查询不列结果 |
 | 快速操作的命令来源 | `NSApp.actionCommands`（遍历实时主菜单） | `menus::commands`（重建菜单栏再摊平） | ✅ 含运行时条目；排除打开面板自身那条 |
-| 文件浏览器 | `show_sidebar(FileBrowser)` | ✅ |
+| 文件浏览器 | `show_sidebar(FileBrowser)`：活动文档所在目录的树、过滤、新建文件/文件夹、右键菜单（显示位置/新窗口/外部编辑器/废纸篓/复制/显示隐藏文件）、双击/回车打开、⌘C 复制路径 | ✅（0.7.6 重写为真浏览器；QuickLook/拖拽到 Finder 为平台差异） |
 | 文件夹查找 | `show_sidebar(FolderFind)` | ✅ |
 | 侧边栏 | `update_window_options` | ✅ |
 | 侧边栏 / 检查器的宽度 | `WindowOptions::sidebar_width` / `inspector_width` | ✅ 分隔线可拖动（`h_resizable`），宽度记在设置里；上游是 `NSSplitViewController` 的 `autosaveName`。侧栏 11–24 rem、检查器 12–26 rem，文档区吃富余 |

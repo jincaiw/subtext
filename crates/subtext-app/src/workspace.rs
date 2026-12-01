@@ -81,6 +81,7 @@ use crate::command_bar::{self, CommandBar};
 use crate::console;
 use crate::count_panel::{CountOptionsView, CountSheet};
 use crate::dialogs::{AboutView, DonationView};
+use crate::file_browser::FileBrowserPane;
 use crate::find_panel::{FindPanel, apply_row_selection};
 use crate::folder_find::FolderFindPane;
 use crate::fonts;
@@ -313,9 +314,17 @@ pub struct OpenDocument {
     /// Set when the file changed underneath us since it was last read.
     pub modified_on_disk: bool,
     /// The document's own indentation, from detection on open or the Format
-    /// menu's Tab Width/Expand Tabs. Sits between a mode's override and the Edit
-    /// pane's defaults.
+    /// menu's Tab Width/Expand Tabs. Upstream keeps both on the text views
+    /// (`DocumentViewController.tabWidth` / `isAutoTabExpandEnabled`), so they
+    /// win over a mode's options and the Edit pane's defaults until the mode
+    /// changes or the base underneath them is edited.
     pub indent_override: Option<(bool, usize)>,
+    /// The indentation the override sits on top of — the mode's options or the
+    /// Edit pane's defaults, as they were when the override was made. Editing
+    /// that base clears the override, as upstream's `tabWidth` / `autoExpandTab`
+    /// / `.modes` publishers re-apply it to the text views (7.2.1 `f574a7a`:
+    /// only when the base actually changed).
+    base_indent: Option<(bool, usize)>,
     /// Opened by the rmate remote-edit server.
     pub remote: bool,
     /// The handle that saves this remote document back to its client.
@@ -682,6 +691,11 @@ pub struct Workspace {
     /// The sidebar's *Folder Find* pane. It owns its own query, options and
     /// results, because none of them belong to a document.
     folder_find: Entity<FolderFindPane>,
+    /// The sidebar's *File Browser* pane. Like [`Self::folder_find`], it owns
+    /// its state — the loaded folder tree, the filter and the selection — and
+    /// drives its background reads itself; the workspace only gives it a
+    /// place in the sidebar and answers its requests to open files.
+    file_browser: Entity<FileBrowserPane>,
     status: Option<Status>,
     /// Set while a document is being loaded, so the change handler does not
     /// mark it dirty.
@@ -1200,6 +1214,15 @@ impl Workspace {
             cx.new(|cx| FolderFindPane::new(workspace, &settings, window, cx))
         };
 
+        // The File Browser is built the same way: it reads the folder from
+        // the workspace through its weak handle and asks the workspace to
+        // open files, so it is constructed from the same `Settings` before
+        // they move into the struct below.
+        let file_browser = {
+            let workspace = cx.entity().downgrade();
+            cx.new(|cx| FileBrowserPane::new(workspace, &settings, window, cx))
+        };
+
         // The Outline inspector's tree and its filter field. Both need wiring
         // before they are stored, so they are created here rather than inline.
         let outline_tree = cx.new(|cx| TreeState::new(cx).items(Vec::<TreeItem>::new()));
@@ -1279,6 +1302,7 @@ impl Workspace {
             find_selection_anchor: None,
             find_results_focused: false,
             folder_find,
+            file_browser,
             status: None,
             loading: false,
             settings_window: None,
@@ -1697,8 +1721,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let text = document.text().to_string();
+        // Upstream detects the indent style once the editor is set up
+        // (`DocumentViewController.viewDidLoad`), after the mode's options
+        // were applied, and sets only the text view's tab-expansion flag: the
+        // width stays whatever the mode or the Edit pane says.
+        let base_indent = self.settings.effective_indentation_for(Some(&syntax_name));
         let indent_override = if self.settings.edit.detects_indent_style {
-            subtext_core::textops::detect_indentation(&text)
+            textops::detected_indent_style(&text).map(|style| {
+                (
+                    style == textops::IndentStyle::Space,
+                    base_indent.1.clamp(1, 99),
+                )
+            })
         } else {
             None
         };
@@ -1717,6 +1751,7 @@ impl Workspace {
             syntax: SharedString::from(syntax_name),
             modified_on_disk: false,
             indent_override,
+            base_indent: Some(base_indent),
             remote: false,
             remote_control: None,
             editable: true,
@@ -1951,16 +1986,7 @@ impl Workspace {
         syntax: Option<&str>,
         indent_override: Option<(bool, usize)>,
     ) -> (bool, usize) {
-        if let Some(indent) = self.settings.mode_for(syntax).indent {
-            return (indent.expands_tab, indent.width.clamp(1, 99));
-        }
-        if let Some(indent) = indent_override {
-            return (indent.0, indent.1.clamp(1, 99));
-        }
-        (
-            self.settings.edit.auto_expand_tab,
-            self.settings.edit.tab_width.clamp(1, 99),
-        )
+        self.settings.indentation_for(syntax, indent_override)
     }
 
     /// CotEditor's *Indent wrapped lines* switch, as far as gpui-base allows.
@@ -3009,35 +3035,44 @@ impl Workspace {
         }
     }
 
-    /// The indentation in force for the active document: a mode's override
-    /// first, then the document's own detected/chosen indent, then the Edit
-    /// pane's defaults.
+    /// The indentation in force for the active document: the document's own
+    /// detected/chosen indent first, then the mode's override, then the Edit
+    /// pane's defaults — upstream's text-view state over the mode's options.
     fn active_indentation(&self) -> (bool, usize) {
-        let syntax = self.active_syntax();
-        if let Some(indent) = self.settings.mode_for(syntax.as_deref()).indent {
-            return (indent.expands_tab, indent.width.clamp(1, 99));
-        }
-        if let Some((uses_spaces, width)) = self.active_document().and_then(|d| d.indent_override) {
-            return (uses_spaces, width.clamp(1, 99));
-        }
-        (
-            self.settings.edit.auto_expand_tab,
-            self.settings.edit.tab_width.clamp(1, 99),
+        self.settings.indentation_for(
+            self.active_syntax().as_deref(),
+            self.active_indent_override(),
         )
     }
 
-    /// Change the active document's indentation: the mode's override when it has
-    /// one, otherwise the document's own override.
+    /// Change the active document's indentation.
+    ///
+    /// This is upstream's `DocumentViewController.tabWidth` /
+    /// `isAutoTabExpandEnabled`: the Format menu writes the text views, never
+    /// the mode's options, so a document in a mode with its own indentation
+    /// still gets the width picked for it — until the mode changes or its base
+    /// is edited in Settings, which clears the override (`rebase_indent`).
     fn set_active_indentation(&mut self, uses_spaces: bool, width: usize) {
-        let width = width.clamp(1, 99);
-        let syntax = self.active_syntax();
-        if self.settings.mode_for(syntax.as_deref()).indent.is_some() {
-            self.settings
-                .set_effective_indentation_for(syntax.as_deref(), uses_spaces, width);
-            let _ = self.settings.save();
-        } else if let Some(document) = self.documents.get_mut(self.active) {
-            document.indent_override = Some((uses_spaces, width));
+        if let Some(document) = self.documents.get_mut(self.active) {
+            document.indent_override = Some((uses_spaces, width.clamp(1, 99)));
         }
+    }
+
+    /// Bring a document's indent override onto the current base, the way
+    /// upstream's preference publishers re-apply the mode's options (or the
+    /// Edit pane's defaults) to the text views whenever that base changes.
+    ///
+    /// Upstream 7.2.1 `f574a7a` only re-applies when the document's own mode
+    /// options actually changed — editing another mode, or another section of
+    /// this one, left the document's tab width alone — so the same comparison
+    /// guards the override here. Returns the indentation now in force.
+    fn rebase_indent(document: &mut OpenDocument, settings: &Settings) -> (bool, usize) {
+        let base = settings.effective_indentation_for(Some(&document.syntax));
+        if document.base_indent != Some(base) {
+            document.base_indent = Some(base);
+            document.indent_override = None;
+        }
+        settings.indentation_for(Some(&document.syntax), document.indent_override)
     }
 
     /// Push the active document's tab stop onto its editors.
@@ -3130,6 +3165,9 @@ impl Workspace {
             self.set_status(localization::t("This document has never been saved"), cx);
             return;
         };
+        // Upstream 7.2.1 `ca52497` writes the path as a plain string rather
+        // than an NSURL: a file-URL pasteboard object is not accepted as a
+        // path by every app that receives it.
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(path.clone()));
         self.set_status(localization::tf("Copied {}", &[&path]), cx);
     }
@@ -5705,14 +5743,20 @@ impl Workspace {
             indent: (bool, usize),
             editor: Entity<gpui_kit::base::input::EditorState>,
         }
+        // A mode's options (or the Edit pane's defaults) that just changed in
+        // Settings land on its documents, clearing a width picked from the
+        // Format menu — but only on the documents whose base changed.
+        for document in &mut self.documents {
+            Self::rebase_indent(document, &self.settings);
+        }
         let panes: Vec<Pane> = self
             .documents
             .iter()
             .flat_map(|document| {
                 let syntax = document.syntax.to_string();
                 let editable = document.editable;
-                // The mode's override, the document's own indentation, then the
-                // Edit pane — the same chain the Tab key uses.
+                // The document's own indentation, then the mode's override,
+                // then the Edit pane — the same chain the Tab key uses.
                 let indent = self.indentation_for(Some(&syntax), document.indent_override);
                 document.editors().map(move |editor| Pane {
                     syntax: syntax.clone(),
@@ -6430,24 +6474,27 @@ impl Workspace {
     /// the script does, so the work has to be addressable by document rather
     /// than only by "the active one".
     fn set_syntax_of(&mut self, index: usize, name: &str, cx: &mut Context<Self>) {
-        // The mode the new syntax brings may carry its own indentation, which
-        // changes the tab stop the editor lays the text out with.
-        let Some(override_indent) = self.documents.get(index).map(|d| d.indent_override) else {
-            return;
-        };
-        let tab = Self::tab_size(self.indentation_for(Some(name), override_indent));
         let Some(document) = self.documents.get_mut(index) else {
             return;
         };
         document.syntax = SharedString::from(name.to_string());
-        // Upstream's `applyMode` re-applies the font, which discards a
-        // `Make Standard/Monospaced Font` override from this window.
+        // Upstream's `applyMode` re-applies the indent options along with the
+        // font, which discards a tab width picked from the Format menu, and
+        // discards a `Make Standard/Monospaced Font` override from this window.
         document.font_type = None;
         // A different syntax means different outline rules, so the cached
         // extraction belongs to the old one.
         document.outline = None;
         document.outline_pending = false;
         self.outline_generation += 1;
+        // Upstream's `applyMode` always re-applies the indent options of the
+        // mode being switched to (or the Edit pane's defaults when it has
+        // none), discarding a tab width picked from the Format menu — unlike
+        // the preference publishers, which compare first (`rebase_indent`).
+        let tab = Self::tab_size(self.settings.effective_indentation_for(Some(name)));
+        let document = &mut self.documents[index];
+        document.base_indent = Some(self.settings.effective_indentation_for(Some(name)));
+        document.indent_override = None;
         for editor in document.editors() {
             editor.update(cx, |state, cx| {
                 state.set_highlighter(name.to_string(), cx);
@@ -9312,43 +9359,15 @@ impl Workspace {
             )
     }
 
-    fn render_file_browser(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let mut list = v_flex().gap_0p5();
-        if self.settings.recent_documents.is_empty() {
-            list = list.child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(localization::t("No recent files")),
-            );
-        }
-        for path in self.settings.recent_documents.iter().take(30) {
-            let label = path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.display().to_string());
-            // The path is the row's identity: it is what the user recognises
-            // the row by, and it survives the list being reordered by a new
-            // document being opened or the history being cleared.
-            let id = SharedString::from(format!("recent:{}", path.display()));
-            let target = path.clone();
-            list = list.child(
-                h_flex()
-                    .id(id)
-                    .px_2()
-                    .py_1()
-                    .gap_2()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .hover(|this| this.bg(cx.theme().accent))
-                    .child(Icon::new(gpui_kit::assets::IconName::File).xsmall())
-                    .child(div().text_sm().truncate().child(label))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_path(target.clone(), window, cx)
-                    })),
-            );
-        }
-        list.into_any_element()
+    /// The *File Browser* pane — an outline of the active document's folder.
+    ///
+    /// Like [`Self::folder_find`], the pane is an entity of its own: it owns
+    /// the loaded tree, the filter and the selection, and it drives its
+    /// background reads itself. The workspace only hands it a place in the
+    /// sidebar; the recent-documents list it replaced stays where it belongs,
+    /// in File ▸ Open Recent.
+    fn render_file_browser(&self, _cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        self.file_browser.clone().into_any_element()
     }
 
     /// The *Folder Find* pane.
@@ -9359,6 +9378,39 @@ impl Workspace {
     /// document to fall back on.
     fn render_folder_find(&self, _cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         self.folder_find.clone().into_any_element()
+    }
+
+    // ---- File Browser hooks ----------------------------------------------
+    //
+    // The pane answers for everything inside its own tree; these are the
+    // requests it cannot answer for itself, kept small and beside the render
+    // that hosts it.
+
+    /// Open a file in its own window — the File Browser's *Open in New
+    /// Window* for a file, where upstream opens a second document window.
+    pub fn open_file_in_new_window(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.open_path_in_new_window(path, cx);
+    }
+
+    /// The active document's path, when it is file-backed. The File Browser
+    /// selects this row when its folder loads — upstream's
+    /// `selectCurrentDocument()`.
+    pub fn active_document_path(&self) -> Option<PathBuf> {
+        self.active_document()?
+            .document
+            .path()
+            .map(Path::to_path_buf)
+    }
+
+    /// Show `path` in the File Browser: bring the pane forward and select the
+    /// row. Folder Find's *Reveal in File Browser* lands here, as upstream's
+    /// `revealInFileBrowser(fileURL:)` does — it switches to the browser
+    /// before revealing.
+    pub fn reveal_in_file_browser(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.settings.sidebar_pane = SidebarPane::FileBrowser;
+        self.file_browser
+            .update(cx, |pane, cx| pane.reveal_file(path, cx));
+        cx.notify();
     }
 
     fn render_inspector(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
