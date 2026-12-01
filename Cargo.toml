@@ -83,4 +83,4 @@ ropey = { opt-level = 3 }
 regex = { opt-level = 3 }
 
 [patch.crates-io]
-gpui-base = { git = "https://github.com/jincaiw/gpui-kit", rev = "c15ba5ff109b5433aa172222e0340122d875aa9e" }
+gpui-base = { git = "https://github.com/jincaiw/gpui-kit", rev = "8debd31767c79fb87e184a5eb457845d4edbd8c8" }

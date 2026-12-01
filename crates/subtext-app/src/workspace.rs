@@ -35,7 +35,7 @@ use std::time::Duration;
 use gpui_kit::AnyWindowHandle;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::StyledExt as _;
-use gpui_kit::base::input::{InputEvent, RopeExt};
+use gpui_kit::base::input::{DisplayMap, InputEvent, RopeExt};
 use gpui_kit::base::{AccordionPanel, AccordionTrigger, MotionReveal, spring};
 use gpui_kit::base::{Placement, Positioner};
 use gpui_kit::component::{
@@ -932,19 +932,117 @@ pub struct Workspace {
     applied_window_alpha: f32,
 }
 
+/// The visual rows a *Select Column Up* / *Select Column Down* run walks.
+///
+/// CotEditor asks its layout manager for the row above or below the caret, so
+/// the walk follows *what is on screen*: a soft-wrapped line is several rows,
+/// a folded region is one, and a caret that steps off the end of a wrap lands
+/// on the next painted row rather than on the next logical line. SubText reads
+/// the same rows from the editor's display map, asking it only about the rows
+/// the step touches — a document's row count says nothing about how many of
+/// them a single key press needs.
+enum VisualRows<'a> {
+    /// The rows the editor paints, queried on demand.
+    Painted(&'a DisplayMap),
+    /// Rows given as byte ranges, one per row: the pre-layout fallback, and
+    /// what the walk's tests build by hand.
+    Spans(Vec<std::ops::Range<usize>>),
+}
+
+impl<'a> VisualRows<'a> {
+    /// The rows the display map paints, or one row per logical line when it has
+    /// not laid the text out yet (its row count is zero before the first frame).
+    fn new(map: &'a DisplayMap, text: &str) -> Self {
+        if map.display_row_count() == 0 {
+            Self::logical_lines(text)
+        } else {
+            Self::Painted(map)
+        }
+    }
+
+    /// The rows of unwrapped, unfolded text: one per logical line.
+    fn logical_lines(text: &str) -> Self {
+        let mut spans = Vec::new();
+        let mut start = 0;
+        for (index, ch) in text.char_indices() {
+            if ch == '\n' {
+                spans.push(start..index);
+                start = index + 1;
+            }
+        }
+        spans.push(start..text.len());
+        Self::Spans(spans)
+    }
+
+    /// How many rows the text is painted on.
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        match self {
+            Self::Painted(map) => map.display_row_count(),
+            Self::Spans(spans) => spans.len(),
+        }
+    }
+
+    /// The row `offset` is drawn on.
+    ///
+    /// The display map answers this through both soft wrapping and folding, and
+    /// resolves an offset inside a folded region to the fold's visible row.
+    fn row_of(&self, text: &str, offset: usize) -> usize {
+        let offset = offset.min(text.len());
+        match self {
+            Self::Painted(map) => map.offset_to_display_row(offset, false),
+            Self::Spans(spans) => spans
+                .iter()
+                .rposition(|span| span.start <= offset)
+                .unwrap_or(0),
+        }
+    }
+
+    /// The byte range row `row` covers, top to bottom.
+    ///
+    /// A row's range stops at the first newline inside it, so the row of a
+    /// folded region covers the fold's first line — the only text it paints —
+    /// and the column arithmetic never lands inside a hidden line.
+    fn span(&self, text: &str, row: usize) -> Option<std::ops::Range<usize>> {
+        let span = match self {
+            Self::Painted(map) => {
+                let count = map.display_row_count();
+                if row >= count {
+                    return None;
+                }
+                let start = map.display_row_column_to_offset(row, 0).min(text.len());
+                let end = if row + 1 < count {
+                    map.display_row_column_to_offset(row + 1, 0).min(text.len())
+                } else {
+                    text.len()
+                };
+                start..end.max(start)
+            }
+            Self::Spans(spans) => spans.get(row)?.clone(),
+        };
+        let start = span.start.min(text.len());
+        let end = span.end.min(text.len()).max(start);
+        let end = text[start..end]
+            .find('\n')
+            .map_or(end, |index| start + index);
+        Some(start..end)
+    }
+}
+
 /// One run of *Select Column Up* / *Select Column Down*.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ColumnWalk {
     /// The document the run belongs to.
     document: DocumentId,
-    /// Display column from the start of the line: tabs expanded to the
+    /// Display column from the start of the visual row: tabs expanded to the
     /// document's tab width, East Asian wide characters counted as two.
     ///
     /// Counting what the editor paints is what upstream gets by asking for a
     /// glyph column; counting characters lined carets up only on text with a
     /// single character width.
     column: usize,
-    /// 1-based line numbers of the topmost and bottommost carets.
+    /// Zero-based indices of the visual rows holding the topmost and
+    /// bottommost carets.
     top: usize,
     bottom: usize,
     /// Byte offsets of those two carets, used to notice a caret the user moved.
@@ -954,33 +1052,26 @@ struct ColumnWalk {
 
 /// The caret one step of *Select Column Up/Down* adds.
 ///
-/// CotEditor asks the layout manager for the same glyph column on the visual
-/// row above or below. SubText has no public visual-row API, so this walks
-/// logical lines and uses the display column — the same one the editor paints
-/// — rather than a character count. On unwrapped text the two agree, and on a
-/// wrapped line this lands at the same display column of the previous logical
-/// line instead of the same wrapped row. See §22.54.
+/// The step walks `rows` — the editor's painted rows — and keeps the display
+/// column, so a caret that steps down a wrapped paragraph stays under the one
+/// above it, and a caret that steps off the end of a wrapped line lands on the
+/// continuation row instead of skipping to the next paragraph. See §22.54.
 fn column_target(
     text: &str,
+    rows: &VisualRows,
     walk: ColumnWalk,
     tab_width: usize,
     up: bool,
 ) -> Option<(usize, ColumnWalk)> {
-    let line_count = text.matches('\n').count() + 1;
     let target = if up {
         walk.top.checked_sub(1)?
     } else {
         walk.bottom + 1
     };
-    if target < 1 || target > line_count {
-        return None;
-    }
-
-    let start = textops::offset_of_line(text, target);
-    let end = text[start..]
-        .find('\n')
-        .map_or(text.len(), |index| start + index);
-    // A shorter line takes the caret at its end, which is what upstream's
+    let span = rows.span(text, target)?;
+    let start = span.start;
+    let end = span.end;
+    // A shorter row takes the caret at its end, which is what upstream's
     // line-fragment placement does.
     let offset =
         start + textops::offset_for_display_column(&text[start..end], walk.column, tab_width);
@@ -3393,6 +3484,11 @@ impl Workspace {
         let cursor = editor.read(cx).cursor().min(text.len());
 
         let tab_width = self.settings.tab_width;
+        // The rows the editor paints: soft wraps and folds included. They are
+        // read from the display map only for the rows the step touches, so a
+        // long document costs no more than a short one.
+        let editor_state = editor.read(cx);
+        let rows = VisualRows::new(editor_state.display_map(), &text);
         let walk = match self.column_walk {
             Some(walk)
                 if walk.document == document_id
@@ -3403,23 +3499,23 @@ impl Workspace {
             // A fresh run: the active caret is both ends, and its column is
             // the one the new carets will line up with.
             _ => {
-                let line_start = text[..cursor].rfind('\n').map_or(0, |index| index + 1);
+                let row = rows.row_of(&text, cursor);
+                let row_start = rows.span(&text, row).map_or(0, |span| span.start);
                 ColumnWalk {
                     document: document_id,
                     column: textops::display_column(
-                        &text[line_start..],
-                        cursor - line_start,
+                        &text[row_start..],
+                        cursor.saturating_sub(row_start),
                         tab_width,
                     ),
-                    top: text[..cursor].matches('\n').count() + 1,
-                    bottom: text[..cursor].matches('\n').count() + 1,
+                    top: row,
+                    bottom: row,
                     top_offset: cursor,
                     bottom_offset: cursor,
                 }
             }
         };
-
-        let Some((offset, walk)) = column_target(&text, walk, tab_width, up) else {
+        let Some((offset, walk)) = column_target(&text, &rows, walk, tab_width, up) else {
             return;
         };
         editor.update(cx, |state, cx| state.add_selection(offset..offset, cx));
@@ -13042,18 +13138,21 @@ mod tests {
         assert_eq!(scaled_line_height(15.14, 13.0, 100.0), 151.0);
     }
 
-    /// The walk a fresh Select Column run starts with at `cursor`.
-    fn walk_at(text: &str, cursor: usize) -> ColumnWalk {
-        let line_start = text[..cursor].rfind('\n').map_or(0, |index| index + 1);
-        let line = text[..cursor].matches('\n').count() + 1;
-        ColumnWalk {
+    /// The walk a fresh Select Column run starts with at `cursor`, over the
+    /// rows of unwrapped, unfolded text.
+    fn walk_at(text: &str, cursor: usize) -> (VisualRows<'static>, ColumnWalk) {
+        let rows = VisualRows::logical_lines(text);
+        let row = rows.row_of(text, cursor);
+        let row_start = rows.span(text, row).map_or(0, |span| span.start);
+        let walk = ColumnWalk {
             document: DocumentId(1),
-            column: textops::display_column(&text[line_start..], cursor - line_start, 4),
-            top: line,
-            bottom: line,
+            column: textops::display_column(&text[row_start..], cursor - row_start, 4),
+            top: row,
+            bottom: row,
             top_offset: cursor,
             bottom_offset: cursor,
-        }
+        };
+        (rows, walk)
     }
 
     /// `ByteCountFormatStyle`'s `.file` style, read off Foundation rather than
@@ -13138,28 +13237,37 @@ mod tests {
     fn column_selection_steps_down_at_the_same_column() {
         let text = "alpha\nbeta\ngamma";
         // Caret after "al".
-        let (offset, walk) =
-            column_target(text, walk_at(text, 2), 4, false).expect("one line down");
+        let (rows, walk) = walk_at(text, 2);
+        let (offset, walk) = column_target(text, &rows, walk, 4, false).expect("one line down");
         assert_eq!(offset, 8, "line two, column two: 6 + 2");
-        assert_eq!((walk.top, walk.bottom), (1, 2));
+        assert_eq!((walk.top, walk.bottom), (0, 1));
 
         // A second press grows from the new bottom, not from the caret it
         // started with.
-        let (offset, walk) = column_target(text, walk, 4, false).expect("another line down");
+        let (offset, walk) = column_target(text, &rows, walk, 4, false).expect("another line down");
         assert_eq!(offset, 13, "line three, column two: 11 + 2");
-        assert_eq!((walk.top, walk.bottom), (1, 3));
+        assert_eq!((walk.top, walk.bottom), (0, 2));
 
-        assert_eq!(column_target(text, walk, 4, false), None, "no fourth line");
+        assert_eq!(
+            column_target(text, &rows, walk, 4, false),
+            None,
+            "no fourth line"
+        );
     }
 
     #[test]
     fn column_selection_steps_up_and_stops_at_the_top() {
         let text = "alpha\nbeta\ngamma";
-        let (offset, walk) = column_target(text, walk_at(text, 8), 4, true).expect("one line up");
+        let (rows, walk) = walk_at(text, 8);
+        let (offset, walk) = column_target(text, &rows, walk, 4, true).expect("one line up");
         assert_eq!(offset, 2, "line one, column two");
-        assert_eq!((walk.top, walk.bottom), (1, 2));
+        assert_eq!((walk.top, walk.bottom), (0, 1));
 
-        assert_eq!(column_target(text, walk, 4, true), None, "no line above");
+        assert_eq!(
+            column_target(text, &rows, walk, 4, true),
+            None,
+            "no line above"
+        );
     }
 
     /// The instance highlight finds every occurrence of the selected text but
@@ -13179,10 +13287,10 @@ mod tests {
     #[test]
     fn column_selection_clamps_to_a_shorter_line() {
         let text = "abcdef\nxy\n";
-        let (offset, walk) =
-            column_target(text, walk_at(text, 4), 4, false).expect("one line down");
+        let (rows, walk) = walk_at(text, 4);
+        let (offset, walk) = column_target(text, &rows, walk, 4, false).expect("one line down");
         assert_eq!(offset, 9, "the end of \"xy\", not past the newline");
-        assert_eq!(walk.bottom, 2);
+        assert_eq!(walk.bottom, 1);
     }
 
     #[test]
@@ -13191,7 +13299,8 @@ mod tests {
         // with the fourth character of the Latin line — not with its second,
         // which is where a character count used to put it.
         let text = "🐱🐱x\nabcd\n";
-        let (offset, _) = column_target(text, walk_at(text, 8), 4, false).expect("one line down");
+        let (rows, walk) = walk_at(text, 8);
+        let (offset, _) = column_target(text, &rows, walk, 4, false).expect("one line down");
         assert_eq!(offset, 14, "four display columns into \"abcd\": 10 + 4");
     }
 
@@ -13200,8 +13309,99 @@ mod tests {
         // The caret after a tab is at display column four, so the caret added
         // on the next line takes four characters of it.
         let text = "\tab\nabcdef\n";
-        let (offset, _) = column_target(text, walk_at(text, 1), 4, false).expect("one line down");
+        let (rows, walk) = walk_at(text, 1);
+        let (offset, _) = column_target(text, &rows, walk, 4, false).expect("one line down");
         assert_eq!(offset, 8, "line two at column four: 4 + 4");
+    }
+
+    /// A soft-wrapped paragraph is several rows, so stepping down stays inside
+    /// it instead of jumping to the next paragraph.
+    #[test]
+    fn column_selection_steps_through_the_rows_of_a_wrapped_line() {
+        // The second row of a wrapped line starts at byte 6; the third at 12.
+        let text = "abcdefghijklmnop";
+        let rows = VisualRows::Spans(vec![0..6, 6..12, 12..16]);
+        let (offset, walk) = column_target(
+            text,
+            &rows,
+            ColumnWalk {
+                document: DocumentId(1),
+                column: 2,
+                top: 0,
+                bottom: 0,
+                top_offset: 2,
+                bottom_offset: 2,
+            },
+            4,
+            false,
+        )
+        .expect("one row down");
+        assert_eq!(offset, 8, "the second row, two columns in: 6 + 2");
+        assert_eq!((walk.top, walk.bottom), (0, 1));
+
+        let (offset, walk) = column_target(text, &rows, walk, 4, false).expect("another row down");
+        assert_eq!(offset, 14, "the third row, two columns in: 12 + 2");
+        assert_eq!((walk.top, walk.bottom), (0, 2));
+
+        assert_eq!(
+            column_target(text, &rows, walk, 4, false),
+            None,
+            "the last row is the bottom"
+        );
+    }
+
+    /// A fold paints one row for the whole region, so the walk crosses it in a
+    /// single step and lands on the text the row shows.
+    #[test]
+    fn column_selection_treats_a_fold_as_one_row() {
+        // "bbb" and "ccc" folded into the row that starts the region: the map
+        // paints two rows where there are four lines.
+        let text = "aaa\nbbb\nccc\nddd";
+        let rows = VisualRows::Spans(vec![0..3, 8..11]);
+        let (offset, walk) = column_target(
+            text,
+            &rows,
+            ColumnWalk {
+                document: DocumentId(1),
+                column: 1,
+                top: 0,
+                bottom: 0,
+                top_offset: 1,
+                bottom_offset: 1,
+            },
+            4,
+            false,
+        )
+        .expect("one row down");
+        assert_eq!(offset, 9, "the row below the fold, one column in: 8 + 1");
+        assert_eq!(walk.bottom, 1);
+        assert_eq!(
+            column_target(text, &rows, walk, 4, false),
+            None,
+            "the fold is the last row"
+        );
+    }
+
+    /// Before the first layout the display map has no rows; the walk falls
+    /// back to logical lines rather than doing nothing.
+    #[test]
+    fn visual_rows_fall_back_to_logical_lines() {
+        let text = "alpha\nbeta\ngamma";
+        let rows = VisualRows::logical_lines(text);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows.span(text, 0), Some(0..5));
+        assert_eq!(rows.span(text, 1), Some(6..10));
+        assert_eq!(rows.span(text, 2), Some(11..16));
+        assert_eq!(rows.span(text, 3), None);
+        assert_eq!(rows.row_of(text, 0), 0);
+        assert_eq!(rows.row_of(text, 5), 0, "the newline belongs to its line");
+        assert_eq!(rows.row_of(text, 6), 1);
+        assert_eq!(rows.row_of(text, 16), 2);
+        assert_eq!(
+            rows.row_of(text, 99),
+            2,
+            "a caret past the end stays on the last row"
+        );
     }
 
     #[test]

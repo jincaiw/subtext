@@ -2527,6 +2527,62 @@ fn select_column_lines_up_wide_characters_with_what_is_painted(cx: &mut TestAppC
     .expect("select a column across wide characters");
 }
 
+/// With soft wrapping on, a single paragraph is several visual rows, so
+/// *Select Column Down* steps through them instead of stopping at the end of
+/// the paragraph.
+///
+/// The proof is the typed text: three carets land on one logical line, which
+/// the old line-based walk could never do — it would have found no second
+/// line and left the caret where it was.
+#[gpui_kit::test]
+fn select_column_steps_through_the_rows_of_a_wrapped_line(cx: &mut TestAppContext) {
+    // Long enough to wrap several times in a 900-point window.
+    let long: String = "abcdefghij".repeat(24);
+    let (window, workspace) = open_workspace_with_document(cx, "column-wrapped", &long);
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        workspace.update(cx, |workspace, cx| {
+            assert!(
+                workspace.dispatch("ToggleLineWrap", window, cx),
+                "the wrap command should be handled"
+            );
+        });
+        window.render_frame(cx);
+        assert!(
+            workspace.read(cx).settings.editor.wrap_lines,
+            "the paragraph should be wrapped for this test"
+        );
+
+        let editor = workspace
+            .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+            .expect("the opening document should have an editor");
+        editor.update(cx, |state, cx| state.set_selected_range(2..2, cx));
+
+        workspace.update(cx, |workspace, cx| {
+            workspace.select_column(false, cx);
+            workspace.select_column(false, cx);
+        });
+        window.render_frame(cx);
+        window.input("X", cx);
+        window.render_frame(cx);
+
+        let text = workspace
+            .read_with(cx, |workspace, cx| workspace.active_text(cx))
+            .expect("the document should still be open");
+        assert_eq!(
+            text.matches('X').count(),
+            3,
+            "three carets should land on the rows of the one wrapped paragraph"
+        );
+        assert!(
+            !text.contains('\n'),
+            "stepping down a wrapped line must not reach another line"
+        );
+    })
+    .expect("select a column down a wrapped line");
+}
+
 /// Option-dragging down the text paints a block selection, and typing fills
 /// it on every row.
 ///
