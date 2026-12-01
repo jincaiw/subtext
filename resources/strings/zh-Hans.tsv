@@ -583,7 +583,6 @@ Replace with	替换
 Respect language rules	遵守语言规则
 Restore Defaults	恢复默认
 Review Incompatible Characters	检查不兼容字符
-Run “subtext FILE” to open a file from a terminal. No installer puts “subtext” on your PATH yet, so call the executable by its full path.	在终端运行“subtext 文件”即可打开文件。目前还没有安装程序把“subtext”放进 PATH，请用可执行文件的完整路径调用。
 Sample:	示例：
 Save Available Text	保存可用的文本
 Saved Scopes	已保存的范围
@@ -929,3 +928,8 @@ Octal	八进制
 Binary	二进制
 Applies to the caret's line. Short lines are padded with spaces.	作用于光标所在行。较短的行会用空格补齐。
 Applies to {} selected lines. Short lines are padded with spaces.	作用于选中的 {} 行。较短的行会用空格补齐。
+Run “subtext FILE” from a terminal to open files in SubText. Pass several paths at once to open them together.	在终端运行“subtext 文件”即可在 SubText 中打开文件。一次传入多个路径可一并打开。
+Nothing on this system provides a “subtext” command yet. Link the executable into /usr/local/bin, or add the directory that holds it to your PATH.	目前系统中还没有提供“subtext”命令。可将可执行文件链接到 /usr/local/bin，或把其所在目录加入 PATH。
+installed at {}	已安装于 {}
+The current “subtext” symbolic link doesn’t target the running SubText.	当前的“subtext”符号链接并未指向正在运行的 SubText。
+The current “subtext” symbolic link may target an invalid path.	当前的“subtext”符号链接可能指向了无效路径。

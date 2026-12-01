@@ -51,6 +51,7 @@ use subtext_core::filedrop::FileDropItem;
 use subtext_core::snippets::Snippet;
 use subtext_core::{FileEncoding, LineEnding};
 
+use crate::command_line_tool::{self, CommandLineTool, Status};
 use crate::encoding_list_sheet::EncodingListSheet;
 use crate::fonts;
 use crate::keymap;
@@ -3798,33 +3799,56 @@ impl SettingsWindow {
 
     /// The Integration pane, in `IntegrationSettingsView.swift`'s order.
     fn render_integration(&self, settings: &Settings, cx: &mut Context<Self>) -> AnyElement {
+        // Looked at now rather than cached from `new`: a link is created and
+        // removed by other programs while this window is open, and a stale
+        // "installed" is exactly the wrong thing to leave on screen. It is two
+        // `stat` calls per paint, and the pane repaints only when something in
+        // it changed.
+        let tool = command_line_tool::CommandLineTool::discover();
+        let status = command_line_status(&tool, cx);
+
         let command_line = v_flex()
             .gap_2()
-            // The usual column-stretches-its-children case: a row keeps the
-            // button the width of its label.
             .child(
-                h_flex().child(
-                    // Upstream hands this to `NSHelpManager` with the
-                    // `about_cot` anchor. SubText has no help book, and the
-                    // pane's own help link already opens the documentation,
-                    // which is where that anchor lives — so the button stays
-                    // live and opens the same page rather than sitting
-                    // permanently greyed out.
-                    Button::new("learn-more-cli")
-                        .small()
-                        .label(localization::t("Learn More…"))
-                        .on_click(|_, _, cx| cx.open_url(crate::dispatch::DOCS_URL)),
-                ),
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    // The usual column-stretches-its-children case: a row keeps
+                    // the button the width of its label.
+                    .child(
+                        // Upstream hands this to `NSHelpManager` with the
+                        // `about_cot` anchor. SubText has no help book, and the
+                        // pane's own help link already opens the documentation,
+                        // which is where that anchor lives — so the button stays
+                        // live and opens the same page rather than sitting
+                        // permanently greyed out.
+                        Button::new("learn-more-cli")
+                            .small()
+                            .label(localization::t("Learn More…"))
+                            .on_click(|_, _, cx| cx.open_url(crate::dispatch::DOCS_URL)),
+                    )
+                    // Upstream shows the state only once a launcher exists:
+                    // "not installed" is the sentence below, not an icon saying
+                    // the same thing.
+                    .when(tool.status.installed(), |this| this.child(status)),
             )
             .child(note(
-                // No backticks: this is interface copy, not a README. The
-                // sentence has to stay true, too: nothing installs a launcher
-                // on the PATH, but the executable does open the paths it is
-                // handed, which is what the copy tells the reader to use.
-                localization::t(
-                    "Run “subtext FILE” to open a file from a terminal. No installer puts \
-                     “subtext” on your PATH yet, so call the executable by its full path.",
-                ),
+                match tool.status.installed() {
+                    // Upstream: "With the `cot` command-line tool, you can
+                    // launch CotEditor and let it open files from the command
+                    // line." SubText's own sentence says the same about its own
+                    // command, and spells out what it accepts, which the
+                    // installed line has no room for.
+                    true => localization::t(
+                        "Run “subtext FILE” from a terminal to open files in SubText. \
+                         Pass several paths at once to open them together.",
+                    ),
+                    false => localization::t(
+                        "Nothing on this system provides a “subtext” command yet. Link the \
+                         executable into /usr/local/bin, or add the directory that holds it \
+                         to your PATH.",
+                    ),
+                },
                 cx,
             ));
 
@@ -3998,6 +4022,75 @@ fn field_with_column(
             )
         })
         .child(div().flex_1().min_w_0().child(control))
+}
+
+/// The glyph for one launcher state.
+///
+/// Upstream maps the four states onto `StatusImage`: available, partially
+/// available, unavailable. A working launcher gets a filled check, a link that
+/// leads somewhere else a warning triangle, and a link with nothing behind it —
+/// or no link at all — a cross. The tint is the caller's, because the same
+/// glyph means different things in a pane and in a dialog.
+fn command_line_icon(status: Status) -> gpui_kit::assets::IconName {
+    use gpui_kit::assets::IconName;
+
+    match status {
+        Status::ValidTarget => IconName::CircleCheck,
+        Status::DifferentTarget => IconName::TriangleAlert,
+        Status::InvalidTarget | Status::NotInstalled => IconName::CircleX,
+    }
+}
+
+/// The "installed at <path>" line, with the state's icon.
+///
+/// Upstream's `Label { Text("installed at …") } icon: { StatusImage(…) }`: the
+/// sentence carries the path, the icon carries the state, and the icon's
+/// tooltip is the only place the state is spelled out. A working launcher has
+/// nothing to explain, so it gets no tooltip and reads as a plain fact.
+fn command_line_status(tool: &CommandLineTool, cx: &App) -> AnyElement {
+    use gpui_kit::component::tooltip::Tooltip;
+
+    let (icon, tint) = match tool.status {
+        Status::ValidTarget => (command_line_icon(tool.status), cx.theme().success),
+        Status::DifferentTarget => (command_line_icon(tool.status), cx.theme().warning),
+        // `NotInstalled` never reaches here — the caller draws the line only
+        // once a launcher exists — and `InvalidTarget` is the one state that is
+        // a real problem: the command is there and does not work.
+        Status::InvalidTarget | Status::NotInstalled => {
+            (command_line_icon(tool.status), cx.theme().danger)
+        }
+    };
+
+    let path = tool
+        .path
+        .as_deref()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
+    // Upstream formats the URL with `.scheme(.never)`, so the line reads as a
+    // path rather than as a `file://` link. A plain display does the same.
+    let installed_at = localization::tf("installed at {}", &[&path]);
+    let message = tool.status.message();
+
+    h_flex()
+        .gap_1()
+        .items_center()
+        .child(
+            div()
+                .id("command-line-tool-state")
+                .when_some(message, |this, message| {
+                    this.tooltip(move |_, cx| {
+                        cx.new(|_| Tooltip::new(localization::t(message))).into()
+                    })
+                })
+                .child(Icon::new(icon).xsmall().text_color(tint)),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(installed_at),
+        )
+        .into_any_element()
 }
 
 /// A one-line explanation in the secondary text colour.

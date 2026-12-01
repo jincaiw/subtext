@@ -1484,6 +1484,57 @@ fn page_guide_column_applies_immediately_from_settings(cx: &mut TestAppContext) 
     .expect("drive the page guide row");
 }
 
+/// The Integration pane's command-line row reports what is actually on this
+/// machine: *Learn More…* is always there, and the state line appears only once
+/// a launcher exists — upstream's `if status.installed` around the label.
+///
+/// The expected side is read from the same discovery the pane uses, so the test
+/// says "the row follows the machine" rather than pinning one machine's answer.
+#[gpui_kit::test]
+fn integration_pane_reports_the_command_line_tool_state(cx: &mut TestAppContext) {
+    use subtext_app::command_line_tool::CommandLineTool;
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let installed = CommandLineTool::discover().status.installed();
+    let (_document, workspace) = open_workspace_with_document(cx, "integration", "abc");
+
+    let window = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(580.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Integration), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+
+        assert!(
+            window.try_find("learn-more-cli").is_some(),
+            "the row keeps its Learn More… button whether or not the tool is installed"
+        );
+        assert_eq!(
+            window.try_find("command-line-tool-state").is_some(),
+            installed,
+            "the installed line should follow the machine, not a hard-coded state"
+        );
+    })
+    .expect("render the Integration pane");
+}
+
 /// With Link URLs on, opening the link under the caret hands the URL to the system.
 #[gpui_kit::test]
 fn open_link_at_cursor_opens_the_detected_url(cx: &mut TestAppContext) {

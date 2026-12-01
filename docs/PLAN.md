@@ -4877,6 +4877,47 @@ Linux/Windows 已实际运行**，workflow 里先跑 `cargo test --workspace` �
 
 ---
 
+### 22.68 命令行工具的状态是查出来的，不是写死的
+
+上游 Integration 面板那行 *Command-line tool* 有两部分：一个永远可点的 *Learn More…*，
+和一个只在 `status.installed` 时才出现的 *installed at <path>* 标签。SubText 原来只有
+前半部分，后半部分是一句写死的「还没有安装程序把 subtext 放进 PATH」。这句话在当时是真的，
+但它把「没有安装程序」和「现在装没装」混成了一句——用户自己把可执行文件链进
+`/usr/local/bin` 之后，面板仍然这么说。
+
+**检测**：新增 `crates/subtext-app/src/command_line_tool.rs`，把上游
+`CommandLineToolManager` 的四种状态搬过来（`NotInstalled` / `ValidTarget` /
+`DifferentTarget` / `InvalidTarget`），判定顺序照抄：先看链接在不在，在就看它解析后
+指向哪——解析不了是 `InvalidTarget`，解析到当前可执行文件（或应用包内的启动器）是
+`ValidTarget`，指向别处是 `DifferentTarget`。
+
+比上游多一步：**找不到 `/usr/local/bin/subtext` 时再扫一遍 `PATH`**。上游只查那一个
+位置，因为 macOS 上那是唯一由安装器写入的地方；SubText 要同时面向 Windows 和 Linux，
+那里没有 `/usr/local/bin` 的约定，Homebrew 之外的用户更可能把二进制放在别处。`PATH` 里
+找到且解析到自身同样算 `ValidTarget`。空条目跳过（空串在 `PATH` 里表示当前目录，
+`is_file()` 在空路径上会误判）。
+
+**面板**：`render_integration` 每帧重新探测，不做缓存——链接可能在设置窗口开着的时候
+被别的程序增删，缓存会让面板说出上一秒的事实。图标按状态取
+`CircleCheck` / `TriangleAlert` / `CircleX`，颜色取 `success` / `warning` / `danger`，
+与上游 `StatusImage` 的 available / partiallyAvailable / unavailable 一一对应；后两种状态
+的说明句（“doesn't target the running SubText”、“may target an invalid path”）挂在图标的
+tooltip 上，和上游把 `message` 交给 `.help()` 一样。
+
+**文案跟着事实改**。原来那句「还没有安装程序」只在未安装时出现，并且改成告诉读者怎么装：
+链进 `/usr/local/bin`，或把所在目录加进 `PATH`。已安装时的说明改成只讲能做什么——
+「在终端运行 subtext 文件即可打开文件，一次传入多个路径可一并打开」。上游文案里
+`-n` / `-w` / `-r` / `-g` / `-l` / `-c` / `--goto` 一个都没提，因为 SubText 的命令行
+（`lib.rs` 里只过滤非 `-` 开头的参数）还不认这些开关；写进界面就等于承诺。
+
+**验证**：`command_line_tool` 6 个单测（哪儿都没有 / 链到自身 / 链到别处 / 悬空链接 /
+在 `PATH` 上 / 空 `PATH` 条目跳过），1 个 UI 测试
+（`integration_pane_reports_the_command_line_tool_state`：以真实探测结果为期望值，断言
+状态行的有无跟着它走，本机没有 `/usr/local/bin/subtext`，所以跑的是未安装分支）。
+`tools/check.sh` 全绿。
+
+---
+
 ## 已知缺口（不阻塞，但需记账）
 
 | 缺口 | 说明 |
@@ -4888,7 +4929,7 @@ Linux/Windows 已实际运行**，workflow 里先跑 `cargo test --workspace` �
 | 外观模式 | ~~只存不用~~ **已实现**：System / Light / Dark 可设置、保存并影响界面。 |
 | General 面板的启动/保存选项 | ~~只存不用~~ **已实现**：会话恢复、自动保存、冲突三选项、启动三选项都已接通并有 UI 测试。 |
 | rmate 远程编辑 | ~~没有监听器~~ **已实现**：127.0.0.1 监听、远程文件打开、`save`/`data` 回写（协议单测 + 端到端 UI 测试）。 |
-| 命令行工具没有安装程序 | 可执行文件接受文件路径并在已有窗口里打开，但没有 `.app` 内的启动器安装、没有 `subtext` 的 PATH 入口；*Learn More…* 与说明文字都按这个事实写（§22.60）。 |
+| 命令行工具没有安装程序 | 状态现在是查出来的：`/usr/local/bin/subtext` 与 `PATH` 都会探测，四种状态与上游一致（§22.68）。仍然没有 `.app` 内的启动器安装动作，也没有命令行开关（`-n`/`-w`/`-r`/`-g`/`-l`/`-c`/`--goto`/stdin 都不认），说明文字因此不提它们。 |
 | tabbing 首项不显示系统当前偏好 | 上游在 *Respect System Setting* 后用次要颜色附上 `NSWindow.userTabbingPreference.label`；读它要 AppKit 的 `NSUserDefaults`，SubText 没有绑定 objc2。选择本身照常生效（§22.58）。 |
 | 不透明度滑块没有刻度 | 上游轨道下有 0.1 步长的刻度；gpui-component 的 `Slider` 没有刻度槽。宽度已对齐上游的 260 pt 上限（Appearance 面板用 7.5 rem 标签列，§22.56）；精确值也可走 64 pt 的百分比输入框。 |
 | 书写方向与竖排布局不可设置 | 上游分别设 `NSTextView.baseWritingDirection` 与 `NSLayoutManager.TextLayoutOrientation.vertical`。GPUI 的 bidi shaping 只按字符排列，没有段落基准方向；排版只有横向。菜单与工具栏项保留，触发时说明原因（§22.54）。 |

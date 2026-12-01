@@ -35,6 +35,7 @@ pub mod bridge;
 pub mod color_sheet;
 pub mod column_editor_sheet;
 pub mod command_bar;
+pub mod command_line_tool;
 pub mod console;
 pub mod count_panel;
 pub mod dialog_escape;
