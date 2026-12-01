@@ -4988,15 +4988,55 @@ tooltip 上，和上游把 `message` 交给 `.help()` 一样。
 「按下 = 已锁定」。SubText 原来传 `on = editable`，正好反了；现在传
 `on = !editable`，tooltip 仍按可编辑与否选文案。
 
-**验证**：`command_line` 11 个单测（选项全解析、`--goto` 缺省补齐、`--goto`
+**验证**：`command_line` 12 个单测（选项全解析、`--goto` 缺省补齐、`--goto`
 与 `-l`/`-c` 冲突、带冒号文件名、`-` 是 stdin、值可以是负数、坏值被拒、
-`-v`/`-h` 被识别、stdin 三种情形、`USAGE` 覆盖每个选项）；
-`textops::fuzzy_location` 的向量照抄上游 Swift 测试夹具；3 个 UI 测试
+`-v`/`-h` 被识别、stdin 三种情形、非 UTF-8 管道被拒、`USAGE` 覆盖每个选项）；
+`textops::fuzzy_location` 的向量照抄上游 Swift 测试夹具；5 个 UI 测试
 （`prevent_editing_applies_to_one_document_at_a_time`、
 `a_launch_applies_its_read_only_syntax_and_jump`、
+`a_launch_applies_its_options_to_every_file_it_opened`、
+`a_launch_skips_a_folder_it_cannot_open`、
 `a_launch_opens_piped_text_and_one_blank_document`），
 另有 `menu_contract` 的 `the_editable_item_is_titled_by_the_document`。
-`tools/check.sh` 全绿（86 个 UI 测试）。
+`tools/check.sh` 全绿（88 个 UI 测试）。
+
+### 22.70 命令行跟着上游 7.2.0 收紧了三处
+
+上游 7.2.0（`.refs/CotEditor` 的 `c57f1c3`）把 `cot` 改了几处细节，这里逐个跟上。
+
+**`--goto` 从右吃数字，而不是两次 `rsplit`。** 上游 `b7d1af4` 的写法是
+`parts = value.split(":")` 然后 `while len(parts) > 1 and len(numbers) < 2 and
+re.fullmatch(r"-?[0-9]+", parts[-1])` 逐个 `pop`，最后 `path = ":".join(parts)`。
+旧实现用两次 `rsplit_once(':') + parse::<i64>()`，在 `x:1:2:3` 这类输入上把
+`x:1` 当路径、把 `2` 当行号——数字吃了三个而不是两个。新的
+`parse_goto`（`crates/subtext-app/src/command_line.rs`）照抄上游的形状：
+`is_integer` 只认 `-?d+`（`+3` 是文件名，因为 Python 的 `re` 也只认负号），
+最多吃两个，剩下的 `join(":")` 就是路径。
+
+**非 UTF-8 的管道被拒，而不是变成空文档。** 上游 `8e10e22` 用
+`sys.stdin.buffer.read().decode('utf-8')`，`UnicodeDecodeError` 时打
+`Error: Standard input must be UTF-8 text.` 并 `exit(1)`。这里把
+`read_standard_input` 的读取闭包改成返回 `std::io::Result<String>`，
+`main` 在 `InvalidData` 时打同一句（`subtext: Standard input must be UTF-8
+text.`）并退出 1；其它 IO 失败说 `could not read standard input`，不冒充编码
+错误。
+
+**文档选项跳过目录，而且只作用于这次启动打开的文档。** 上游 `91a4011` 的
+`folder_indexes` / `document_indexes` 让 `--readonly`、`--syntax` 与跳转都绕开
+文件夹。SubText 里目录本来就不会变成文档（`Document::open` 失败只报状态），
+但 `apply_launch` 原先用 `documents.len()` 当 `document_count`，会把会话恢复
+出来的旧文档也算进来。现在先收集「这次启动带来的、带路径的文档下标」
+`owned`（没有文件名时为空，`stdin`/`-n` 再把新建的那篇 push 进去），
+`--readonly` 与 `--syntax` 逐个作用其上；`--goto` 在 `owned` 为空且确实点名了
+文件时不动（对应上游 `document_indexes or not args.files`）。`--syntax` 也
+从「只改当前文档」改成循环，与脚本的 `for index in document_indexes` 一致；
+为此 `set_syntax` 拆出按索引的 `set_syntax_of`。
+
+**字号上限提到 6。** 上游 `1e72c13` 把 `scrollView.maxMagnification` 设成 6；
+`NSTextView.scale` 的 setter 会 `clamped(to: minMagnification...maxMagnification)`，
+所以 `Bigger Font` 与捏合都停在那里。SubText 的 `scale_font` 原来硬编码
+`clamp(0.25, 4.0)`，现在用具名常量 `MIN_FONT_SCALE` / `MAX_FONT_SCALE`
+（`crates/subtext-app/src/workspace.rs` 顶部）并改成 6.0。
 
 ---
 

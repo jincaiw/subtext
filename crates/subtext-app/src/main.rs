@@ -46,10 +46,24 @@ fn main() {
     }
     // A pipe is a document too: `echo text | subtext` opens it, and so does
     // `subtext -`. The rule is the script's, so it lives beside the parser.
-    let launch = subtext_app::command_line::read_standard_input(
+    let launch = match subtext_app::command_line::read_standard_input(
         launch,
         std::io::stdin().is_terminal(),
-        || std::io::read_to_string(std::io::stdin()).unwrap_or_default(),
-    );
+        || std::io::read_to_string(std::io::stdin()),
+    ) {
+        Ok(launch) => launch,
+        Err(error) => {
+            // The script's own words for the case it handles, because a
+            // pipeline written against CotEditor should read the same here. A
+            // read that failed for another reason says so instead of blaming
+            // the encoding.
+            if error.kind() == std::io::ErrorKind::InvalidData {
+                eprintln!("subtext: Standard input must be UTF-8 text.");
+            } else {
+                eprintln!("subtext: could not read standard input: {error}");
+            }
+            std::process::exit(1);
+        }
+    };
     subtext_app::run(launch);
 }

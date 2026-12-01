@@ -276,6 +276,15 @@ const INSTANCE_HIGHLIGHT_LIMIT: usize = 5000;
 /// A selected string longer than this is not treated as an instance needle.
 const INSTANCE_SELECTION_LIMIT: usize = 200;
 
+/// The zoom range of the editor, as upstream's scroll view declares it.
+///
+/// AppKit clamps `NSTextView.scale` to `minMagnification...maxMagnification`
+/// of its enclosing scroll view; CotEditor sets the ceiling to 6 in 7.2.0
+/// (`scrollView.maxMagnification = 6`) and leaves the floor at AppKit's 0.25.
+/// A pinch and *Bigger Font* both land in this range.
+const MIN_FONT_SCALE: f32 = 0.25;
+const MAX_FONT_SCALE: f32 = 6.0;
+
 /// How large a buffer can be before the navigation bar stops extracting its
 /// outline inside a frame.
 ///
@@ -6241,8 +6250,22 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // How many documents this launch owns: the script's `document_count`.
-        let mut owned = self.documents.len();
+        // Which documents this launch owns: the script's `document_count`, minus
+        // the folders it skips. A folder never becomes a document here either —
+        // `Document::open` fails on one and only the error message is shown — so
+        // the documents carrying a path are exactly this launch's files, and the
+        // blank tab the constructor falls back to is not one.
+        //
+        // With no file named the list starts empty: a window restored from the
+        // session holds documents this launch did not make, and the script
+        // leaves those alone. Piped text and `--new` add their document below.
+        let mut owned: Vec<usize> = if launch.files.is_empty() {
+            Vec::new()
+        } else {
+            (0..self.documents.len())
+                .filter(|index| self.documents[*index].document.path().is_some())
+                .collect()
+        };
 
         if let Some(text) = launch.stdin.clone() {
             // The script's `make new document` + `set contents`, with the caret
@@ -6254,18 +6277,21 @@ impl Workspace {
                 .unwrap_or_else(|| self.syntaxes.plain_text().name.clone());
             self.new_document_with(&text, &syntax_name, window, cx);
             self.set_selection(0..0, cx);
-            owned += 1;
+            owned.push(self.documents.len() - 1);
         } else if launch.new_document && self.documents.is_empty() {
             // `--new` with no file: one blank document. A window that already
             // has one (the *CreateNewDocument* startup option) keeps it — the
             // script would make a second, but two blank tabs on `subtext -n` is
             // not what the option is for.
             self.new_document(window, cx);
-            owned = self.documents.len();
+            owned.push(self.documents.len() - 1);
         }
 
         if launch.readonly {
-            for document in self.documents.iter_mut().take(owned) {
+            for index in &owned {
+                let Some(document) = self.documents.get_mut(*index) else {
+                    continue;
+                };
                 document.editable = false;
                 let editors: Vec<_> = document.editors().cloned().collect();
                 for editor in editors {
@@ -6276,13 +6302,22 @@ impl Workspace {
 
         if let Some(name) = launch.syntax.clone() {
             if self.syntaxes.by_name(&name).is_some() {
-                self.set_syntax(&name, window, cx);
+                // One syntax for every document this launch opened, the way the
+                // script loops over `document_indexes`. The active document is
+                // last so the status line and the menus end up describing it.
+                for index in &owned {
+                    self.set_syntax_of(*index, &name, cx);
+                }
             } else {
                 self.notice(localization::tf("Unknown syntax: {}", &[&name]), cx);
             }
         }
 
-        if let Some((line, column)) = launch.goto {
+        // The script jumps into the frontmost document, which is the last file
+        // it opened — unless every named path was a folder and nothing else came
+        // with it, in which case there is no document of this launch to jump in.
+        let jumpable = !owned.is_empty() || launch.files.is_empty();
+        if let Some((line, column)) = launch.goto.filter(|_| jumpable) {
             let Some(text) = self.active_text(cx) else {
                 return;
             };
@@ -6299,7 +6334,16 @@ impl Workspace {
     }
 
     pub fn set_syntax(&mut self, name: &str, _window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = self.documents.get_mut(self.active) else {
+        self.set_syntax_of(self.active, name, cx);
+    }
+
+    /// Give one document a syntax, by index.
+    ///
+    /// The command line applies `--syntax` to each document it opened, the way
+    /// the script does, so the work has to be addressable by document rather
+    /// than only by "the active one".
+    fn set_syntax_of(&mut self, index: usize, name: &str, cx: &mut Context<Self>) {
+        let Some(document) = self.documents.get_mut(index) else {
             return;
         };
         document.syntax = SharedString::from(name.to_string());
@@ -6403,7 +6447,8 @@ impl Workspace {
 
     /// `Format ▸ Bigger Font` / `Smaller Font`, as upstream's
     /// `EditorTextView+Scaling` applies them: ×1.1 or ÷1.1 on this window's
-    /// scale, clamped to the magnification range AppKit's scroll view allows.
+    /// scale, clamped to the magnification range AppKit's scroll view allows,
+    /// see [`MIN_FONT_SCALE`] and [`MAX_FONT_SCALE`].
     pub fn scale_font(&mut self, factor: f32, cx: &mut Context<Self>) {
         let Some(base) = self
             .documents
@@ -6415,7 +6460,7 @@ impl Workspace {
         let Some(document) = self.documents.get_mut(self.active) else {
             return;
         };
-        document.font_scale = (document.font_scale * factor).clamp(0.25, 4.0);
+        document.font_scale = (document.font_scale * factor).clamp(MIN_FONT_SCALE, MAX_FONT_SCALE);
         // The status bar reports the size actually drawn, which is what the
         // user is looking at — not the multiple the scale is stored as.
         let effective = base * document.font_scale;

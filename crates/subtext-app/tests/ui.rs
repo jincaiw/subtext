@@ -2599,12 +2599,13 @@ fn a_launch_applies_its_read_only_syntax_and_jump(cx: &mut TestAppContext) {
     let path = dir.join("script.md");
     std::fs::write(&path, "# one\n\n# two\n\n# three\n").expect("write the test document");
 
-    let (window, workspace) = open_workspace_at_launch(cx, vec![path]);
+    let (window, workspace) = open_workspace_at_launch(cx, vec![path.clone()]);
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         workspace.update(cx, |workspace, cx| {
             workspace.apply_launch(
                 &subtext_app::command_line::Launch {
+                    files: vec![path.clone()],
                     readonly: true,
                     syntax: Some("Markdown".to_string()),
                     goto: Some((3, 1)),
@@ -2634,6 +2635,112 @@ fn a_launch_applies_its_read_only_syntax_and_jump(cx: &mut TestAppContext) {
         caret,
         Some(8),
         "line 3 column 1 is the second character of \"# two\""
+    );
+}
+
+/// `--readonly` and `--syntax` reach every file the launch opened, not just the
+/// frontmost one — the script loops over its own `document_indexes`.
+#[gpui_kit::test]
+fn a_launch_applies_its_options_to_every_file_it_opened(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join("subtext-ui-tests-launch-every-file");
+    std::fs::create_dir_all(&dir).expect("create the test folder");
+    let first = dir.join("first.md");
+    let second = dir.join("second.md");
+    std::fs::write(&first, "alpha\n").expect("write the first document");
+    std::fs::write(&second, "beta\n").expect("write the second document");
+
+    let (window, workspace) = open_workspace_at_launch(cx, vec![first.clone(), second.clone()]);
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.apply_launch(
+                &subtext_app::command_line::Launch {
+                    files: vec![first.clone(), second.clone()],
+                    readonly: true,
+                    syntax: Some("Markdown".to_string()),
+                    ..Default::default()
+                },
+                window,
+                cx,
+            );
+        });
+        window.render_frame(cx);
+    })
+    .expect("apply the launch options");
+    cx.run_until_parked();
+
+    // Walk the two tabs the way a user would: each one on its own has to carry
+    // the launch's options.
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        seen.push(workspace.read_with(cx, |workspace, _| {
+            (workspace.active_editable(), workspace.active_syntax_name())
+        }));
+        cx.update_window(window, |_, window, cx| {
+            workspace.update(cx, |workspace, cx| workspace.next_tab(true, window, cx));
+            window.render_frame(cx);
+        })
+        .expect("walk to the next tab");
+        cx.run_until_parked();
+    }
+    assert_eq!(
+        seen,
+        vec![
+            (false, Some("Markdown".to_string())),
+            (false, Some("Markdown".to_string())),
+        ],
+        "both files are read-only and both took the syntax"
+    );
+}
+
+/// A folder named on the command line is not a document, so the options aimed
+/// at documents skip it and the window keeps whatever the startup option left.
+#[gpui_kit::test]
+fn a_launch_skips_a_folder_it_cannot_open(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join("subtext-ui-tests-launch-folder");
+    std::fs::create_dir_all(&dir).expect("create the test folder");
+
+    let (window, workspace) = open_workspace_at_launch(cx, vec![dir.clone()]);
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.apply_launch(
+                &subtext_app::command_line::Launch {
+                    files: vec![dir.clone()],
+                    readonly: true,
+                    syntax: Some("Markdown".to_string()),
+                    goto: Some((2, 0)),
+                    ..Default::default()
+                },
+                window,
+                cx,
+            );
+        });
+        window.render_frame(cx);
+    })
+    .expect("apply the launch options");
+    cx.run_until_parked();
+
+    let (editable, syntax, caret) = workspace.read_with(cx, |workspace, cx| {
+        let syntax = workspace.active_syntax_name();
+        let caret = workspace
+            .active_editor()
+            .map(|editor| editor.read(cx).selected_range().start);
+        (workspace.active_editable(), syntax, caret)
+    });
+    assert!(
+        editable,
+        "the fallback tab is not a document this launch opened"
+    );
+    assert_ne!(
+        syntax.as_deref(),
+        Some("Markdown"),
+        "a folder does not take the launch's syntax"
+    );
+    assert_eq!(
+        caret,
+        Some(0),
+        "nothing jumped in a document that is not there"
     );
 }
 

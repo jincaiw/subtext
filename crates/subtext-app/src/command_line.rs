@@ -198,18 +198,22 @@ pub fn parse(arguments: &[String]) -> Result<Launch, ParseError> {
 /// means nothing was piped in; anything else is a pipe and becomes a document.
 /// `is_terminal` is passed in rather than read here so the rule can be checked
 /// without one.
+///
+/// The read is fallible because the script refuses a pipe that is not UTF-8
+/// instead of opening an empty document: bytes that are not text are a mistake
+/// in the caller's pipeline, not a file with no content.
 pub fn read_standard_input(
     mut launch: Launch,
     is_terminal: bool,
-    read: impl FnOnce() -> String,
-) -> Launch {
+    read: impl FnOnce() -> std::io::Result<String>,
+) -> std::io::Result<Launch> {
     if launch.files.iter().any(|path| path.as_os_str() == "-") {
         launch.files.retain(|path| path.as_os_str() != "-");
-        launch.stdin = Some(read());
+        launch.stdin = Some(read()?);
     } else if launch.files.is_empty() && !is_terminal {
-        launch.stdin = Some(read());
+        launch.stdin = Some(read()?);
     }
-    launch
+    Ok(launch)
 }
 
 /// A number, in the script's spelling: an optional sign and digits.
@@ -222,25 +226,39 @@ fn number(option: &'static str, raw: &str) -> Result<i64, ParseError> {
         })
 }
 
-/// FILE[:LINE[:COLUMN]], read from the right so a colon in the path survives.
+/// Whether a part is a whole number in the script's spelling: an optional
+/// minus sign and digits. `+3` is a file name there, so it is one here too.
+fn is_integer(part: &str) -> bool {
+    let digits = part.strip_prefix('-').unwrap_or(part);
+    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// FILE[:LINE[:COLUMN]], with the numbers taken off the end.
 ///
-/// The script splits on colons from the right for the same reason: a Windows
-/// path begins with one, and a file name may contain one. A trailing part that
-/// is not a number is part of the file name, not a malformed line.
+/// A file name may contain colons — a Windows drive letter is one — so the
+/// numbers can only be the trailing parts that look like integers. Everything
+/// before them is the path, colons and all, and a trailing part that is not a
+/// number is part of the name rather than a malformed line.
 pub fn parse_goto(raw: &str) -> (PathBuf, Option<i64>, Option<i64>) {
-    // From the right: column first, then line. Whatever is left is the path.
-    let Some((rest, last)) = raw.rsplit_once(':') else {
-        return (PathBuf::from(raw), None, None);
-    };
-    let Ok(last_number) = last.parse::<i64>() else {
-        return (PathBuf::from(raw), None, None);
-    };
-    match rest.rsplit_once(':') {
-        Some((path, middle)) if middle.parse::<i64>().is_ok() => {
-            (PathBuf::from(path), middle.parse().ok(), Some(last_number))
+    let mut parts: Vec<&str> = raw.split(':').collect();
+    let mut numbers: Vec<i64> = Vec::new();
+    // At most two, and never the whole string: a path needs something left.
+    while parts.len() > 1 && numbers.len() < 2 {
+        let Some(last) = parts.last() else { break };
+        if !is_integer(last) {
+            break;
         }
-        // One number: it is the line.
-        _ => (PathBuf::from(rest), Some(last_number), None),
+        let Ok(number) = last.parse::<i64>() else {
+            break;
+        };
+        parts.pop();
+        numbers.insert(0, number);
+    }
+    let path = PathBuf::from(parts.join(":"));
+    match numbers.as_slice() {
+        [line, column] => (path, Some(*line), Some(*column)),
+        [line] => (path, Some(*line), None),
+        _ => (path, None, None),
     }
 }
 
@@ -270,7 +288,9 @@ mod tests {
     /// attached.
     #[test]
     fn standard_input_becomes_a_document_when_the_script_says_so() {
-        let piped = |launch| read_standard_input(launch, false, || "piped".to_string());
+        let piped = |launch| {
+            read_standard_input(launch, false, || Ok("piped".to_string())).expect("a pipe")
+        };
 
         let dash = piped(parse(&arguments("-")).expect("a bare hyphen"));
         assert_eq!(dash.stdin.as_deref(), Some("piped"));
@@ -285,8 +305,23 @@ mod tests {
         assert_eq!(named.stdin, None);
         assert_eq!(named.files, vec![PathBuf::from("a.md")]);
 
-        let terminal = read_standard_input(Launch::default(), true, || unreachable!("not read"));
+        let terminal = read_standard_input(Launch::default(), true, || unreachable!("not read"))
+            .expect("a terminal");
         assert_eq!(terminal.stdin, None);
+    }
+
+    /// A pipe that is not UTF-8 is refused, the way the script refuses it: an
+    /// empty document would hide the mistake in the caller's pipeline.
+    #[test]
+    fn a_pipe_that_is_not_text_is_refused() {
+        let error = read_standard_input(Launch::default(), false, || {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "stream did not contain valid UTF-8",
+            ))
+        })
+        .expect_err("not text");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
     }
 
     /// The options the script takes are the options this takes.
@@ -363,6 +398,14 @@ mod tests {
         );
         // A file name that ends in something number-like but is not a number.
         assert_eq!(parse_goto("a:b:c"), (PathBuf::from("a:b:c"), None, None));
+        // At most two numbers are taken, so a third colon stays in the path.
+        assert_eq!(
+            parse_goto("x:1:2:3"),
+            (PathBuf::from("x:1"), Some(2), Some(3))
+        );
+        // Only a minus sign is a sign: "+3" is a file name.
+        assert_eq!(parse_goto("a:+3"), (PathBuf::from("a:+3"), None, None));
+        assert_eq!(parse_goto("a:-3"), (PathBuf::from("a"), Some(-3), None));
     }
 
     /// A bare - is a file position meaning standard input, not an option.
