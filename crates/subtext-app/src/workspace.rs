@@ -12257,6 +12257,10 @@ fn rgb_of(color: gpui_kit::Hsla) -> subtext_core::richtext::Rgb {
 /// pasteboard type the framework does not model, and it needs no automation
 /// permission of its own.
 fn put_rich_text_on_the_pasteboard(rtf: &str, plain: &str, cx: &mut App) -> std::io::Result<bool> {
+    // Only the macOS writer reads `rtf`; everywhere else the parameter is
+    // there for the callers to keep passing their one argument list.
+    #[cfg(not(target_os = "macos"))]
+    let _ = rtf;
     #[cfg(target_os = "macos")]
     {
         let path = std::env::temp_dir().join(format!("subtext-{}.rtf", std::process::id()));
