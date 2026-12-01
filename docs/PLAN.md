@@ -4916,6 +4916,13 @@ tooltip 上，和上游把 `message` 交给 `.help()` 一样。
 状态行的有无跟着它走，本机没有 `/usr/local/bin/subtext`，所以跑的是未安装分支）。
 `tools/check.sh` 全绿。
 
+**一个只有测试才会遇到的坑**：那个状态图标外面是个裸 `div`，而 gpui 的测试注册表
+只在元素 prepaint 时登记——`div` 不声明 `.test_support()` 就不进窗口的元素树。本机
+没装启动器时那行根本不画，测试照样过；直到 Windows CI 上 `target/debug/subtext.exe`
+真的在 `PATH` 里、行画出来了，`try_find` 才返回 `None` 而期望是 `true`。加上
+`.test_support()` 后两个分支都能观察：本地把 `target/debug` 放进 `PATH` 跑一次
+（已安装分支）与不放入跑一次（未安装分支）都通过。
+
 ### 22.69 命令行认全了 cot 的开关，只读变成了每篇文档的事
 
 上游的 `cot` 是一个 Python 脚本（`CotEditor/Resources/cot`），它做的事分两步：

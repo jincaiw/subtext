@@ -4082,6 +4082,11 @@ fn command_line_status(tool: &CommandLineTool, cx: &App) -> AnyElement {
                         cx.new(|_| Tooltip::new(localization::t(message))).into()
                     })
                 })
+                // A plain div is not in the window tree for tests unless it
+                // says so; without this the test can only ever observe the
+                // absent state, which is what a machine with no launcher
+                // happens to produce.
+                .test_support()
                 .child(Icon::new(icon).xsmall().text_color(tint)),
         )
         .child(
