@@ -34,3 +34,5 @@ macOS arm64/x86_64（dmg+zip）、Linux x86_64（AppImage/deb/rpm/tar.gz）、Wi
   第三方声明核对。
 - 新增测试：`word_commands_carry_word_actions`（词命令映射到真词动作）、
   面板覆盖全部绑定命令的断言。
+- Release 全 job 成功（Linux/Windows/macOS×2 + Check + Publish），CI 三平台全绿；
+  全部 **9 个**产物的 GitHub 资产 SHA-256 digest 与 `SHA256SUMS` 逐一比对一致。
