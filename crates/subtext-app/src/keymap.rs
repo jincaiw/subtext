@@ -3164,7 +3164,11 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
         defaults: if cfg!(target_os = "macos") {
             &["alt-backspace"]
         } else {
-            &["ctrl-backspace"]
+            // The framework binds Ctrl+Backspace for it on these platforms,
+            // but Ctrl+W is New in the translated menu — and the framework
+            // binding carries the `Input` context anyway, so this row has
+            // nothing to add: the command stays listed and customizable.
+            &[]
         },
     },
     TextBinding {
@@ -3173,7 +3177,9 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
         defaults: if cfg!(target_os = "macos") {
             &["alt-delete"]
         } else {
-            &["ctrl-delete"]
+            // See Delete Word Backward: the framework already binds it, and
+            // the translated menu holds the chord.
+            &[]
         },
     },
     TextBinding {
