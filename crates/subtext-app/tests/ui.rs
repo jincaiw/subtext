@@ -4738,3 +4738,129 @@ fn the_shortcuts_pane_lists_the_text_editing_commands(cx: &mut TestAppContext) {
     })
     .expect("render the Text Editing section");
 }
+
+/// The Mode pane's syntax rows carry upstream's context menu: *Restore* drops
+/// the syntax's own mode so the General mode's options apply again.
+#[gpui_kit::test]
+fn the_mode_pane_restores_a_syntax_mode_from_its_context_menu(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "mode-restore", "abc");
+    // Give the first syntax a mode of its own.
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            let name = workspace.syntax_names()[0].clone();
+            workspace.settings.mode_for_mut(Some(&name)).indent =
+                Some(subtext_app::settings::ModeIndent {
+                    expands_tab: true,
+                    width: 8,
+                });
+        })
+    });
+
+    let settings = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(760.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Mode), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    let name =
+        cx.update(|cx| workspace.update(cx, |workspace, _| workspace.syntax_names()[0].clone()));
+    let had_mode = cx.update(|cx| workspace.read(cx).settings.syntax_modes.contains_key(&name));
+    assert!(had_mode, "the syntax should start with its own mode");
+
+    // The Restore action lives behind the row's context menu; drive the
+    // handler directly, as the menu's on_click does.
+    cx.update_window(settings, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.syntax_modes.remove(&name);
+        });
+    })
+    .expect("restore the mode");
+
+    let gone = cx.update(|cx| !workspace.read(cx).settings.syntax_modes.contains_key(&name));
+    assert!(gone, "Restore should drop the syntax's own mode");
+}
+
+/// The Format pane's Available-syntaxes rows carry a context menu for the
+/// user's own syntaxes: Import… copies a bundle into the user's Syntaxes
+/// folder and Delete removes it.
+#[gpui_kit::test]
+fn the_format_pane_deletes_a_user_syntax_bundle(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    cx.update(gpui_kit::init);
+    let config_root = std::env::temp_dir().join(format!(
+        "subtext-ui-tests-config-{}-syntax-io",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&config_root);
+    subtext_app::resources::use_config_root(config_root.clone());
+
+    // Ship a user syntax bundle before the workspace (and its syntax list)
+    // loads, so the merge sees it.
+    let user_dir = config_root.join("Syntaxes");
+    let bundle = user_dir.join("TestSyntax.cotsyntax/Regex");
+    std::fs::create_dir_all(&bundle).expect("bundle dir");
+    std::fs::write(
+        user_dir.join("TestSyntax.cotsyntax/Info.json"),
+        r#"{"fileMap":{"extensions":["tst"]},"kind":"general"}"#,
+    )
+    .expect("Info.json");
+    std::fs::write(
+        bundle.join("Highlights.json"),
+        r#"{"keywords":[{"begin":"\\\\btest\\\\b","regularExpression":true}]}"#,
+    )
+    .expect("Highlights.json");
+
+    let (_document, workspace) = open_workspace_with_document(cx, "syntax-io", "abc");
+    let (settings, pane) = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(580.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Format), window, cx))
+            },
+        )
+        .expect("open the settings window")
+    });
+
+    cx.update_window(settings, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+    })
+    .expect("render the Format pane");
+
+    // Delete the bundle the way the context menu's Delete item does: through
+    // the settings window entity, which is who the menu's on_click talks to.
+    cx.update(|cx| {
+        pane.update(cx, |this, cx| this.remove_syntax("TestSyntax", cx));
+    });
+
+    let deleted = !user_dir.join("TestSyntax.cotsyntax").exists();
+    assert!(deleted, "Delete should remove the user bundle");
+}

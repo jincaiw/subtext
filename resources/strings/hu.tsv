@@ -1,0 +1,471 @@
+2	2
+4	4
+8	8
+About Scripting	A szkriptelésről
+Add	Hozzáadás
+Add a space to comment delimiters	Szóköz hozzáadása a megjegyzésjelekhez
+Advanced Character Count…	Részletes karakterszámlálás…
+All	Összes
+Allow Editing	Szerkesztés engedélyezése
+Always	Mindig
+Antialias	Élsimítás
+Antialias text	Élsimítás
+Appearance	Megjelenés
+Appearance:	Megjelenés:
+AppleScript Dictionary	AppleScript-szótár
+Ask how to update	Rákérdezés a teendőre
+Auto	Autom.
+Automatically	Autom.
+Automatically indent while typing	Automatikus behúzás gépelés közben
+Automatically trim trailing whitespace	Sorvégi térközök automatikus eltávolítása
+Available syntaxes:	Elérhető szintaxisok:
+Bigger	Nagyobb
+Block Comment	Blokkmegjegyzés
+Braces	Kapcsos zárójelek
+Brackets	Szögletes zárójelek
+Bring All to Front	Összes előtérbe hozása
+Cancel	Mégsem
+Capitalize	Nagy kezdőbetűk
+Change background color	Háttérszín módosítása
+Character count	Karakterek száma
+Comment Out	Megjegyzéssé alakítás
+Characters	Karakterek
+Check Document Now	Dokumentum ellenőrzése most
+Check for updates automatically	Frissítések automatikus keresése
+Check grammar with spelling	Nyelvtan ellenőrzése a helyesírással együtt
+Check Grammar With Spelling	Nyelvtan ellenőrzése a helyesírással együtt
+Check spelling while typing	Helyesírás ellenőrzése gépelés közben
+Check Spelling While Typing	Helyesírás ellenőrzése gépelés közben
+Clear Menu	Menü törlése
+Close	Bezárás
+Close Split Editor	Osztott szerkesztő bezárása
+Command	Parancs
+Comment	Megjegyzéssé alakítás
+Comment:	Megjegyzés:
+Complete	Kiegészítés
+Completion:	Kiegészítés:
+Console	Konzol
+Content parse:	Tartalomelemzés:
+Convert Alphanumeric Text to Full Width	Alfanumerikus szöveg átalakítása teljes szélességűre
+Convert Alphanumeric Text to Half Width	Alfanumerikus szöveg átalakítása fél szélességűre
+Convert Indentation to Spaces	Behúzás átalakítása szóközökké
+Convert Indentation to Tabs	Behúzás átalakítása tabulátorokká
+Convert to Full Width	Átalakítás teljes szélességűre
+Convert to Half Width	Átalakítás fél szélességűre
+Copy	Megkettőzés
+Copy as Rich Text	Másolás Rich Textként
+Copy File Path	Fájl útvonalának másolása
+Correct spelling automatically	Helyesírás automatikus javítása
+Correct Spelling Automatically	Helyesírás automatikus javítása
+Create Issue Report	Hibajelentés létrehozása
+Create New Document	Új dokumentum létrehozása
+Current column	Aktuális oszlop
+Current line	Aktuális sor
+Current line:	Aktuális sor:
+Customize Encodings List…	Kódolási lista testreszabása…
+Customize Syntax Menu…	Szintaxis menü testreszabása…
+Customize Toolbar…	Eszközsor testreszabása…
+Customized Syntaxes	Testreszabott szintaxisok
+Custom…	Egyéni…
+Cut	Kivágás
+Dark	Sötét
+Default line endings:	Alapértelmezett sorvég:
+Default syntax:	Alapértelmezett szintaxis:
+Default text encoding:	Alapértelmezett szövegkódolás:
+Delay:	Késleltetés:
+Delete	Törlés
+Delete Duplicates	Ismétlődések törlése
+Delete Line	Sor törlése
+Description	Leírás
+Detect indent style on document opening	Behúzásstílus felismerése a dokumentum megnyitásakor
+Dialog warnings:	Figyelmeztetések:
+Direction	Irány
+Do Nothing	Nincs művelet
+Document Inspector	Dokumentumvizsgáló
+Document save:	Dokumentum mentése:
+Done	Kész
+Don’t Save	Mentés mellőzése
+Double Quotes	Kettős idézőjelek
+Duplicate Line	Sor megkettőzése
+Edit	Szerkesztés
+Edit Color Code…	Színkód szerkesztése…
+Edit List…	Lista szerkesztése…
+Edit Snippets…	Kódrészletek szerkesztése…
+Editor opacity:	Szerkesztő átlátszatlansága:
+Enable Auto Save with Versions	Automatikus mentés verziókkal
+Encoding priorities:	Kódolások sorrendje:
+Enter Full Screen	Váltás teljes képernyőre
+Export…	Exportálás…
+Extensions	Kiterjesztések
+File	Fájl
+File Browser	Fájlböngésző
+File Drop	Fájl behúzása
+File extensions of dropped file (comma-separated).	A behúzott fájlok kiterjesztései (vesszővel elválasztva).
+Find	Keresés
+Find All	Összes keresése
+Find Next	Következő keresése
+Find Previous	Előző keresése
+Find…	Keresés…
+Folder Find	Keresés a mappában
+Font	Betűtípus
+Font Type	Betűtípus fajtája
+Font:	Betűtípus:
+Fonts	Betűtípus
+Format	Formátum
+General	Általános
+Go to Line…	Ugrás sorra…
+Height	Magasság
+Help	Súgó
+Hide invisible characters	Láthatatlan karakterek elrejtése
+Hide Others	Többi elrejtése
+Hide Inspector	Vizsgáló elrejtése
+Hide the inspector	Vizsgáló elrejtése
+Hide Sidebar	Oldalsáv elrejtése
+Hide the sidebar	Oldalsáv elrejtése
+Hide Toolbar	Eszközsor elrejtése
+Highlight All	Összes kiemelése
+Highlight instances of selected text	A kijelölt szöveg előfordulásainak kiemelése
+Highlight matching braces	Egymáshoz tartozó zárójelek kiemelése
+Horizontal	Vízszintes
+Image File	Képfájl
+Import…	Importálás…
+Including whitespace-only lines	A csak térközökből álló sorokban is
+Indent	Behúzás
+Indent Guides	Behúzási segédvonalak
+Indent guides	Behúzási segédvonalak
+Indent selection with Tab key	Kijelölés behúzása a Tab billentyűvel
+Indent width:	Behúzás szélessége:
+Indent wrapped lines by	Új sorba tört sorok behúzása:
+Indentation	Behúzás
+Indentation:	Behúzás:
+Inline Comment	Sormegjegyzés
+Insert Backslash	Fordított perjel beszúrása
+Insert by Unicode Code Point…	Beszúrás Unicode-kódpont alapján…
+Insert comment delimiters after indent	Megjegyzésjelek beszúrása a behúzás után
+Insert from iPhone or iPad	Beszúrás iPhone-ról vagy iPadről
+Insert Snippet	Kódrészlet beszúrása
+Insert Variable	Változó beszúrása
+Insert Yen Mark	Jenjel beszúrása
+Insertion format:	Beszúrási formátum:
+Inspect Character	Karakter vizsgálata
+Inspector	Vizsgáló
+Integration	Integráció
+Invisible characters	Láthatatlan karakterek
+Invisibles	Láthatatlan karakterek
+Join Lines	Sorok összevonása
+Jump to Selection	Ugrás a kijelölésre
+Keep on Top	Mindig legfelül
+Key	Billentyű
+Left to right	Balról jobbra
+Left to Right	Balról jobbra
+Ligatures	Ligatúrák
+Light	Világos
+Line	Sorok
+Line count	Sorok száma
+Line ending	Sorvég
+Line Endings	Sorvég
+Line height:	Sormagasság:
+Line numbers	Sorszámok
+Line Wrapping	Sorok tördelése
+Line wrapping:	Sortörés:
+Lines	Sorok
+Link URLs in document	URL-ek linkekké alakítása a dokumentumban
+Location	Pozíció
+Main Menu	Főmenü
+Make Lower Case	Kisbetűssé alakítás
+Make Upper Case	Nagybetűssé alakítás
+Manage Multiple Replace…	Többszörös cserék kezelése…
+Manage Warnings…	Figyelmeztetések kezelése…
+Match the system	Rendszer szerint
+Minimize	Kis méret
+Mode	Mintázat
+Monospaced	Rögzített szélességű
+Monospaced font:	Rögzített szélességű betűtípus:
+Move Down	Áthelyezés lefelé
+Move Focus to Next Editor	Ugrás a következő szerkesztőre
+Move Focus to Previous Editor	Ugrás az előző szerkesztőre
+Move Up	Áthelyezés felfelé
+Multiple Replace	Többszörös csere
+Name	Név
+Never	Soha
+New	Új
+New Document	Új dokumentum
+New Tab	Új lap
+New Window	Új ablak
+None	Nincs
+Not found	Nem található
+OK	OK
+On startup:	Indításkor:
+Opaque	Átlátszatlan
+Open documents in tabs:	Dokumentumok megnyitása lapokon:
+Open Outline Menu	Vázlatmenü megnyitása
+Open Recent	Legutóbbi megnyitása
+Open…	Megnyitás…
+Orientation	Tájolás
+Other control characters	Egyéb vezérlőkarakterek
+Other whitespace	Egyéb térközök
+Outline	Vázlat
+Overscroll:	Túlgörgetés:
+Page guide at column:	Oldalhatár ennél az oszlopnál:
+Page Setup…	Oldalbeállítás…
+Parentheses	Kerek zárójelek
+Paste	Beillesztés
+Paste Exactly	Pontos beillesztés
+Prevent Editing	Szerkesztés tiltása
+Print…	Nyomtatás…
+Redo	Ismétlés
+Refer to encoding declaration in document	A dokumentumban megadott kódolás követése
+Release Notes	Kiadási megjegyzések
+Reload All Syntaxes	Összes szintaxis újratöltése
+Remove Highlights	Kiemelések eltávolítása
+Reopen windows from last session	Az előző munkamenet ablakainak újbóli megnyitása
+Replace	Csere
+Replace All	Összes cseréje
+Replace and Find Next	Csere és következő keresése
+Replace Dashes	Kötőjelek cseréje
+Replace Quotes	Idézőjelek cseréje
+Replace Text	Szöveg cseréje
+Report Issue	Hiba jelentése
+Reset Syntax Analysis	Szintaxiselemzés alaphelyzetbe állítása
+Reset to Default	Visszaállítás alapértelmezettre
+Respect System Setting	Rendszerbeállítás követése
+Reverse	Megfordítás
+Revert to Saved	Visszatérés a mentett állapotra
+Right to left	Jobbról balra
+Right to Left	Jobbról balra
+Save	Mentés
+Save As…	Mentés mint…
+Script	Szkript
+Select	Kijelölés
+Select All	Összes kijelölése
+Separator	Elválasztó
+Select All Find Matches	Összes találat kijelölése
+Select Column Down	Oszlop kijelölése lefelé
+Select Column Up	Oszlop kijelölése felfelé
+Select Enclosing Symbols	Körülvevő jelek kijelölése
+Select Line	Sor kijelölése
+Select Next Outline Item	Következő vázlatelem kijelölése
+Select Previous Outline Item	Előző vázlatelem kijelölése
+Select Word	Szó kijelölése
+Services	Szolgáltatások
+Settings	Beállítások
+Settings import & export:	Beállítások importálása és exportálása:
+Settings…	Beállítások…
+Share…	Megosztás…
+Shift Left	Behúzás csökkentése
+Shift Right	Behúzás növelése
+Shortcuts	Billentyűk
+Show All	Összes megjelenítése
+Show File Mapping Conflicts	Fájltársítási ütközések megjelenítése
+Show Fonts	Betűtípusok megjelenítése
+Show in Finder	Megjelenítés a Finderben
+Show Indent Guides	Behúzási segédvonalak megjelenítése
+Show Inspector	Vizsgáló megjelenítése
+Show invisible characters	Láthatatlan karakterek megjelenítése
+Show Invisibles	Láthatatlan karakterek megjelenítése
+Show Line Numbers	Sorszámok megjelenítése
+Show Navigation Bar	Navigációs sáv megjelenítése
+Show Open Dialog	A Megnyitás ablak megjelenítése
+Show Page Guide	Oldalhatár megjelenítése
+Show Quick Actions…	Gyorsműveletek megjelenítése…
+Show Sidebar	Oldalsáv megjelenítése
+Show spelling and grammar	Helyesírás és nyelvtan megjelenítése
+Show Spelling and Grammar	Helyesírás és nyelvtan megjelenítése
+Show Status Bar	Állapotsor megjelenítése
+Show Substitutions	Helyettesítések megjelenítése
+Show Tab Bar	Lapsor megjelenítése
+Show the inspector	Vizsgáló megjelenítése
+Show the navigation bar	Navigációs sáv megjelenítése
+Show the sidebar	Oldalsáv megjelenítése
+Show:	Megjelenítés:
+Shuffle	Keverés
+Sidebar	Oldalsáv
+Single Quotes	Egyszeres idézőjelek
+Smaller	Kisebb
+Smart copy/paste	Intelligens másolás/beillesztés
+Smart Copy/Paste	Intelligens másolás/beillesztés
+Smart dashes	Intelligens kötőjelek
+Smart Dashes	Intelligens kötőjelek
+Smart quotes	Intelligens idézőjelek
+Smart Quotes	Intelligens idézőjelek
+Snippets	Kódrészletek
+Software update:	Szoftverfrissítés:
+Sort	Rendezés
+Sort by Pattern…	Rendezés minta szerint…
+Space	Szóközök
+Spaces	Szóközök
+Speech	Beszéd
+Spelling	Helyesírás
+Spelling and Grammar	Helyesírás és nyelvtan
+Spelling:	Helyesírás:
+Split Editor	Szerkesztő felosztása
+Split Selection by Lines	Kijelölés felosztása soronként
+Stack Editors Horizontally	Szerkesztők egymás alá rendezése
+Stack Editors Vertically	Szerkesztők egymás mellé rendezése
+Standard	Szabványos
+Standard font:	Szabványos betűtípus:
+Standard words	Szótári szavak
+Start Speaking	Beszéd indítása
+Status bar shows:	Megjelenítés az állapotsoron:
+Status bar:	Állapotsor:
+Stop Speaking	Beszéd leállítása
+Straighten Quotes	Átalakítás egyenes idézőjelekké
+Substitution:	Helyettesítés:
+Substitutions	Csere
+Suggest completions while typing	Kiegészítési javaslatok írás közben
+Surround Selection With	Kijelölés körülvétele
+Syntax	Szintaxisok
+Syntax in which this file drop setting is used.	Az a szintaxis, amelyben ez a beállítás érvényes.
+Tab	Tabulátorok
+Tab width	Tabulátorszélesség
+Tab Width	Tabulátorszélesség
+Tabs	Tabulátorok
+Text	Szöveg
+Text Encoding	Szövegkódolás
+Text File	Szövegfájl
+Text replacement	Szövegcsere
+Text Replacement	Szövegcsere
+Text Size	Szövegméret
+Text to be inserted by a command in the menu or by keyboard shortcut:	Menüparanccsal vagy billentyűparanccsal beszúrható szöveg:
+Text to be inserted by dropping files to the editor:	Fájlok szerkesztőbe húzásával beszúrható szöveg:
+Theme	Témák
+This syntax does not exist	Ez a szintaxis nem létezik
+This syntax is customized.	Ez a szintaxis testre van szabva.
+Tinted	Színezett
+To change a shortcut, click the key column, then type the new keys.	Bármelyik billentyűparancsot módosíthatja, ha a billentyűk oszlopába kattint, majd lenyomja az új billentyűket.
+To show invisible characters, set them in Window settings	A láthatatlan karakterek megjelenítéséhez válassza ki őket az Ablak beállításai között
+Toggle Comment	Megjegyzés be- és kikapcsolása
+Transformations	Átalakítás
+Trim Trailing Whitespace	Sorvégi térközök eltávolítása
+Uncomment	Megjegyzés megszüntetése
+Undo	Visszavonás
+Unicode Normalizations	Unicode-normalizálás
+Unknown	Ismeretlen
+Unwrap lines	Sortördelés kikapcsolása
+Update to prereleases when available	Frissítés előzetes kiadásokra, ha elérhetők
+Update to the changed version	Frissítés a módosított változatra
+URL Decode	URL-dekódolás
+URL Encode	URL-kódolás
+Use custom settings	Egyéni beállítások használata
+Use Selection for Find	A kijelölés használata kereséshez
+Use Selection for Replace	A kijelölés használata cseréhez
+Use spaces	Szóközök használata behúzáshoz
+Use spaces for indentation	Szóközök használata behúzáshoz
+Use Spaces for Indentation	Szóközök használata behúzáshoz
+Vertical	Függőleges
+View	Nézet
+Warnings	Figyelmeztetések
+When document is changed by another application:	Ha egy másik alkalmazás módosítja a dokumentumot:
+When nothing else is open:	Ha nincs más megnyitva:
+Whitespace:	Térközök:
+Width	Szélesség
+Window	Ablak
+Window size:	Ablakméret:
+Word count	Szavak száma
+Words defined in syntax	A szintaxisban megadott szavak
+Words in document	A dokumentum szavai
+Wrap lines	Sorok tördelése
+Wrap Lines	Sorok tördelése
+Wrap lines to editor width	Sorok tördelése a szerkesztő szélességéhez
+Writing Direction	Írás iránya
+Writing direction:	Írás iránya:
+Zoom	Nagyítás
+Accept rmate connections	rmate-kapcsolatok fogadása
+Add new item	Új elem hozzáadása
+Advanced options	Haladó beállítások
+Clear	Törlés
+Code	Kód
+Color Code	Színkód
+Command-line tool:	Parancssori eszköz:
+Completion list includes:	Kiegészítési lista tartalma:
+Convert	Átalakítás
+Customize Toolbar	Eszközsor testreszabása…
+Delete selected items	Kijelölt elemek törlése
+Donation	Adományozás
+Edit Color Code	Színkód szerkesztése…
+Enable	Engedélyezés
+File Scope	Mentett hatókörök
+Filter	Szűrés
+Highlight all matches of the replacement rules.	A csereszabályok összes találatának kiemelése.
+IC	KN
+Ignore case	A kis- és nagybetűk azonosak
+In Selection	A kijelölésben
+Insert	Beszúrás
+Invalid rules will be skipped.	Az érvénytelen szabályok kimaradnak.
+Learn More…	Bővebben…
+Line number	Sorszámok
+No item selected	Nincs kijelölt elem
+Open GitHub Sponsors	GitHub Sponsors megnyitása
+Perform replacement using these rules in succession from the top down:	Csere ezekkel a szabályokkal, sorban, fentről lefelé:
+Port:	Port:
+RE	RK
+Refer to the encoding declaration in the document	A dokumentumban megadott kódolás követése
+Regular Expression	Reguláris kifejezés
+Reinterpret	Újraértelmezés
+Remote editing:	Távoli szerkesztés:
+Rename	Átnevezés
+Replace With	Csere erre
+Replace all matches according to the replacement rules.	Az összes találat cseréje a csereszabályok szerint.
+Replace with	Csere
+Restore Defaults	Alapértékek visszaállítása
+Review Incompatible Characters	Nem kompatibilis karakterek áttekintése
+Save Available Text	Mentés mindenképp
+Select to ignore character case on search.	Ha bejelöli, a keresés nem különbözteti meg a kis- és nagybetűket.
+Select to replace text only in selection.	Ha bejelöli, a csere csak a kijelölt szövegre terjed ki.
+Select to search with regular expression.	Ha bejelöli, a keresés reguláris kifejezéssel történik.
+Select to use this replacement rule.	Ha bejelöli, a csere ezt a szabályt is alkalmazza.
+Show advanced options	Haladó beállítások megjelenítése
+Split editor	Szerkesztő felosztása
+Tags	Címkék
+Text encoding change	Szövegkódolás módosítása
+px	képpont
+seconds	másodperc
+spaces	szóköz
+times	x
+Ask how to resolve	Rákérdezés a teendőre
+Update to modified version	Frissítés a módosított változatra
+The document is not editable.	A dokumentum nem szerkeszthető.
+Add period with double-space	Pont beszúrása dupla szóközzel
+Automatically insert closing brackets and quotes	Zárójelek és idézőjelek automatikus lezárása
+Regular expression	Reguláris kifejezés
+Ignore Case	A kis- és nagybetűk azonosak
+The name cannot be empty.	A név nem lehet üres.
+The name cannot contain a line break.	A név nem tartalmazhat sortörést.
+New document	Új dokumentum
+Character	Karakterek
+Recent Searches	Legutóbbi keresések
+Clear Recent Searches	Legutóbbi keresések törlése
+Quantifiers	Mennyiség
+tab character	Tabulátorok
+decimal number	Számok
+The Shift key can be used only with another modifier key.	A Shift billentyű csak egy másik módosítóbillentyűvel együtt használható.
+Single type is invalid for a shortcut.	Egyetlen billentyű önmagában nem lehet billentyűparancs.
+Display	Nézet
+The In-App donation feature is available only in CotEditor distributed in the App Store.	Az appbeli adományozás csak az App Store-ból letöltött CotEditorban érhető el.
+Select…	Kiválasztás…
+Transparent	Átlátszó
+The selected font doesn’t seem to be monospaced.	A kiválasztott betűtípus valószínűleg nem rögzített szélességű.
+Do you want to use it for the monospaced font?	Ezt használja rögzített szélességű betűtípusként?
+Check for Updates…	Frissítések keresése…
+Later	Később
+Number	Számok
+Hex	Hexadecimális
+Duplicate	Megkettőzés
+Untitled	Névtelen
+untitled folder	névtelen mappa
+This operation cannot be undone.	Ez a művelet nem vonható vissza.
+Text Editing	Szövegszerkesztés
+Move Forward	Mozgás előre egy karakterrel
+Move Backward	Mozgás visszafelé egy karakterrel
+Move Up	Áthelyezés felfelé
+Move Down	Áthelyezés lefelé
+Move Word Forward	Mozgás előre egy szóval
+Move Word Backward	Mozgás visszafelé egy szóval
+Move to Beginning of Document	Mozgás a dokumentum elejére
+Move to End of Document	Mozgás a dokumentum végére
+Delete Word Backward	Szó törlése visszafelé
+Delete Word Forward	Szó törlése előre
+Delete to Beginning of Line	Törlés a sor elejéig
+Delete to End of Line	Törlés a sor végéig
+Delete to End of Paragraph	Törlés a bekezdés végéig
+Restore	Visszaállítás

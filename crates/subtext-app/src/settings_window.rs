@@ -33,7 +33,7 @@ use gpui_kit::component::{
     dialog::{DialogAction, DialogClose, DialogFooter},
     h_flex,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
-    menu::{DropdownMenu as _, PopupMenuItem},
+    menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem},
     radio::RadioGroup,
     slider::{Slider, SliderEvent, SliderState},
     tab::{Tab, TabBar},
@@ -83,7 +83,9 @@ use crate::workspace::Workspace;
 fn label_column() -> f32 {
     match localization::language() {
         Language::Chinese => 9.5,
-        Language::English => 12.,
+        // Hungarian words run long (Legjobb egyezés, Bekezdés jelző…) — the
+        // English width, not the Chinese one.
+        Language::English | Language::Hungarian => 12.,
     }
 }
 
@@ -2289,6 +2291,13 @@ impl SettingsWindow {
             let selected = self.mode_selection.as_deref() == Some(name.as_str());
             let value = name.clone();
             let label = name.clone();
+            // Upstream's `contextMenu(for:)` puts one item on a syntax row:
+            // *Restore*, which puts the mode's options back to the framework
+            // defaults, and is disabled while they already are. Whether they
+            // are is checked when the menu opens, so the closure takes no
+            // state from this render.
+            let menu_name = name.clone();
+            let menu_pane = cx.entity().downgrade();
             modes = modes.child(
                 Button::new(SharedString::from(format!("mode-syntax-{index}")))
                     .ghost()
@@ -2300,7 +2309,18 @@ impl SettingsWindow {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.mode_selection = Some(value.clone());
                         cx.notify();
-                    })),
+                    }))
+                    .context_menu(move |menu, _, _| {
+                        let name = menu_name.clone();
+                        let pane = menu_pane.clone();
+                        menu.item(PopupMenuItem::new(localization::t("Restore")).on_click(
+                            move |_, _, cx| {
+                                pane.clone()
+                                    .update(cx, |this, cx| this.restore_mode(&name, cx))
+                                    .ok();
+                            },
+                        ))
+                    }),
             );
         }
 
@@ -2399,6 +2419,86 @@ impl SettingsWindow {
     /// and syntax rows are popup buttons — a value that opens its list — not
     /// lists standing in the pane; only *Available syntaxes* is a list, and it
     /// is a fixed 260 × 140 box in the control column.
+    /// Copy a `.cotsyntax` bundle the user picked into the user's Syntaxes
+    /// folder — upstream's `dropDestination(for: URL.self)` / file importer
+    /// path. The bundle loads on the next syntax merge, which the settings
+    /// window's next render performs through the workspace's list.
+    fn import_syntax(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+            files: true,
+            directories: true,
+            multiple: true,
+            prompt: Some("Import".into()),
+        });
+        let handle = window.window_handle();
+        let this = cx.entity().downgrade();
+        cx.spawn(async move |_, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let destination = crate::resources::user_syntax_directory();
+            let _ = std::fs::create_dir_all(&destination);
+            let mut imported = 0usize;
+            let mut errors: Vec<String> = Vec::new();
+            for path in &paths {
+                let Some(target_name) = path.file_name() else {
+                    continue;
+                };
+                let target = destination.join(target_name);
+                if path.is_dir() {
+                    match copy_dir(path, &target) {
+                        Ok(()) => imported += 1,
+                        Err(error) => errors.push(format!("{}: {error}", target_name.display())),
+                    }
+                } else {
+                    // A single `.cotsyntax` is usually the folder, but a zip or
+                    // a stray Info.json is refused rather than half-copied.
+                    errors.push(format!(
+                        "{}: not a .cotsyntax folder",
+                        target_name.display()
+                    ));
+                }
+            }
+            let mut message = if imported == 1 {
+                "Imported 1 syntax.".to_string()
+            } else {
+                format!("Imported {imported} syntaxes.")
+            };
+            if !errors.is_empty() {
+                message.push_str(&format!(" ({})", errors.join("; ")));
+            }
+            let _ = handle.update(cx, move |_, _, cx| {
+                this.update(cx, |this, cx| this.note_transfer(message, cx))
+                    .ok();
+            });
+        })
+        .detach();
+    }
+
+    /// Remove a user syntax's bundle from the Syntaxes folder. A bundled
+    /// syntax has no file to remove — the caller only shows the item for user
+    /// rows — and the reload happens with the next syntax merge.
+    pub fn remove_syntax(&mut self, name: &str, cx: &mut Context<Self>) {
+        let dir = crate::resources::user_syntax_directory().join(format!("{name}.cotsyntax"));
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => self.note_transfer(format!("Deleted {name}."), cx),
+            Err(error) => self.note_transfer(format!("Delete failed: {error}"), cx),
+        }
+    }
+
+    /// The Mode pane context menu's *Restore*: drop the syntax's own mode, so
+    /// the General mode's options apply again. Upstream writes the framework
+    /// defaults (`kind.defaultOptions`) into the mode; SubText's equivalent
+    /// is removing the override, because `mode_for` falls back to General —
+    /// the same "follow the defaults" reading with one source of truth
+    /// instead of two copies of the default table.
+    fn restore_mode(&mut self, name: &str, cx: &mut Context<Self>) {
+        let name = name.to_string();
+        self.edit(cx, move |settings| {
+            settings.syntax_modes.remove(&name);
+        });
+    }
+
     fn render_format(&self, settings: &Settings, cx: &mut Context<Self>) -> AnyElement {
         let endings = LineEnding::BASIC;
         let ending_index = endings
@@ -2570,17 +2670,72 @@ impl SettingsWindow {
             .border_1()
             .border_color(cx.theme().border);
         let hidden = settings.hidden_syntaxes.clone();
+        // A user syntax is one whose bundle lives in the user's Syntaxes
+        // folder — the only ones that can be imported and removed here, the
+        // same line upstream draws (`state.isBundled != true`).
+        let user_dir = crate::resources::user_syntax_directory();
+        let user_syntaxes: Vec<String> = std::fs::read_dir(&user_dir)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter(|entry| entry.path().extension().is_some_and(|e| e == "cotsyntax"))
+                    .filter_map(|entry| {
+                        entry
+                            .file_name()
+                            .into_string()
+                            .ok()
+                            .map(|name| name.trim_end_matches(".cotsyntax").to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         for name in &syntaxes {
             let shown = !hidden.iter().any(|hidden| hidden == name);
             let name_for_click = name.clone();
-            available = available.child(
-                Checkbox::new(SharedString::from(format!("syntax-visible:{name}")))
-                    .checked(shown)
-                    .label(SharedString::from(name.clone()))
-                    .on_click(cx.listener(move |this, checked, _, cx| {
-                        this.set_syntax_visible(name_for_click.clone(), *checked, cx);
-                    })),
-            );
+            let is_user = user_syntaxes.iter().any(|user| user == name);
+            let menu_name = name.clone();
+            let row = Checkbox::new(SharedString::from(format!("syntax-visible:{name}")))
+                .checked(shown)
+                .label(SharedString::from(name.clone()))
+                .on_click(cx.listener(move |this, checked, _, cx| {
+                    this.set_syntax_visible(name_for_click.clone(), *checked, cx);
+                }));
+            let row_element: gpui_kit::AnyElement = if is_user {
+                let pane = cx.entity().downgrade();
+                let import_pane = pane.clone();
+                // A Checkbox is not an `InteractiveElement` in the shape
+                // `context_menu` needs, so the row wraps it in a div that
+                // carries the menu; the checkbox keeps its own click.
+                div()
+                    .w_full()
+                    .child(row)
+                    .context_menu(move |menu, _, _| {
+                        let name = menu_name.clone();
+                        let pane = pane.clone();
+                        let import_pane = import_pane.clone();
+                        menu.item(PopupMenuItem::new(localization::t("Import…")).on_click(
+                            move |_, window, cx| {
+                                import_pane
+                                    .clone()
+                                    .update(cx, |this, cx| this.import_syntax(window, cx))
+                                    .ok();
+                            },
+                        ))
+                        .item(
+                            PopupMenuItem::new(localization::t("Delete")).on_click(
+                                move |_, _, cx| {
+                                    pane.clone()
+                                        .update(cx, |this, cx| this.remove_syntax(&name, cx))
+                                        .ok();
+                                },
+                            ),
+                        )
+                    })
+                    .into_any_element()
+            } else {
+                div().w_full().child(row).into_any_element()
+            };
+            available = available.child(row_element);
         }
 
         // `Grid` rows: a rule after the line-ending row and another after the
@@ -4223,6 +4378,23 @@ impl SettingsWindow {
             .child(self.help_link_row())
             .into_any_element()
     }
+}
+
+/// Copy a directory tree, creating `target` first. Used by the Format pane's
+/// syntax import; returns the first I/O error verbatim.
+fn copy_dir(source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(target)?;
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        let path = entry.path();
+        let target = target.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir(&path, &target)?;
+        } else {
+            std::fs::copy(&path, &target)?;
+        }
+    }
+    Ok(())
 }
 
 /// `keymap::SHORTCUTS` split into the groups the Shortcuts pane draws: one

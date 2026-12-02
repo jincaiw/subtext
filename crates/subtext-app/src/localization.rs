@@ -52,6 +52,7 @@ use serde::{Deserialize, Serialize};
 
 /// The checked-in translation table.
 const ZH_HANS: &str = include_str!("../../../resources/strings/zh-Hans.tsv");
+const HU: &str = include_str!("../../../resources/strings/hu.tsv");
 
 /// The language the interface is drawn in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -62,10 +63,15 @@ pub enum Language {
     #[default]
     Chinese,
     English,
+    /// Hungarian, CotEditor 7.2.0's newest localization (thanks to Torma
+    /// Zsolt!), carried over from upstream's catalog. About half of SubText's
+    /// strings have an entry; the rest fall through to the English text, which
+    /// is what an untranslated string is for.
+    Hungarian,
 }
 
 impl Language {
-    pub const ALL: [Language; 2] = [Language::Chinese, Language::English];
+    pub const ALL: [Language; 3] = [Language::Chinese, Language::English, Language::Hungarian];
 
     /// The name shown in the settings window, in the language itself.
     ///
@@ -76,6 +82,7 @@ impl Language {
         match self {
             Language::Chinese => "简体中文",
             Language::English => "English",
+            Language::Hungarian => "Magyar",
         }
     }
 
@@ -84,6 +91,7 @@ impl Language {
         match self {
             Language::Chinese => "zh-Hans",
             Language::English => "en",
+            Language::Hungarian => "hu",
         }
     }
 
@@ -91,12 +99,14 @@ impl Language {
         match self {
             Language::Chinese => 0,
             Language::English => 1,
+            Language::Hungarian => 2,
         }
     }
 
     fn from_index(index: u8) -> Self {
         match index {
             1 => Language::English,
+            2 => Language::Hungarian,
             _ => Language::Chinese,
         }
     }
@@ -150,6 +160,24 @@ fn table() -> &'static HashMap<&'static str, &'static str> {
     })
 }
 
+/// The Hungarian table, parsed once. Same shape and rationale as [`table`].
+fn hungarian() -> &'static HashMap<&'static str, &'static str> {
+    static TABLE: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = HashMap::new();
+        for line in HU.lines() {
+            let Some((english, translated)) = line.split_once('\t') else {
+                continue;
+            };
+            if english.starts_with('#') || english.is_empty() {
+                continue;
+            }
+            table.insert(english, translated);
+        }
+        table
+    })
+}
+
 /// The translation of `english` for the active language.
 ///
 /// Returns `english` unchanged when the language is English, or when the table
@@ -159,6 +187,7 @@ pub fn t(english: &str) -> &str {
     match language() {
         Language::English => english,
         Language::Chinese => table().get(english).copied().unwrap_or(english),
+        Language::Hungarian => hungarian().get(english).copied().unwrap_or(english),
     }
 }
 
@@ -296,6 +325,18 @@ mod tests {
             table.len()
         );
         for (english, translated) in table {
+            assert!(!translated.is_empty(), "{english} has an empty translation");
+        }
+        // The Hungarian table is a partial translation by design (upstream's
+        // catalog does not cover every SubText string), so it gets a lower
+        // floor — but the parser still has to have read it.
+        let hungarian = hungarian();
+        assert!(
+            hungarian.len() > 400,
+            "the Hungarian table holds {} entries; the parser probably stopped reading it",
+            hungarian.len()
+        );
+        for (english, translated) in hungarian {
             assert!(!translated.is_empty(), "{english} has an empty translation");
         }
     }

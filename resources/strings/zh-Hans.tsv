@@ -989,3 +989,10 @@ Delete Word Forward	向前删除一个词
 Delete to Beginning of Line	删除到行首
 Delete to End of Line	删除到行尾
 Delete to End of Paragraph	删除到段落末尾
+# The Format pane's syntax-list context menu and the Mode pane's Restore.
+Restore	恢复
+Imported {n} syntax.	已导入 {n} 个语法。
+Imported {} syntaxes.	已导入 {} 个语法。
+Deleted {}	已删除 {}
+Delete failed: {}	删除失败：{}
+Imported 1 syntax.	已导入 1 个语法。

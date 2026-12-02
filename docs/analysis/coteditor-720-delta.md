@@ -72,7 +72,7 @@
 | Appearance「Status bar」背景 Tinted/Opaque | 7.1.0 | 可移植 | 已有 status-bar-background 单选 | ✅ |
 | 新主题 Classic (Dark) | 7.1.2 | 资源 | 已随主题同步 | ✅ |
 | Format「Available syntaxes」自定义/隐藏语法（Customize Syntax Menu） | 7.1.0 | 可移植 | ✅ 已实现：Format 面板每行开关，隐藏后从 Format ▸ Syntax 与工具栏语法弹层移除（当前语法仍可见） | ✅ |
-| 设置对话框可缩放、拖拽删/导入语法、Mode 列表右键、语法编辑器错误徽章 | 7.1.0 | 可移植 | 多为 UI/交互，待核 | 待做 |
+| 设置对话框可缩放、拖拽删/导入语法、Mode 列表右键、语法编辑器错误徽章 | 7.1.0 | 可移植 | ✅ 0.7.8：Mode 列表右键 *Restore*（移除语法自己的 mode，General 生效）；Available-syntaxes 用户语法的右键 *Import…*/*Delete*（文件导入对话框 + 用户目录删除；上游的拖拽删依赖跨应用拖拽通道，暂缺）。对话框缩放与语法编辑器错误徽章依赖 SubText 没有的语法编辑器 | ✅ |
 | 远程编辑 rmate over SSH（Integration 面板，端口） | 7.2.0 | 可移植但重 | 未见 | 待评估 |
 | iCloud 设置副本（General，「Keep a copy in iCloud」） | 7.2.0 | macOS 专属 | — | 不移植 |
 | Shortcuts 面板：菜单命令快捷键可自定义、单项恢复默认、恢复全部、撤销 | 7.2.0 | 可移植 | ✅ 已实现（对话框输入 + 冲突校验；生成表新增 bindings_with_overrides） | ✅ |
@@ -80,7 +80,7 @@
 | 设置导入/导出从 File 菜单移到 General 面板 | 7.2.0 | 可移植 | ✅ 已实现：General 面板 Export…/Import… 用系统文件对话框导出/导入可移植 JSON | ✅ |
 | Donation 移到独立窗口 | 7.2.0 | — | 已有 DonationView | ✅ |
 | 行为：Ctrl-Opt-F/B 把 . , : 当词分隔；Delete 只删自动插入的括号；文件夹搜索 ^$ 逐行 | 7.2.0 | 可移植 | 待核 | 待做 |
-| 匈牙利语本地化 | 7.2.0 | 可移植 | 缺 | 待做（可选） |
+| 匈牙利语本地化 | 7.2.0 | 可移植 | ✅ 0.7.8：新语言 Magyar（`hu.tsv`，471 条按上游目录对译；未覆盖的串落回英文） | ✅ |
 | 20 种语法的定义更新（性能/准确性） | 7.2.0 | 资源 | 已随 26 包同步 | ✅ |
 | 「Highlight instances of selected text」高亮所选文本的全部实例（含 Delay） | 既有 | 可移植 | ✅ 已实现行为：默认开、0.5s 延迟，独立装饰集合，不干扰查找/警告标记 | ✅ |
 | 「Link URLs in document」文档内 URL 链接 | 既有 | 可移植但重 | 仅有开关，行为未接 | 待做 |
@@ -104,7 +104,7 @@
 
 ---
 
-## 4b. 上游 7.2.0 之后的提交（7.2.0..main，截至 2026-12-01）
+## 4b. 上游 7.2.0 之后的提交（7.2.0..main，截至 2026-12-02）
 
 上游 `main` 在 7.2.0 之后有 20 条提交（多数是 VoiceOver/本地化微调）。逐条核对：
 
@@ -141,10 +141,11 @@
    词移动把 `.` `,` `:` 视为分隔**未做**：分词在 gpui-base fork 内
    （`previous_start_of_word_at` 走 `split_word_bound_indices`），改它要再开一个
    上游 PR；记账在 `docs/PLAN.md` 缺口表。
-4. **设置面板交互**：对话框可缩放、语法列表拖拽删除/导入、Mode 列表右键菜单。
+4. ~~**设置面板交互**~~ —— ✅ 0.7.8（见 §4 表）：Mode 右键 Restore、语法列表
+   Import…/Delete。对话框缩放与语法编辑器徽章仍待做（依赖不存在的语法编辑器）。
 5. **tree-sitter 查询同步**：✅ 已同步 15 语言并 bump grammar（见 §3）；余下 Kotlin（需
    支持 `null` 节点的 grammar）与 SQL（本仓 `tree-sitter-sequel` 与上游 `tree-sitter-sql` 不同语法）。
-6. **本地化**：hu（可选）。
+6. ~~**本地化**：hu~~ —— ✅ 0.7.8（471/924 条，余下落回英文）。
 
 macOS 专属、不追求跨平台一致：iCloud 设置副本、rmate/SSH、Services、AppleScript 字典、
 Sparkle 自动更新。
