@@ -2813,11 +2813,13 @@ pub const KNOWN_COLLISIONS: &[(&str, &str, &str)] = &[];
 ///
 /// Upstream's `TextKeyBindingCommand` lists 50 commands; the ones the
 /// framework's action set can carry are here (movement, selection and
-/// deletion — 25 of them). The rest are omitted because gpui-base has no
+/// deletion — 29 of them). The rest are omitted because gpui-base has no
 /// action for them: `transpose` and `yank`, the six scrolling commands, the
-/// line-end and paragraph moves, `deleteToBeginningOfParagraph`, and the
-/// selection-of-paragraph pair. They are documented as a framework gap in
-/// `docs/PLAN.md` rather than faked with a wrong action.
+/// line-end moves, `deleteToBeginningOfParagraph`, and the paragraph/
+/// line-end/page selection variants. They are documented as a framework gap in
+/// `docs/PLAN.md` rather than faked with a wrong action. The *labels* are
+/// upstream 7.2's: the selection commands are "… Extending Selection", not
+/// the older "… and Modify Selection".
 ///
 /// One upstream nuance is *not* reproduced: CotEditor's `nextWord` treats
 /// `.` `,` `:` as extra word separators, so ⌥→ stops at `foo` in `foo.bar`.
@@ -2828,7 +2830,7 @@ pub const KNOWN_COLLISIONS: &[(&str, &str, &str)] = &[];
 /// trade-off keeps multi-cursor working and records the punctuation nuance as
 /// the remaining gap (§PLAN).
 pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
-    // -- movement -------------------------------------------------------
+    // -- movement --------------------------------------------------
     (
         "Text Editing > Move Forward",
         "⌃F",
@@ -2918,6 +2920,50 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
+        "Text Editing > Move to Beginning of Paragraph",
+        "⌃A",
+        "control",
+        "a",
+        if cfg!(target_os = "macos") {
+            "ctrl-a"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move to End of Paragraph",
+        "⌃E",
+        "control",
+        "e",
+        if cfg!(target_os = "macos") {
+            "ctrl-e"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move Page Up",
+        "⌥⇞",
+        "alt",
+        "pageup",
+        if cfg!(target_os = "macos") {
+            "alt-pageup"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move Page Down",
+        "⌥⇟",
+        "alt",
+        "pagedown",
+        if cfg!(target_os = "macos") {
+            "alt-pagedown"
+        } else {
+            ""
+        },
+    ),
+    (
         "Text Editing > Move to Beginning of Document",
         "⌘↑",
         "command",
@@ -2939,9 +2985,9 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
             ""
         },
     ),
-    // -- selection ------------------------------------------------------
+    // -- selection -------------------------------------------------
     (
-        "Text Editing > Move Forward and Modify Selection",
+        "Text Editing > Move Forward Extending Selection",
         "⌃⇧F",
         "control shift",
         "f",
@@ -2952,7 +2998,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move Backward and Modify Selection",
+        "Text Editing > Move Backward Extending Selection",
         "⌃⇧B",
         "control shift",
         "b",
@@ -2963,7 +3009,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move Word Forward and Modify Selection",
+        "Text Editing > Move Word Forward Extending Selection",
         "⌃⌥⇧F",
         "control alt shift",
         "f",
@@ -2974,7 +3020,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move Word Backward and Modify Selection",
+        "Text Editing > Move Word Backward Extending Selection",
         "⌃⌥⇧B",
         "control alt shift",
         "b",
@@ -2985,7 +3031,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move Word Left and Modify Selection",
+        "Text Editing > Move Word Left Extending Selection",
         "⌥⇧←",
         "alt shift",
         "left",
@@ -2996,7 +3042,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move Word Right and Modify Selection",
+        "Text Editing > Move Word Right Extending Selection",
         "⌥⇧→",
         "alt shift",
         "right",
@@ -3007,7 +3053,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move Up and Modify Selection",
+        "Text Editing > Move Up Extending Selection",
         "⇧↑",
         "shift",
         "up",
@@ -3018,7 +3064,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move Down and Modify Selection",
+        "Text Editing > Move Down Extending Selection",
         "⇧↓",
         "shift",
         "down",
@@ -3029,7 +3075,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move to Beginning of Document and Modify Selection",
+        "Text Editing > Move to Beginning of Document Extending Selection",
         "⇧⌘↑",
         "shift command",
         "up",
@@ -3040,7 +3086,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move to End of Document and Modify Selection",
+        "Text Editing > Move to End of Document Extending Selection",
         "⇧⌘↓",
         "shift command",
         "down",
@@ -3050,7 +3096,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
             ""
         },
     ),
-    // -- deletion -------------------------------------------------------
+    // -- deletion --------------------------------------------------
     (
         "Text Editing > Delete Word Backward",
         "⌥⌫",
@@ -3128,9 +3174,6 @@ impl TextBinding {
 }
 
 /// The gpui-base actions the text commands map onto.
-///
-/// A newtype over the framework's action types so the table can hold them
-/// without naming each variant's full path.
 #[derive(Clone, Copy)]
 pub enum TextAction {
     MoveUp,
@@ -3141,6 +3184,10 @@ pub enum TextAction {
     MoveToEnd,
     MoveToPreviousWord,
     MoveToNextWord,
+    MoveHome,
+    MoveEnd,
+    MovePageUp,
+    MovePageDown,
     SelectUp,
     SelectDown,
     SelectLeft,
@@ -3167,7 +3214,10 @@ impl TextAction {
             Self::MoveToEnd => KeyBinding::new(keystroke, input::MoveToEnd, None),
             Self::MoveToPreviousWord => KeyBinding::new(keystroke, input::MoveToPreviousWord, None),
             Self::MoveToNextWord => KeyBinding::new(keystroke, input::MoveToNextWord, None),
-            // The arrow selections live in the `ui` namespace, not `input`.
+            Self::MoveHome => KeyBinding::new(keystroke, input::MoveHome, None),
+            Self::MoveEnd => KeyBinding::new(keystroke, input::MoveEnd, None),
+            Self::MovePageUp => KeyBinding::new(keystroke, input::MovePageUp, None),
+            Self::MovePageDown => KeyBinding::new(keystroke, input::MovePageDown, None),
             Self::SelectUp => KeyBinding::new(keystroke, ui_actions::SelectUp, None),
             Self::SelectDown => KeyBinding::new(keystroke, ui_actions::SelectDown, None),
             Self::SelectLeft => KeyBinding::new(keystroke, ui_actions::SelectLeft, None),
@@ -3204,6 +3254,10 @@ impl TextAction {
             Self::MoveToEnd => Box::new(input::MoveToEnd),
             Self::MoveToPreviousWord => Box::new(input::MoveToPreviousWord),
             Self::MoveToNextWord => Box::new(input::MoveToNextWord),
+            Self::MoveHome => Box::new(input::MoveHome),
+            Self::MoveEnd => Box::new(input::MoveEnd),
+            Self::MovePageUp => Box::new(input::MovePageUp),
+            Self::MovePageDown => Box::new(input::MovePageDown),
             Self::SelectUp => Box::new(ui_actions::SelectUp),
             Self::SelectDown => Box::new(ui_actions::SelectDown),
             Self::SelectLeft => Box::new(ui_actions::SelectLeft),
@@ -3263,6 +3317,26 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
         defaults: &["alt-right"],
     },
     TextBinding {
+        command: "Move to Beginning of Paragraph",
+        action: TextAction::MoveHome,
+        defaults: &["ctrl-a"],
+    },
+    TextBinding {
+        command: "Move to End of Paragraph",
+        action: TextAction::MoveEnd,
+        defaults: &["ctrl-e"],
+    },
+    TextBinding {
+        command: "Move Page Up",
+        action: TextAction::MovePageUp,
+        defaults: &["alt-pageup"],
+    },
+    TextBinding {
+        command: "Move Page Down",
+        action: TextAction::MovePageDown,
+        defaults: &["alt-pagedown"],
+    },
+    TextBinding {
         command: "Move to Beginning of Document",
         action: TextAction::MoveToStart,
         defaults: &["cmd-up"],
@@ -3273,52 +3347,52 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
         defaults: &["cmd-down"],
     },
     TextBinding {
-        command: "Move Forward and Modify Selection",
+        command: "Move Forward Extending Selection",
         action: TextAction::SelectRight,
         defaults: &["ctrl-shift-f"],
     },
     TextBinding {
-        command: "Move Backward and Modify Selection",
+        command: "Move Backward Extending Selection",
         action: TextAction::SelectLeft,
         defaults: &["ctrl-shift-b"],
     },
     TextBinding {
-        command: "Move Word Forward and Modify Selection",
+        command: "Move Word Forward Extending Selection",
         action: TextAction::SelectToNextWordEnd,
         defaults: &["ctrl-alt-shift-f"],
     },
     TextBinding {
-        command: "Move Word Backward and Modify Selection",
+        command: "Move Word Backward Extending Selection",
         action: TextAction::SelectToPreviousWordStart,
         defaults: &["ctrl-alt-shift-b"],
     },
     TextBinding {
-        command: "Move Word Left and Modify Selection",
+        command: "Move Word Left Extending Selection",
         action: TextAction::SelectToPreviousWordStart,
         defaults: &["alt-shift-left"],
     },
     TextBinding {
-        command: "Move Word Right and Modify Selection",
+        command: "Move Word Right Extending Selection",
         action: TextAction::SelectToNextWordEnd,
         defaults: &["alt-shift-right"],
     },
     TextBinding {
-        command: "Move Up and Modify Selection",
+        command: "Move Up Extending Selection",
         action: TextAction::SelectUp,
         defaults: &["shift-up"],
     },
     TextBinding {
-        command: "Move Down and Modify Selection",
+        command: "Move Down Extending Selection",
         action: TextAction::SelectDown,
         defaults: &["shift-down"],
     },
     TextBinding {
-        command: "Move to Beginning of Document and Modify Selection",
+        command: "Move to Beginning of Document Extending Selection",
         action: TextAction::SelectToStart,
         defaults: &["shift-cmd-up"],
     },
     TextBinding {
-        command: "Move to End of Document and Modify Selection",
+        command: "Move to End of Document Extending Selection",
         action: TextAction::SelectToEnd,
         defaults: &["shift-cmd-down"],
     },
@@ -3348,6 +3422,46 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
         defaults: &["ctrl-k"],
     },
 ];
+
+/// Upstream's `TextKeyBindingCommand.Category`: the group a text command is
+/// filed under in the Shortcuts pane.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TextCategory {
+    Movement,
+    Selection,
+    Deletion,
+}
+
+impl TextCategory {
+    /// Every category in the order the pane draws them.
+    pub const ALL: [TextCategory; 3] = [
+        TextCategory::Movement,
+        TextCategory::Selection,
+        TextCategory::Deletion,
+    ];
+
+    /// The English heading, the key [`crate::localization::t`] translates.
+    pub fn label(self) -> &'static str {
+        match self {
+            TextCategory::Movement => "Movement",
+            TextCategory::Selection => "Selection",
+            TextCategory::Deletion => "Deletion",
+        }
+    }
+}
+
+/// The category of `command` (its leaf name), matching how upstream files the
+/// command. Selection commands are the ones named "… Extending Selection";
+/// deletion the ones starting "Delete"; the rest are movement.
+pub fn text_category(command: &str) -> TextCategory {
+    if command.starts_with("Delete") {
+        TextCategory::Deletion
+    } else if command.contains("Extending Selection") {
+        TextCategory::Selection
+    } else {
+        TextCategory::Movement
+    }
+}
 
 pub fn text_bindings_with_overrides(
     overrides: &std::collections::BTreeMap<String, String>,
@@ -3537,11 +3651,11 @@ mod tests {
         assert!(is_word(&action_of("Move Word Left"), "prev"));
         assert!(is_word(&action_of("Move Word Right"), "next"));
         assert!(is_word(
-            &action_of("Move Word Forward and Modify Selection"),
+            &action_of("Move Word Forward Extending Selection"),
             "sel_next"
         ));
         assert!(is_word(
-            &action_of("Move Word Backward and Modify Selection"),
+            &action_of("Move Word Backward Extending Selection"),
             "sel_prev"
         ));
         assert!(is_word(&action_of("Delete Word Backward"), "del_prev"));

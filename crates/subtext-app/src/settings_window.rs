@@ -3742,8 +3742,29 @@ impl SettingsWindow {
                 .text_color(cx.theme().muted_foreground)
                 .child(localization::t("Text Editing")),
         );
+        // Upstream files the commands under their category (*Movement*,
+        // *Selection*, *Deletion*); the same headings here keep the pane
+        // recognisable. `TEXT_SHORTCUTS` is already in category order, so a
+        // heading is drawn whenever the category changes.
+        let mut current: Option<keymap::TextCategory> = None;
         for row in keymap::TEXT_SHORTCUTS {
             let command = row.0.rsplit(" > ").next().unwrap_or(row.0);
+            let category = keymap::text_category(command);
+            if current != Some(category) {
+                current = Some(category);
+                column = column.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "text-category:{}",
+                            category.label()
+                        )))
+                        .test_support()
+                        .pt_1()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(localization::t(category.label())),
+                );
+            }
             let disabled = matches!(overrides.get(command).map(String::as_str), Some(""));
             let customized = overrides.get(command).filter(|v| !v.is_empty()).cloned();
             let shown = if disabled {

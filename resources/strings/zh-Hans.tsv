@@ -1003,3 +1003,21 @@ Move Word Forward and Modify Selection	向前移动一个词并修改选择范�
 Move Word Backward and Modify Selection	向后移动一个词并修改选择范围
 Move Word Left and Modify Selection	向左移动一个词并修改选择范围
 Move Word Right and Modify Selection	向右移动一个词并修改选择范围
+# Text Editing pane: category headings and the 7.2 "Extending Selection" names.
+Movement	移动
+Selection	选择
+Deletion	删除
+Move to Beginning of Paragraph	移到段落开头
+Move to End of Paragraph	移到段落末尾
+Move Page Up	向上翻页
+Move Page Down	向下翻页
+Move Forward Extending Selection	向前移动并扩展选择范围
+Move Backward Extending Selection	向后移动并扩展选择范围
+Move Word Forward Extending Selection	向前移动一个词并扩展选择范围
+Move Word Backward Extending Selection	向后移动一个词并扩展选择范围
+Move Word Left Extending Selection	向左移动一个词并扩展选择范围
+Move Word Right Extending Selection	向右移动一个词并扩展选择范围
+Move Up Extending Selection	上移并扩展选择范围
+Move Down Extending Selection	下移并扩展选择范围
+Move to Beginning of Document Extending Selection	移到文档开头并扩展选择范围
+Move to End of Document Extending Selection	移到文档末尾并扩展选择范围

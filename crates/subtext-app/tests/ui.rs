@@ -4735,6 +4735,16 @@ fn the_shortcuts_pane_lists_the_text_editing_commands(cx: &mut TestAppContext) {
                 command
             );
         }
+        // The three upstream category headings group the rows.
+        for category in keymap::TextCategory::ALL {
+            let id: &'static str =
+                Box::leak(format!("text-category:{}", category.label()).into_boxed_str());
+            assert!(
+                window.try_find(id).is_some(),
+                "{} heading missing",
+                category.label()
+            );
+        }
     })
     .expect("render the Text Editing section");
 }

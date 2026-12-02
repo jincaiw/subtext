@@ -6,6 +6,22 @@
 
 ---
 
+## [0.7.10] — 2026-12-02
+
+### 修复
+
+- **文本编辑命令的选择类命名对齐上游 7.2**：*Move Forward Extending Selection* 等
+  12 条选择命令此前用旧写法「… and Modify Selection」，与 CotEditor 7.2 的
+  「… Extending Selection」不一致；面板里现在与上游同名。
+
+### 新增
+
+- **文本编辑命令补齐到 29 条**：新增 *Move Page Up/Down*（⌥⇞/⌥⇟ → `MovePageUp`/
+  `MovePageDown`）与 *Move to Beginning/End of Paragraph*（⌃A/⌃E → `MoveHome`/
+  `MoveEnd`）。
+- **Shortcuts 面板按上游分类分组**：文本编辑命令现分成 *Movement* / *Selection* /
+  *Deletion* 三个小标题，与上游 `TextKeyBindingCommand.Category` 一致。
+
 ## [0.7.9] — 2026-12-02
 
 ### 修复
