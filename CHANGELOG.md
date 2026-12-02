@@ -6,6 +6,28 @@
 
 ---
 
+## [未发布]
+
+### 新增
+
+- **Shortcuts 面板的文本编辑命令**（上游 7.2.0 的 `TextKeyBindingCommand` /
+  `TextKeyBindingMap`）：面板新增 *Text Editing* 区，列出移动光标、修改选择范围、
+  删除等不在菜单里的命令（⌃F/⌃B/⌃P/⌃N、⌃K、⌥⌫、⌘⌫ 等）及其生效快捷键；可按
+  菜单命令同一套对话框改键、单项恢复、全部恢复、撤销。自定义契约与上游一致：
+  覆盖替换默认、空串停用、与默认相同即视为未自定义、被别的命令显式占用的键拒绝、
+  与菜单命令默认共享的键放行（如 ⌘⌫ 同时是 Edit ▸ Delete 与「删除到行首」的默认）。
+  上游 50 条命令中框架动作集装不下的（transpose/yank、scroll 系列、
+  deleteToBeginningOfParagraph）如实缺席，原因记录在 `keymap.rs`。
+- **SRT 与 WebVTT 语法**（上游 7.2.1 新增的字幕格式）：按上游 `.cotsyntax` 包
+  原样收入，时间轴行高亮与大纲随包生效。
+
+### 修复
+
+- **核对记录**：Delete 仅删自动插入的括号、文件夹搜索正则 `^`/`$` 逐行匹配均已
+  实现并有测试（gpui-base fork 的 `auto_closed_pairs` 与 `Searcher` 的
+  `multi_line`）；词移动把 `.` `,` `:` 当分隔仍缺——分词在 fork 内，待上游 PR，
+  见 `docs/PLAN.md` 缺口表。
+
 ## [0.7.6] — 2026-12-01
 
 ### 新增

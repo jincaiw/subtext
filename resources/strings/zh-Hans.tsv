@@ -965,3 +965,27 @@ Could not duplicate “{}”: {}	无法复制“{}”：{}
 The file is outside the browsed folder.	该文件不在所浏览的文件夹中。
 Opening a folder in its own window is not supported.	尚不支持在新窗口中打开文件夹。
 Sharing is not available on this platform.	此平台不支持共享。
+# The Shortcuts pane's Text Editing section: the command names are upstream's
+# (`TextKeyBindingCommand` labels, the zh-Hans strings of the same catalog);
+# "Disabled" and the heading are this implementation's.
+Text Editing	文本编辑
+Disabled	已停用
+Move Forward	向前移动
+Move Backward	向后移动
+Move Up	上移
+Move Down	下移
+Move Word Forward	向前移动一个词
+Move Word Backward	向后移动一个词
+Move to Beginning of Document	移到文档开头
+Move to End of Document	移到文档末尾
+Move Forward and Modify Selection	向前移动并修改选择范围
+Move Backward and Modify Selection	向后移动并修改选择范围
+Move Up and Modify Selection	上移并修改选择范围
+Move Down and Modify Selection	下移并修改选择范围
+Move to Beginning of Document and Modify Selection	移到文档开头并修改选择范围
+Move to End of Document and Modify Selection	移到文档末尾并修改选择范围
+Delete Word Backward	向后删除一个词
+Delete Word Forward	向前删除一个词
+Delete to Beginning of Line	删除到行首
+Delete to End of Line	删除到行尾
+Delete to End of Paragraph	删除到段落末尾

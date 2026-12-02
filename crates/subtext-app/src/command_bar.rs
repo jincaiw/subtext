@@ -628,6 +628,7 @@ mod tests {
             syntaxes: vec!["HTML".into(), "Markdown".into(), "Ruby".into()],
             hidden_syntaxes: Vec::new(),
             command_shortcuts: Default::default(),
+            text_editing_shortcuts: Default::default(),
             themes: vec!["Solarized Dark".into(), "Solarized Light".into()],
             encoding_list: subtext_core::encoding::EncodingList::defaults(),
             snippets: Vec::new(),

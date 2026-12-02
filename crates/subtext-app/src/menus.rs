@@ -332,6 +332,10 @@ pub struct MenuState {
     pub hidden_syntaxes: Vec<String>,
     /// Per-command shortcut overrides: command menu path → platform keystroke.
     pub command_shortcuts: std::collections::BTreeMap<String, String>,
+    /// Per-command overrides for the *text editing commands*: command leaf
+    /// name → keystroke (or `""` to disable). Upstream's
+    /// `TextKeyBindingMap.customizations`.
+    pub text_editing_shortcuts: std::collections::BTreeMap<String, String>,
     /// Every theme, in the order the Format ▸ Theme submenu lists them.
     pub themes: Vec<String>,
     /// The user's encoding priority list, in the order the Format ▸ Text
@@ -463,6 +467,12 @@ pub fn install(cx: &mut App, state: &MenuState) {
     cx.bind_keys(framework);
     let command_bindings = keymap::bindings_with_overrides(&state.command_shortcuts, cx);
     cx.bind_keys(command_bindings);
+    // CotEditor's *text editing commands*: the cursor-movement/deletion keys
+    // AppKit answers through `interpretKeyEvents`. Bound after the commands so
+    // a text customization wins over an equal menu command only by explicit
+    // assignment — the same precedence upstream's `TextKeyBindingMap` writes.
+    let text_bindings = keymap::text_bindings_with_overrides(&state.text_editing_shortcuts, cx);
+    cx.bind_keys(text_bindings);
 
     // The shortcuts are checked against the keymap the built-in bindings have
     // just filled, which is what makes "already taken" mean the same thing here
@@ -1044,6 +1054,7 @@ mod tests {
             syntaxes: vec!["HTML".into(), "Markdown".into(), "Ruby".into()],
             hidden_syntaxes: Vec::new(),
             command_shortcuts: Default::default(),
+            text_editing_shortcuts: Default::default(),
             themes: vec!["Solarized Dark".into(), "Solarized Light".into()],
             encoding_list: EncodingList::defaults(),
             snippets: Vec::new(),

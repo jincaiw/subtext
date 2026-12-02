@@ -4080,6 +4080,7 @@ impl Workspace {
             syntaxes: self.syntax_names(),
             hidden_syntaxes: self.settings.hidden_syntaxes.clone(),
             command_shortcuts: self.settings.command_shortcuts.clone(),
+            text_editing_shortcuts: self.settings.text_editing_shortcuts.clone(),
             themes: self.theme_names(),
             encoding_list: self.settings.encoding_list.clone(),
             snippets: self.settings.snippets.clone(),

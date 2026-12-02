@@ -76,7 +76,7 @@
 | 远程编辑 rmate over SSH（Integration 面板，端口） | 7.2.0 | 可移植但重 | 未见 | 待评估 |
 | iCloud 设置副本（General，「Keep a copy in iCloud」） | 7.2.0 | macOS 专属 | — | 不移植 |
 | Shortcuts 面板：菜单命令快捷键可自定义、单项恢复默认、恢复全部、撤销 | 7.2.0 | 可移植 | ✅ 已实现（对话框输入 + 冲突校验；生成表新增 bindings_with_overrides） | ✅ |
-| Shortcuts：`文本编辑命令`（移动光标/删除等）也可自定义 | 7.2.0 | 可移植 | 未纳入（这些不是菜单 action，需另一套键位覆盖） | 待做 |
+| Shortcuts：`文本编辑命令`（移动光标/删除等）也可自定义 | 7.2.0 | 可移植 | ✅ 已实现（0.7.7）：`keymap::TEXT_BINDINGS` 对照上游 `TextKeyBindingCommand`，`text_editing_shortcuts` 设置 + Shortcuts 面板 Text Editing 区，契约同 `TextKeyBindingMap`（覆盖替换默认、空串停用、同默认不存、夺取者胜；与菜单默认共享键的豁免同 `hasDefaultShortcut`）。上游 50 条命令中框架动作集装不下的（transpose/yank/scroll 系列、deleteToBeginningOfParagraph）如实缺席并注明 | ✅ |
 | 设置导入/导出从 File 菜单移到 General 面板 | 7.2.0 | 可移植 | ✅ 已实现：General 面板 Export…/Import… 用系统文件对话框导出/导入可移植 JSON | ✅ |
 | Donation 移到独立窗口 | 7.2.0 | — | 已有 DonationView | ✅ |
 | 行为：Ctrl-Opt-F/B 把 . , : 当词分隔；Delete 只删自动插入的括号；文件夹搜索 ^$ 逐行 | 7.2.0 | 可移植 | 待核 | 待做 |
@@ -130,10 +130,17 @@
 1. ~~**Format 面板：隐藏语法（Customize Syntax Menu）**~~ —— ✅ 已在第 2 轮实现
    （`settings.hidden_syntaxes` + Format 面板每行 Checkbox；Format ▸ Syntax 与工具栏语法
    弹层都过滤，当前语法始终保留）。
-2. **Shortcuts：文本编辑命令可自定义 + 单项恢复默认 + 撤销**——把移动光标/删除等
-   编辑命令接入现有快捷键表，支持逐条改键与恢复。
-3. **编辑行为对齐**：词移动把 `.` `,` `:` 视为分隔、Delete 仅删自动补全的括号、
-   文件夹搜索正则 `^`/`$` 逐行匹配。
+2. ~~**Shortcuts：文本编辑命令可自定义**~~ —— ✅ 已实现（0.7.7，见 §4 表）。
+   撤销按钮沿用命令快捷键的那一套（快照含两张覆盖表）。
+3. ~~**编辑行为对齐**~~ —— 核对于 0.7.7：Delete 仅删自动补全的括号**已实现**
+   （gpui-base fork 的 `auto_closed_pairs` 记录自动插入的括号对，backspace 只在
+   `generated` 时双删，手动输入的括号只删字符；fork 自带
+   `test_backspace_deletes_empty_pair`/`test_backspace_keeps_closer_with_content`
+   等测试）。文件夹搜索正则 `^`/`$` 逐行匹配**已实现**（`Searcher` 的
+   `multi_line: true`，`multiline_controls_whether_anchors_match_lines` 钉住）。
+   词移动把 `.` `,` `:` 视为分隔**未做**：分词在 gpui-base fork 内
+   （`previous_start_of_word_at` 走 `split_word_bound_indices`），改它要再开一个
+   上游 PR；记账在 `docs/PLAN.md` 缺口表。
 4. **设置面板交互**：对话框可缩放、语法列表拖拽删除/导入、Mode 列表右键菜单。
 5. **tree-sitter 查询同步**：✅ 已同步 15 语言并 bump grammar（见 §3）；余下 Kotlin（需
    支持 `null` 节点的 grammar）与 SQL（本仓 `tree-sitter-sequel` 与上游 `tree-sitter-sql` 不同语法）。

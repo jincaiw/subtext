@@ -652,6 +652,24 @@ mod tests {
     }
 
     #[test]
+    fn subtitle_syntaxes_load_with_their_timing_rules() {
+        // CotEditor added SRT (SubRip) and WebVTT alongside the other
+        // subtitle-adjacent formats; both are regex-highlighted and their
+        // outline picks out the timing line of a cue.
+        let manager = manager();
+        let srt = manager.by_name("SRT").expect("SRT bundle shipped");
+        assert!(srt.has_highlight_file);
+        assert!(srt.highlights.contains_key(&HighlightToken::Keywords));
+        assert!(srt.highlights.contains_key(&HighlightToken::Numbers));
+        assert!(srt.info.file_map.extensions.iter().any(|e| e == "srt"));
+
+        let vtt = manager.by_name("WebVTT").expect("WebVTT bundle shipped");
+        assert!(vtt.has_highlight_file);
+        assert!(vtt.highlights.contains_key(&HighlightToken::Comments));
+        assert!(vtt.info.file_map.extensions.iter().any(|e| e == "vtt"));
+    }
+
+    #[test]
     fn every_syntax_gets_comment_and_string_rules_from_edit_json() {
         let manager = manager();
         // The delimiters in `Edit.json` drive highlighting for *every*

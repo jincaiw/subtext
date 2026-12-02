@@ -4625,3 +4625,105 @@ fn creating_a_new_file_from_the_browser_clears_the_filter(cx: &mut TestAppContex
     })
     .expect("read the cleared browser");
 }
+
+/// The text-editing customization contract, upstream's `TextKeyBindingMap`:
+/// defaults when no entry, replaced when one, disabled when empty, dropped
+/// when equal to the defaults, and the taker wins a chord another command's
+/// defaults hold.
+#[gpui_kit::test]
+fn text_editing_overrides_follow_the_map_contract(cx: &mut TestAppContext) {
+    use subtext_app::keymap;
+
+    cx.update(|_| {});
+    let keystrokes_of = |overrides: &[(&str, &str)]| -> Vec<String> {
+        let map: std::collections::BTreeMap<String, String> = overrides
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        cx.update(|cx| keymap::text_bindings_with_overrides(&map, cx))
+            .iter()
+            .flat_map(|binding| binding.keystrokes().iter().map(|k| format!("{k:?}")))
+            .collect()
+    };
+
+    // No entry: the defaults are in force — the macOS `ctrl-k` of
+    // Delete-to-End-of-Paragraph is bound.
+    let plain = keystrokes_of(&[]);
+    assert!(
+        plain.iter().any(|k| k.contains("key: \"k\"")),
+        "the defaults should hold ctrl-k; got {} keys",
+        plain.len()
+    );
+
+    // An override replaces the command's defaults: giving Move Forward
+    // `ctrl-g` binds `ctrl-g` alongside the defaults it keeps.
+    let moved = keystrokes_of(&[("Move Forward", "ctrl-g")]);
+    assert!(
+        moved.iter().any(|k| k.contains("key: \"g\"")),
+        "ctrl-g should be bound after the override"
+    );
+
+    // An empty override disables the command: `ctrl-k` is no longer bound.
+    let disabled = keystrokes_of(&[("Delete to End of Paragraph", "")]);
+    assert!(
+        !disabled.iter().any(|k| k.contains("key: \"k\"")),
+        "a disabled command must not answer to its default"
+    );
+
+    // The taker wins: giving Move Forward the chord Delete-to-End-of-Paragraph
+    // holds by default binds `ctrl-k` exactly once.
+    let stolen = keystrokes_of(&[("Move Forward", "ctrl-k")]);
+    assert!(
+        stolen.iter().filter(|k| k.contains("key: \"k\"")).count() == 1,
+        "ctrl-k should answer to exactly one command"
+    );
+}
+
+/// The Shortcuts pane also lists CotEditor's *text editing commands* — the
+/// cursor movement/deletion keys no menu item carries — each with its
+/// effective shortcut and the same edit dialog the menu commands use.
+#[gpui_kit::test]
+fn the_shortcuts_pane_lists_the_text_editing_commands(cx: &mut TestAppContext) {
+    use subtext_app::keymap;
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "shortcuts-text", "abc");
+
+    let settings = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(580.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Shortcuts), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(settings, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+
+        // Every command in the table is a row, and the first one is live.
+        for row in keymap::TEXT_SHORTCUTS.iter() {
+            let command = row.0.rsplit(" > ").next().unwrap_or(row.0);
+            let id: &'static str =
+                Box::leak(format!("edit-text-shortcut:{command}").into_boxed_str());
+            assert!(
+                window.try_find(id).is_some(),
+                "{} should be listed",
+                command
+            );
+        }
+    })
+    .expect("render the Text Editing section");
+}

@@ -268,6 +268,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | 末尾 `Open Scripts Folder` | `[.separator(), "Open Scripts Folder"]` | `scripts::OPEN_SCRIPTS_FOLDER` | ✅ |
 | 脚本扩展名快捷键 | `ScriptDescriptor` 解析扩展名 | `Shortcut::parse`（`Clean.@s.sh` → ⌘S） | ✅ |
 | 语法同名子菜单优先派键 | `applyShortcuts()` | `scripts::bindings(items, scope)` | ✅ |
+| 文本编辑命令快捷键（Shortcuts 面板） | `TextKeyBindingCommand` + `TextKeyBindingMap` | `keymap::TEXT_BINDINGS`/`TEXT_SHORTCUTS` + `text_editing_shortcuts` 设置；面板 Text Editing 区；契约同上游（覆盖/停用/同默认不存/夺取者胜） | ✅（0.7.7；transpose/yank/scroll 系列无框架动作，缺席已注明） |
 | `%%%{CotEditorXInput=…}%%%` | `UnixScript.run()` | `Invocation::scan` | ✅ |
 | `%%%{CotEditorXOutput=…}%%%`（七种目标） | 同上 | `OutputType::range` + `apply_script_output` | ✅ |
 | AppleScript（`.applescript` / `.scpt` / `.scptd`） | `ScriptingFileType`，经 Apple event | macOS 交给 `osascript`；其他平台不进菜单 | 🔁 |

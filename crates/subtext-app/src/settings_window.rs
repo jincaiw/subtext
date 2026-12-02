@@ -155,8 +155,10 @@ pub struct SettingsWindow {
     snippet_error: Option<String>,
     /// The last command-shortcut refusal, shown under the Shortcuts list.
     command_shortcut_error: Option<String>,
-    /// One snapshot per command-shortcut edit, newest last, for the pane's Undo.
-    shortcut_undo: Vec<std::collections::BTreeMap<String, String>>,
+    /// One snapshot per shortcut edit, newest last, for the pane's Undo. Both
+    /// halves travel together: the menu commands and the text editing commands
+    /// are one pane with one Undo.
+    shortcut_undo: Vec<ShortcutSnapshot>,
     /// The result of the last settings export/import, shown under the buttons.
     transfer_message: Option<String>,
     /// Which mode the Mode pane edits: `None` is General, `Some(name)` a syntax.
@@ -3493,7 +3495,8 @@ impl SettingsWindow {
             list = list.child(column);
         }
 
-        let customized = overrides.len();
+        let list = list.child(self.render_text_shortcuts(settings, cx));
+        let customized = overrides.len() + settings.text_editing_shortcuts.len();
         let mut footer = h_flex().gap_3().items_center().child(
             Button::new("restore-shortcuts")
                 .small()
@@ -3517,12 +3520,15 @@ impl SettingsWindow {
             if customized == 0 {
                 localization::tf(
                     "{} shortcuts, all at their CotEditor defaults",
-                    &[&keymap::SHORTCUTS.len()],
+                    &[&(keymap::SHORTCUTS.len() + keymap::TEXT_BINDINGS.len())],
                 )
             } else {
                 localization::tf(
                     "{} shortcuts, {} customized",
-                    &[&keymap::SHORTCUTS.len(), &customized],
+                    &[
+                        &(keymap::SHORTCUTS.len() + keymap::TEXT_BINDINGS.len()),
+                        &customized,
+                    ],
                 )
             },
             cx,
@@ -3554,6 +3560,286 @@ impl SettingsWindow {
         .child(footer)
         .child(self.help_link_row())
         .into_any_element()
+    }
+
+    /// The pane's *Text Editing* section: the commands no menu item carries,
+    /// which upstream lists in the same Shortcuts pane under their own
+    /// categories (`TextKeyBindingCommand.Category`). One group here —
+    /// upstream's categories are a display concern, and a flat list reads the
+    /// same in a pane this narrow — with each command's effective shortcut.
+    ///
+    /// A command's effective shortcut is its customization, or its canonical
+    /// default from [`keymap::TEXT_SHORTCUTS`]; an empty customization is the
+    /// *disabled* state and shows as such. Editing runs through the same
+    /// dialog the menu commands use; the only difference is which map the
+    /// result is written into and that clearing to empty (rather than
+    /// removing the entry) is a meaningful state here.
+    fn render_text_shortcuts(
+        &self,
+        settings: &Settings,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let overrides = &settings.text_editing_shortcuts;
+        let mut column = v_flex().gap_0p5().child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(cx.theme().muted_foreground)
+                .child(localization::t("Text Editing")),
+        );
+        for row in keymap::TEXT_SHORTCUTS {
+            let command = row.0.rsplit(" > ").next().unwrap_or(row.0);
+            let disabled = matches!(overrides.get(command).map(String::as_str), Some(""));
+            let customized = overrides.get(command).filter(|v| !v.is_empty()).cloned();
+            let shown = if disabled {
+                localization::t("Disabled").to_string()
+            } else {
+                customized.unwrap_or_else(|| row.4.to_string())
+            };
+            let mut trailing = h_flex().gap_1().items_center().justify_end();
+            if overrides.contains_key(command) {
+                let name = command.to_string();
+                trailing = trailing.child(
+                    Button::new(SharedString::from(format!(
+                        "restore-text-shortcut:{command}"
+                    )))
+                    .ghost()
+                    .small()
+                    .label(localization::t("Restore"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.restore_text_shortcut(name.clone(), window, cx)
+                    })),
+                );
+            }
+            let name = command.to_string();
+            trailing = trailing.child(
+                Button::new(SharedString::from(format!("edit-text-shortcut:{command}")))
+                    .ghost()
+                    .small()
+                    .label(SharedString::from(shown))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.edit_text_shortcut(name.clone(), window, cx)
+                    })),
+            );
+            column = column.child(
+                h_flex()
+                    .justify_between()
+                    .gap_4()
+                    .child(
+                        div()
+                            .text_sm()
+                            .truncate()
+                            .when(disabled, |this| {
+                                this.text_color(cx.theme().muted_foreground)
+                            })
+                            .child(localization::t(command).to_string()),
+                    )
+                    .child(trailing),
+            );
+        }
+        column.into_any_element()
+    }
+
+    /// Why `value` cannot become `command`'s shortcut, or `None` when it can.
+    ///
+    /// The rules are upstream's `TextKeyBindingMap.setShortcuts`: the chord
+    /// must parse and carry at least one modifier, and it must not be one
+    /// another command explicitly holds. A chord of a command's own defaults
+    /// is fine (it is the same as restoring them), and a chord another
+    /// command holds *by default* is allowed — the taking command's explicit
+    /// assignment wins, which is upstream's `rebuildActions` precedence.
+    fn text_shortcut_rejection(settings: &Settings, command: &str, value: &str) -> Option<String> {
+        let typed = match gpui_kit::Keystroke::parse_with_os(value, crate::host_os()) {
+            Ok(typed) => typed,
+            Err(_) => {
+                return Some(localization::tf(
+                    "“{}” is not a valid key combination.",
+                    &[&value],
+                ));
+            }
+        };
+        let m = &typed.modifiers;
+        if !m.control && !m.alt && !m.shift && !m.platform {
+            return Some(
+                localization::t("A shortcut needs at least one modifier key.").to_string(),
+            );
+        }
+        let wanted = Self::command_shortcut_keystroke(&typed);
+        for (owner, keystroke) in &settings.text_editing_shortcuts {
+            if owner == command || keystroke.is_empty() {
+                continue;
+            }
+            if let Ok(effective) = gpui_kit::Keystroke::parse_with_os(keystroke, crate::host_os())
+                && Self::command_shortcut_keystroke(&effective) == wanted
+            {
+                return Some(localization::tf(
+                    "“{}” is already taken by the “{}” command.",
+                    &[&value, owner],
+                ));
+            }
+        }
+        // A chord a *menu command* holds is refused — unless it is the
+        // command's own default that the menu shares: upstream lets
+        // Delete-to-Beginning-of-Line keep Command-Delete beside Edit ▸
+        // Delete, which holds the same chord by default
+        // (`checkCustomizationAvailability`'s `hasDefaultShortcut` escape).
+        let own_default = keymap::TEXT_BINDINGS
+            .iter()
+            .find(|row| row.command == command)
+            .is_some_and(|row| row.defaults.contains(&value));
+        if !own_default {
+            for row in keymap::SHORTCUTS.iter() {
+                let effective = row.4.to_string();
+                if let Ok(keystroke) =
+                    gpui_kit::Keystroke::parse_with_os(&effective, crate::host_os())
+                    && Self::command_shortcut_keystroke(&keystroke) == wanted
+                {
+                    let name = row.0.rsplit(" > ").next().unwrap_or(row.0);
+                    return Some(localization::tf(
+                        "“{}” is already taken by the “{}” command.",
+                        &[&value, &name],
+                    ));
+                }
+            }
+        }
+        None
+    }
+
+    /// Apply (or clear, when `value` is empty) one text command's override.
+    ///
+    /// An entry equal to the command's own defaults is removed instead of
+    /// stored — upstream's `setShortcuts` treats "same as default" as "no
+    /// customization".
+    fn apply_text_shortcut_value(
+        &mut self,
+        command: String,
+        value: String,
+        cx: &mut Context<Self>,
+    ) {
+        let value = value.trim().to_string();
+        let settings = self.settings(cx);
+        if !value.is_empty()
+            && let Some(error) = Self::text_shortcut_rejection(&settings, &command, &value)
+        {
+            self.command_shortcut_error = Some(error);
+            cx.notify();
+            return;
+        }
+        self.shortcut_undo.push(ShortcutSnapshot {
+            commands: settings.command_shortcuts.clone(),
+            text: settings.text_editing_shortcuts.clone(),
+        });
+        self.command_shortcut_error = None;
+        if self.edit_workspace(cx, move |workspace, window, cx| {
+            if value.is_empty() {
+                // An empty field in the dialog is *remove the customization*
+                // — the Restore button is the way to disable, so the two
+                // states stay reachable from where they are visible.
+                workspace.settings.text_editing_shortcuts.remove(&command);
+            } else if let Some(row) = keymap::TEXT_BINDINGS
+                .iter()
+                .find(|row| row.command == command)
+            {
+                let is_default = row.defaults.contains(&value.as_str());
+                if is_default {
+                    workspace.settings.text_editing_shortcuts.remove(&command);
+                } else {
+                    workspace
+                        .settings
+                        .text_editing_shortcuts
+                        .insert(command.clone(), value.clone());
+                }
+            } else {
+                workspace
+                    .settings
+                    .text_editing_shortcuts
+                    .insert(command.clone(), value.clone());
+            }
+            workspace.apply_settings(window, cx);
+            workspace.rebuild_menus(cx);
+        }) {
+            cx.notify();
+        }
+    }
+
+    /// Restore one text command's defaults: drop its customization entirely.
+    fn restore_text_shortcut(
+        &mut self,
+        command: String,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let settings = self.settings(cx);
+        if !settings.text_editing_shortcuts.contains_key(&command) {
+            return;
+        }
+        self.shortcut_undo.push(ShortcutSnapshot {
+            commands: settings.command_shortcuts.clone(),
+            text: settings.text_editing_shortcuts.clone(),
+        });
+        self.command_shortcut_error = None;
+        if self.edit_workspace(cx, move |workspace, window, cx| {
+            workspace.settings.text_editing_shortcuts.remove(&command);
+            workspace.apply_settings(window, cx);
+            workspace.rebuild_menus(cx);
+        }) {
+            cx.notify();
+        }
+    }
+
+    /// The *Keyboard Shortcut* dialog for one text command. The field starts
+    /// from the effective shortcut (the customization, else the default), so
+    /// editing reads as "change this key" rather than "type one from scratch".
+    fn edit_text_shortcut(&mut self, command: String, window: &mut Window, cx: &mut Context<Self>) {
+        let settings = self.settings(cx);
+        let default = keymap::TEXT_SHORTCUTS
+            .iter()
+            .find(|row| row.0.rsplit(" > ").next().unwrap_or(row.0) == command)
+            .map(|row| row.4.to_string())
+            .unwrap_or_default();
+        let current = settings
+            .text_editing_shortcuts
+            .get(&command)
+            .filter(|v| !v.is_empty())
+            .cloned()
+            .unwrap_or(default);
+        let input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(localization::t("e.g. cmd-shift-k")));
+        input.update(cx, |state, cx| state.set_value(&current, window, cx));
+        let this = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, window, _| {
+            let submit = input.clone();
+            let refresh = this.clone();
+            let command = command.clone();
+            dialog
+                .title(localization::t("Keyboard Shortcut"))
+                .w(window.rem_size() * 22.)
+                .child(Input::new(&submit).small())
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            DialogClose::new()
+                                .trigger(|button| button.label(localization::t("Cancel"))),
+                        )
+                        .child(
+                            DialogAction::new().child(
+                                Button::new("text-shortcut-ok")
+                                    .label(localization::t("OK"))
+                                    .primary(),
+                            ),
+                        ),
+                )
+                .on_ok(move |_, _, cx| {
+                    let value = submit.read(cx).value().to_string();
+                    let command = command.clone();
+                    refresh
+                        .update(cx, |this, cx| {
+                            this.apply_text_shortcut_value(command, value, cx)
+                        })
+                        .ok();
+                    true
+                })
+        });
     }
 
     /// The platform spelling of a recorded keystroke, the form `KeyBinding::load`
@@ -3636,7 +3922,10 @@ impl SettingsWindow {
             cx.notify();
             return;
         }
-        self.shortcut_undo.push(settings.command_shortcuts.clone());
+        self.shortcut_undo.push(ShortcutSnapshot {
+            commands: settings.command_shortcuts.clone(),
+            text: settings.text_editing_shortcuts.clone(),
+        });
         self.command_shortcut_error = None;
         if self.edit_workspace(cx, move |workspace, window, cx| {
             if value.is_empty() {
@@ -3664,7 +3953,10 @@ impl SettingsWindow {
         if !settings.command_shortcuts.contains_key(&path) {
             return;
         }
-        self.shortcut_undo.push(settings.command_shortcuts.clone());
+        self.shortcut_undo.push(ShortcutSnapshot {
+            commands: settings.command_shortcuts.clone(),
+            text: settings.text_editing_shortcuts.clone(),
+        });
         self.command_shortcut_error = None;
         if self.edit_workspace(cx, move |workspace, window, cx| {
             workspace.settings.command_shortcuts.remove(&path);
@@ -3677,13 +3969,17 @@ impl SettingsWindow {
 
     fn restore_all_shortcuts(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let settings = self.settings(cx);
-        if settings.command_shortcuts.is_empty() {
+        if settings.command_shortcuts.is_empty() && settings.text_editing_shortcuts.is_empty() {
             return;
         }
-        self.shortcut_undo.push(settings.command_shortcuts.clone());
+        self.shortcut_undo.push(ShortcutSnapshot {
+            commands: settings.command_shortcuts.clone(),
+            text: settings.text_editing_shortcuts.clone(),
+        });
         self.command_shortcut_error = None;
         if self.edit_workspace(cx, move |workspace, window, cx| {
             workspace.settings.command_shortcuts.clear();
+            workspace.settings.text_editing_shortcuts.clear();
             workspace.apply_settings(window, cx);
             workspace.rebuild_menus(cx);
         }) {
@@ -3697,7 +3993,8 @@ impl SettingsWindow {
         };
         self.command_shortcut_error = None;
         if self.edit_workspace(cx, move |workspace, window, cx| {
-            workspace.settings.command_shortcuts = previous;
+            workspace.settings.command_shortcuts = previous.commands;
+            workspace.settings.text_editing_shortcuts = previous.text;
             workspace.apply_settings(window, cx);
             workspace.rebuild_menus(cx);
         }) {
@@ -3955,6 +4252,14 @@ fn shortcut_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
         }
     }
     groups
+}
+
+/// One undoable state of the Shortcuts pane: both override maps, taken
+/// together so Undo restores the whole pane.
+#[derive(Clone, Default)]
+struct ShortcutSnapshot {
+    commands: std::collections::BTreeMap<String, String>,
+    text: std::collections::BTreeMap<String, String>,
 }
 
 // ---- shared pieces -------------------------------------------------------

@@ -5111,6 +5111,7 @@ SubText 的 `crates/subtext-app/src/find_panel.rs` 有同样的错位：
 
 | 缺口 | 说明 |
 | --- | --- |
+| 词移动的分隔符 | 上游把 `.` `,` `:` 也当词分隔符（`EditorTextView.wordRange` 的 `additionalWordSeparators`，Ctrl-Opt-F/B 因此在这些字符处停下）。SubText 的分词在 gpui-base fork 的 `previous_start_of_word_at`/`next_end_of_word_at`（`split_word_bound_indices`）里，改它需要新的上游 PR；0.7.7 记账未做。
 | 文件浏览器侧栏 | ~~只是最近文件列表~~ **已重写为真浏览器**（0.7.6）：活动文档目录的树、过滤、新建/复制/废纸篓、右键菜单、方向键导航、展开状态与隐藏文件开关持久化。刻意不同：无内联重命名与 FSEvents 监视（GPUI 无内联编辑单元格、无文件监视 API，外部改动在下一次加载时出现）；Space 不开 Quick Look；搜索框无 recents；点击只选中、双击/回车才打开。详见 `file_browser.rs` 模块注释。
 | 文档窗口只还原尺寸，不还原位置 | 上游 `windowFrameAutosaveName = "Document"` 连位置一起还原。GPUI 的 `window_bounds()` 是翻转坐标（左上原点）的整窗 frame，`MacWindowState::open` 把它交给 `initWithContentRect:` 时没有换算 y，喂回去会整窗下移一个标题栏高；且没有 `set_position`。位置留给 `default_bounds` 的 25pt 级联（对应上游 `cascadeTopLeft`）。另：尺寸在拖拽停手 250 ms 后才落盘，拖完立刻退出会丢这一次（§22.55）。 |
 | 内嵌语言（injections） | ~~没有跟随~~ **已实现**：按 `injections.scm` 叠加 HTML `<script>/<style>`、PHP combined、Makefile 配方、Rust 宏体（CHANGELOG 0.7.0）。 |

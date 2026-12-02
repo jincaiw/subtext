@@ -761,6 +761,14 @@ pub struct Settings {
     /// CotEditor default. CotEditor 7.2's Shortcuts-pane customization.
     pub command_shortcuts: std::collections::BTreeMap<String, String>,
 
+    /// Per-command overrides for the *text editing commands* — the cursor
+    /// movement, selection, deletion and scrolling keys no menu item carries.
+    /// Keyed by the command's leaf name (the one [`crate::keymap::TEXT_SHORTCUTS`]
+    /// lists, e.g. `"Delete to End of Paragraph"`), valued by the platform
+    /// keystroke, or by `""` to disable the command outright. A command absent
+    /// from the map keeps its default. Upstream 7.2's `TextKeyBindingMap`.
+    pub text_editing_shortcuts: std::collections::BTreeMap<String, String>,
+
     /// Mirrors the indentation in force; kept so callers that think in terms of
     /// the document's indentation need not know which pane owns the value.
     ///
@@ -1003,6 +1011,7 @@ impl Default for Settings {
             toolbar_items: crate::toolbar::ToolbarItemId::DEFAULT.to_vec(),
             theme: None,
             command_shortcuts: std::collections::BTreeMap::new(),
+            text_editing_shortcuts: std::collections::BTreeMap::new(),
             tab_width: edit.tab_width,
             uses_spaces_for_indentation: edit.auto_expand_tab,
             auto_expand_tabs: edit.auto_expand_tab,
