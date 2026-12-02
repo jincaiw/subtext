@@ -64,6 +64,7 @@ use crate::settings::{
 use crate::snippet_pane::{
     CommandColumn, FileDropColumn, FileDropRow, SnippetRow, Tab as SnippetTab, header, unique_name,
 };
+use crate::text_commands;
 use crate::workspace::Workspace;
 
 /// How wide the label column of a settings row is, in rem, per language.
@@ -3675,13 +3676,13 @@ impl SettingsWindow {
             if customized == 0 {
                 localization::tf(
                     "{} shortcuts, all at their CotEditor defaults",
-                    &[&(keymap::SHORTCUTS.len() + keymap::TEXT_BINDINGS.len())],
+                    &[&(keymap::SHORTCUTS.len() + text_commands::TEXT_BINDINGS.len())],
                 )
             } else {
                 localization::tf(
                     "{} shortcuts, {} customized",
                     &[
-                        &(keymap::SHORTCUTS.len() + keymap::TEXT_BINDINGS.len()),
+                        &(keymap::SHORTCUTS.len() + text_commands::TEXT_BINDINGS.len()),
                         &customized,
                     ],
                 )
@@ -3724,7 +3725,7 @@ impl SettingsWindow {
     /// same in a pane this narrow — with each command's effective shortcut.
     ///
     /// A command's effective shortcut is its customization, or its canonical
-    /// default from [`keymap::TEXT_SHORTCUTS`]; an empty customization is the
+    /// default from [`text_commands::TEXT_SHORTCUTS`]; an empty customization is the
     /// *disabled* state and shows as such. Editing runs through the same
     /// dialog the menu commands use; the only difference is which map the
     /// result is written into and that clearing to empty (rather than
@@ -3746,10 +3747,10 @@ impl SettingsWindow {
         // *Selection*, *Deletion*); the same headings here keep the pane
         // recognisable. `TEXT_SHORTCUTS` is already in category order, so a
         // heading is drawn whenever the category changes.
-        let mut current: Option<keymap::TextCategory> = None;
-        for row in keymap::TEXT_SHORTCUTS {
+        let mut current: Option<text_commands::TextCategory> = None;
+        for row in text_commands::TEXT_SHORTCUTS {
             let command = row.0.rsplit(" > ").next().unwrap_or(row.0);
-            let category = keymap::text_category(command);
+            let category = text_commands::text_category(command);
             if current != Some(category) {
                 current = Some(category);
                 column = column.child(
@@ -3859,7 +3860,7 @@ impl SettingsWindow {
         // Delete-to-Beginning-of-Line keep Command-Delete beside Edit ▸
         // Delete, which holds the same chord by default
         // (`checkCustomizationAvailability`'s `hasDefaultShortcut` escape).
-        let own_default = keymap::TEXT_BINDINGS
+        let own_default = text_commands::TEXT_BINDINGS
             .iter()
             .find(|row| row.command == command)
             .is_some_and(|row| row.effective_defaults().contains(&value));
@@ -3912,7 +3913,7 @@ impl SettingsWindow {
                 // — the Restore button is the way to disable, so the two
                 // states stay reachable from where they are visible.
                 workspace.settings.text_editing_shortcuts.remove(&command);
-            } else if let Some(row) = keymap::TEXT_BINDINGS
+            } else if let Some(row) = text_commands::TEXT_BINDINGS
                 .iter()
                 .find(|row| row.command == command)
             {
@@ -3968,7 +3969,7 @@ impl SettingsWindow {
     /// editing reads as "change this key" rather than "type one from scratch".
     fn edit_text_shortcut(&mut self, command: String, window: &mut Window, cx: &mut Context<Self>) {
         let settings = self.settings(cx);
-        let default = keymap::TEXT_SHORTCUTS
+        let default = text_commands::TEXT_SHORTCUTS
             .iter()
             .find(|row| row.0.rsplit(" > ").next().unwrap_or(row.0) == command)
             .map(|row| row.4.to_string())

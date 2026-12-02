@@ -105,6 +105,7 @@ use crate::keymap;
 use crate::menu;
 use crate::scripts;
 use crate::snippets;
+use crate::text_commands;
 
 /// How a command's path separates two menu levels.
 pub(crate) const PATH_SEPARATOR: &str = " > ";
@@ -471,7 +472,8 @@ pub fn install(cx: &mut App, state: &MenuState) {
     // AppKit answers through `interpretKeyEvents`. Bound after the commands so
     // a text customization wins over an equal menu command only by explicit
     // assignment — the same precedence upstream's `TextKeyBindingMap` writes.
-    let text_bindings = keymap::text_bindings_with_overrides(&state.text_editing_shortcuts, cx);
+    let text_bindings =
+        text_commands::text_bindings_with_overrides(&state.text_editing_shortcuts, cx);
     cx.bind_keys(text_bindings);
 
     // The shortcuts are checked against the keymap the built-in bindings have

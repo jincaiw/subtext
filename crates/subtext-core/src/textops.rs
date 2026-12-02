@@ -762,6 +762,62 @@ pub fn move_lines(text: &str, selection: &Range<usize>, up: bool) -> Edit {
 }
 
 /// Duplicate every selected line.
+/// CotEditor's `transpose:` — swap the characters around the insertion point.
+///
+/// Matches NSTextView: with the caret at the end of a line, the two characters
+/// before it are swapped and the caret stays put; elsewhere the character
+/// before the caret swaps with the one after it and the caret moves forward
+/// one. A selection, or a caret at offset 0 with nothing to swap, is left
+/// alone. Works on `char`s, so it never splits a multi-byte character.
+pub fn transpose(text: &str, selection: &Range<usize>) -> Edit {
+    let unchanged = || Edit {
+        text: text.to_string(),
+        selection: selection.clone(),
+    };
+    if selection.start != selection.end {
+        return unchanged();
+    }
+    let caret = selection.start.min(text.len());
+    // Character boundaries around the caret.
+    let mut indices: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    indices.push(text.len());
+    let pos = match indices.binary_search(&caret) {
+        Ok(p) => p,
+        Err(_) => return unchanged(), // caret not on a char boundary: leave it
+    };
+    let at_line_end = pos >= indices.len() - 1
+        || text[caret..]
+            .chars()
+            .next()
+            .is_some_and(|c| c == '\n' || c == '\r');
+    let (a, b, new_caret) = if at_line_end {
+        // Swap the two characters before the caret.
+        if pos < 2 {
+            return unchanged();
+        }
+        (indices[pos - 2], indices[pos - 1], caret)
+    } else {
+        if pos == 0 {
+            return unchanged();
+        }
+        (indices[pos - 1], indices[pos], indices[pos + 1])
+    };
+    // Both characters are single `char`s; splice them swapped.
+    let before = &text[..a];
+    let ca = &text[a..b];
+    let cb_len = text[b..].chars().next().map(|c| c.len_utf8()).unwrap_or(0);
+    if cb_len == 0 {
+        return unchanged();
+    }
+    let cb = &text[b..b + cb_len];
+    let after = &text[b + cb_len..];
+    let text_out = format!("{before}{cb}{ca}{after}");
+    Edit {
+        text: text_out,
+        selection: new_caret..new_caret,
+    }
+}
+
 pub fn duplicate_lines(text: &str, selection: &Range<usize>) -> Edit {
     let (start, end) = (
         selection.start.min(text.len()),
@@ -2953,6 +3009,45 @@ pub fn middle_elided(text: &str, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // --- transpose ---------------------------------------------------------
+
+    #[test]
+    fn transpose_swaps_the_characters_around_the_caret() {
+        // Caret between 'a' and 'b' in "abc": 'a' and 'b' swap -> "bac", caret
+        // moves one place forward.
+        let e = transpose("abc", &(1..1));
+        assert_eq!(e.text, "bac");
+        assert_eq!(e.selection, 2..2);
+    }
+
+    #[test]
+    fn transpose_at_line_end_swaps_the_two_before_and_stays_put() {
+        // Caret at end of the line swaps the last two characters.
+        let e = transpose("abc", &(3..3));
+        assert_eq!(e.text, "acb");
+        assert_eq!(e.selection, 3..3);
+        // Mid-line caret just before a newline behaves like line end.
+        let e = transpose("ab\ncd", &(2..2));
+        assert_eq!(e.text, "ba\ncd");
+        assert_eq!(e.selection, 2..2);
+    }
+
+    #[test]
+    fn transpose_leaves_a_selection_or_the_start_alone() {
+        assert_eq!(transpose("abc", &(0..2)).text, "abc");
+        let e = transpose("abc", &(0..0));
+        assert_eq!(e.text, "abc");
+        assert_eq!(e.selection, 0..0);
+    }
+
+    #[test]
+    fn transpose_never_splits_a_multibyte_character() {
+        // "éa" is one char 'é' (2 bytes) then 'a'. Caret after 'a' (end):
+        let e = transpose("éa", &(3..3));
+        assert_eq!(e.text, "aé");
+        assert_eq!(e.selection, 3..3);
+    }
 
     /// The partner of a bracket, which is what *highlight matching brace* flashes.
     #[test]

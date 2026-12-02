@@ -763,7 +763,7 @@ pub struct Settings {
 
     /// Per-command overrides for the *text editing commands* — the cursor
     /// movement, selection, deletion and scrolling keys no menu item carries.
-    /// Keyed by the command's leaf name (the one [`crate::keymap::TEXT_SHORTCUTS`]
+    /// Keyed by the command's leaf name (the one [`crate::text_commands::TEXT_SHORTCUTS`]
     /// lists, e.g. `"Delete to End of Paragraph"`), valued by the platform
     /// keystroke, or by `""` to disable the command outright. A command absent
     /// from the map keeps its default. Upstream 7.2's `TextKeyBindingMap`.

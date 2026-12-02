@@ -292,6 +292,13 @@ pub mod text {
             ShowSelectionInfo,
             ToggleAdvancedCounter,
             EditColorCode,
+            ScrollLineUp,
+            ScrollLineDown,
+            ScrollPageUp,
+            ScrollPageDown,
+            ScrollToBeginningOfDocument,
+            ScrollToEndOfDocument,
+            Transpose,
         ]
     );
 

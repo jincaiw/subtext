@@ -660,6 +660,19 @@ struct OutlineSource {
     filter: String,
 }
 
+/// Which way a text *scroll* command moves the view. CotEditor's scrolling
+/// commands move the scroll position without moving the caret, unlike the
+/// page-up/down movement commands.
+#[derive(Clone, Copy)]
+pub enum ScrollKind {
+    LineUp,
+    LineDown,
+    PageUp,
+    PageDown,
+    ToBeginning,
+    ToEnd,
+}
+
 pub struct Workspace {
     pub settings: Settings,
     syntaxes: SyntaxManager,
@@ -7231,6 +7244,32 @@ impl Workspace {
         self.text_op(window, cx, |text, selection, _| {
             textops::delete_backward(text, selection)
         });
+    }
+
+    /// CotEditor's *scroll* commands: move the view without moving the caret.
+    ///
+    /// The editor's public scroll API speaks in scroll-offset units (pixels).
+    /// A line is one line height; a page is the viewport height less one line
+    /// (so the last visible line stays visible); "to beginning/end" jumps to
+    /// the clamp — the editor clamps an out-of-range value to its own bounds.
+    pub fn scroll_editor(&mut self, kind: ScrollKind, cx: &mut Context<Self>) {
+        let Some(editor) = self.active_editor().cloned() else {
+            return;
+        };
+        editor.update(cx, |state, cx| {
+            let line = state.line_height().map(f32::from).unwrap_or(18.0) as f64;
+            let viewport = f32::from(state.input_bounds().size.height) as f64;
+            let page = (viewport - line).max(line);
+            match kind {
+                ScrollKind::LineUp => state.scroll_by_y_f64(-line, cx),
+                ScrollKind::LineDown => state.scroll_by_y_f64(line, cx),
+                ScrollKind::PageUp => state.scroll_by_y_f64(-page, cx),
+                ScrollKind::PageDown => state.scroll_by_y_f64(page, cx),
+                ScrollKind::ToBeginning => state.set_scroll_y_f64(0.0, cx),
+                ScrollKind::ToEnd => state.set_scroll_y_f64(f64::MAX, cx),
+            }
+        });
+        cx.notify();
     }
 
     /// `Edit ▸ Complete` (⌥⎋) — upstream's `complete:`.

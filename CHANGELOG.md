@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.12] — 2026-12-03
+
+### 新增
+
+- **文本编辑命令补齐到 45/50 条**（上游 `TextKeyBindingCommand` 全 50 条中）：
+  - 新增 *Move to Left/Right End of Line*（及其 Extending Selection 变体）
+  - 新增 *Move Left/Right Extending Selection*
+  - 新增 *Move to Beginning/End of Paragraph Extending Selection*
+  - 新增 *Delete to Beginning of Paragraph*
+  - 新增全部 6 条滚动命令 *Scroll Line/Page Up/Down*、*Scroll to Beginning/End of
+    Document*（移动视图、不动光标，走编辑器公开的滚动 API）
+  - 新增 *Transpose*（⌃T，经 `textops::transpose`，多字节安全）
+  - Shortcuts 面板按上游 5 个分类（Movement / Selection / Deletion / Editing /
+    Scrolling）分组显示。
+
+### 重构
+
+- **文本编辑命令表移入独立手写模块 `crates/subtext-app/src/text_commands.rs`**。
+  `keymap.rs` 是 `tools/generate_menu.py` 的生成物（AGENTS §3），此前文本命令被手写在
+  其中，重跑生成器会丢失。现恢复 `keymap.rs` 为纯生成物，文本命令、`TextAction`、
+  `TextCategory`、`text_bindings_with_overrides` 与相关测试都在 `text_commands.rs`。
+
+### 已知差异（记账，不阻塞）
+
+- 余 5 条（yank、Move Paragraph Backward/Forward Extending Selection、Move Page
+  Up/Down Extending Selection）因 gpui-base 无对应动作、又不宜用错误动作冒充，见
+  `docs/PLAN.md` 缺口表。
+
 ## [0.7.11] — 2026-12-02
 
 ### 修复

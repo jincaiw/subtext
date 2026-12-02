@@ -17,7 +17,7 @@ use subtext_core::textops;
 
 use crate::localization;
 use crate::settings::{InspectorPane, SettingsPane, SidebarPane};
-use crate::workspace::Workspace;
+use crate::workspace::{ScrollKind, Workspace};
 
 impl Workspace {
     /// Run a command the way the menu item that carries it would.
@@ -383,6 +383,15 @@ impl Workspace {
             }),
             "DeleteLine" => self.text_op(window, cx, |text, selection, _| {
                 textops::delete_lines(text, selection)
+            }),
+            "ScrollLineUp" => self.scroll_editor(ScrollKind::LineUp, cx),
+            "ScrollLineDown" => self.scroll_editor(ScrollKind::LineDown, cx),
+            "ScrollPageUp" => self.scroll_editor(ScrollKind::PageUp, cx),
+            "ScrollPageDown" => self.scroll_editor(ScrollKind::PageDown, cx),
+            "ScrollToBeginningOfDocument" => self.scroll_editor(ScrollKind::ToBeginning, cx),
+            "ScrollToEndOfDocument" => self.scroll_editor(ScrollKind::ToEnd, cx),
+            "Transpose" => self.text_op(window, cx, |text, selection, _| {
+                textops::transpose(text, selection)
             }),
             "JoinLines" => self.text_op(window, cx, |text, selection, _| {
                 textops::join_lines(text, selection)

@@ -1021,3 +1021,21 @@ Move Up Extending Selection	上移并扩展选择范围
 Move Down Extending Selection	下移并扩展选择范围
 Move to Beginning of Document Extending Selection	移到文档开头并扩展选择范围
 Move to End of Document Extending Selection	移到文档末尾并扩展选择范围
+# Text Editing, 0.7.12: line/paragraph selection names and the scrolling group.
+Move to Left End of Line	移到行左端
+Move to Right End of Line	移到行右端
+Move Left Extending Selection	向左移动并扩展选择范围
+Move Right Extending Selection	向右移动并扩展选择范围
+Move to Left End of Line Extending Selection	移到行左端并扩展选择范围
+Move to Right End of Line Extending Selection	移到行右端并扩展选择范围
+Move to Beginning of Paragraph Extending Selection	移到段落开头并扩展选择范围
+Move to End of Paragraph Extending Selection	移到段落末尾并扩展选择范围
+Delete to Beginning of Paragraph	删除到段落开头
+Scrolling	滚动
+Scroll Line Up	向上滚动一行
+Scroll Line Down	向下滚动一行
+Scroll Page Up	向上滚动一页
+Scroll Page Down	向下滚动一页
+Scroll to Beginning of Document	滚动到文档开头
+Scroll to End of Document	滚动到文档末尾
+Editing	编辑

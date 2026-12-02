@@ -4632,7 +4632,7 @@ fn creating_a_new_file_from_the_browser_clears_the_filter(cx: &mut TestAppContex
 /// defaults hold.
 #[gpui_kit::test]
 fn text_editing_overrides_follow_the_map_contract(cx: &mut TestAppContext) {
-    use subtext_app::keymap;
+    use subtext_app::text_commands;
 
     cx.update(|_| {});
     let keystrokes_of = |overrides: &[(&str, &str)]| -> Vec<String> {
@@ -4640,7 +4640,7 @@ fn text_editing_overrides_follow_the_map_contract(cx: &mut TestAppContext) {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
-        cx.update(|cx| keymap::text_bindings_with_overrides(&map, cx))
+        cx.update(|cx| text_commands::text_bindings_with_overrides(&map, cx))
             .iter()
             .flat_map(|binding| binding.keystrokes().iter().map(|k| format!("{k:?}")))
             .collect()
@@ -4695,9 +4695,9 @@ fn text_editing_overrides_follow_the_map_contract(cx: &mut TestAppContext) {
 /// effective shortcut and the same edit dialog the menu commands use.
 #[gpui_kit::test]
 fn the_shortcuts_pane_lists_the_text_editing_commands(cx: &mut TestAppContext) {
-    use subtext_app::keymap;
     use subtext_app::settings::SettingsPane;
     use subtext_app::settings_window::SettingsWindow;
+    use subtext_app::text_commands;
 
     let (_document, workspace) = open_workspace_with_document(cx, "shortcuts-text", "abc");
 
@@ -4725,7 +4725,7 @@ fn the_shortcuts_pane_lists_the_text_editing_commands(cx: &mut TestAppContext) {
         window.render_frame(cx);
 
         // Every command in the table is a row, and the first one is live.
-        for row in keymap::TEXT_SHORTCUTS.iter() {
+        for row in text_commands::TEXT_SHORTCUTS.iter() {
             let command = row.0.rsplit(" > ").next().unwrap_or(row.0);
             let id: &'static str =
                 Box::leak(format!("edit-text-shortcut:{command}").into_boxed_str());
@@ -4735,15 +4735,18 @@ fn the_shortcuts_pane_lists_the_text_editing_commands(cx: &mut TestAppContext) {
                 command
             );
         }
-        // The three upstream category headings group the rows.
-        for category in keymap::TextCategory::ALL {
-            let id: &'static str =
-                Box::leak(format!("text-category:{}", category.label()).into_boxed_str());
-            assert!(
-                window.try_find(id).is_some(),
-                "{} heading missing",
-                category.label()
-            );
+        // Every category that has a row gets a heading.
+        let mut categories: Vec<&'static str> = Vec::new();
+        for row in text_commands::TEXT_SHORTCUTS.iter() {
+            let command = row.0.rsplit(" > ").next().unwrap_or(row.0);
+            let label = text_commands::text_category(command).label();
+            if !categories.contains(&label) {
+                categories.push(label);
+            }
+        }
+        for label in categories {
+            let id: &'static str = Box::leak(format!("text-category:{label}").into_boxed_str());
+            assert!(window.try_find(id).is_some(), "{label} heading missing");
         }
     })
     .expect("render the Text Editing section");
@@ -4933,4 +4936,27 @@ fn word_movement_stops_at_the_coteditor_delimiters(cx: &mut TestAppContext) {
     assert_eq!(caret(cx), Some(3), "then before the dot");
     press(cx, backward);
     assert_eq!(caret(cx), Some(0), "then to the start");
+}
+
+/// `Transpose` (⌃T) swaps the characters around the caret — the text-editing
+/// command is wired through `dispatch` to `textops::transpose`, not just listed.
+#[gpui_kit::test]
+fn transpose_swaps_the_characters_around_the_caret(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "transpose", "abc");
+    // The test harness does not install the app's key bindings, so drive the
+    // command through `dispatch` (which is what the binding ultimately calls).
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            if let Some(editor) = workspace.active_editor().cloned() {
+                editor.update(cx, |state, cx| state.set_selected_range(1..1, cx));
+            }
+            assert!(
+                workspace.dispatch("Transpose", window, cx),
+                "Transpose handled"
+            );
+        });
+    })
+    .expect("dispatch Transpose");
+    let text = cx.update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)));
+    assert_eq!(text.as_deref(), Some("bac"), "⌃T swaps a and b");
 }
