@@ -25,3 +25,5 @@ macOS arm64/x86_64（dmg+zip）、Linux x86_64（AppImage/deb/rpm/tar.gz）、Wi
   第三方声明核对。
 - 新增测试：Mode 右键 Restore（UI）、用户语法删除（UI）、匈牙利语表完整性
   （localization 单测）。
+- Release 全 job 成功（Linux/Windows/macOS×2 + Check + Publish），CI 三平台全绿；
+  全部 **9 个**产物的 GitHub 资产 SHA-256 digest 与 `SHA256SUMS` 逐一比对一致。
