@@ -2793,7 +2793,12 @@ pub const KNOWN_COLLISIONS: &[(&str, &str, &str)] = &[];
 /// generator uses — see the module comment at the top of this file), and the
 /// same customization contract:
 ///
-/// * a command not in the user's map answers to its defaults;
+/// * a command not in the user's map answers to its defaults — which are the
+///   Cocoa chords, and are bound on macOS only: on Windows/Linux the
+///   translation would collide with the translated menu chords by
+///   construction (⌘F is Find, so Ctrl+F is Find *and* Move Forward), and a
+///   key that dies twice serves nobody. The commands stay listed with an
+///   empty key column, and a customization can still assign a chord;
 /// * a customization replaces the defaults outright — and an *empty*
 ///   customization disables the command (that is how upstream turns ⌃K off);
 /// * a keystroke a customization assigns is taken away from any command whose
@@ -2814,30 +2819,66 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         "⌃F",
         "control",
         "f",
-        "ctrl-f",
+        if cfg!(target_os = "macos") {
+            "ctrl-f"
+        } else {
+            ""
+        },
     ),
     (
         "Text Editing > Move Backward",
         "⌃B",
         "control",
         "b",
-        "ctrl-b",
+        if cfg!(target_os = "macos") {
+            "ctrl-b"
+        } else {
+            ""
+        },
     ),
-    ("Text Editing > Move Up", "⌃P", "control", "p", "ctrl-p"),
-    ("Text Editing > Move Down", "⌃N", "control", "n", "ctrl-n"),
+    (
+        "Text Editing > Move Up",
+        "⌃P",
+        "control",
+        "p",
+        if cfg!(target_os = "macos") {
+            "ctrl-p"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move Down",
+        "⌃N",
+        "control",
+        "n",
+        if cfg!(target_os = "macos") {
+            "ctrl-n"
+        } else {
+            ""
+        },
+    ),
     (
         "Text Editing > Move Word Forward",
         "⌃⌥F",
         "control alt",
         "f",
-        "ctrl-alt-f",
+        if cfg!(target_os = "macos") {
+            "ctrl-alt-f"
+        } else {
+            ""
+        },
     ),
     (
         "Text Editing > Move Word Backward",
         "⌃⌥B",
         "control alt",
         "b",
-        "ctrl-alt-b",
+        if cfg!(target_os = "macos") {
+            "ctrl-alt-b"
+        } else {
+            ""
+        },
     ),
     // -- selection ------------------------------------------------------
     (
@@ -2845,14 +2886,22 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         "⌃⇧F",
         "control shift",
         "f",
-        "ctrl-shift-f",
+        if cfg!(target_os = "macos") {
+            "ctrl-shift-f"
+        } else {
+            ""
+        },
     ),
     (
         "Text Editing > Move Backward and Modify Selection",
         "⌃⇧B",
         "control shift",
         "b",
-        "ctrl-shift-b",
+        if cfg!(target_os = "macos") {
+            "ctrl-shift-b"
+        } else {
+            ""
+        },
     ),
     // -- deletion -------------------------------------------------------
     // `deleteToEndOfLine` and `deleteToBeginningOfParagraph` have no
@@ -2880,7 +2929,11 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         "⌃K",
         "control",
         "k",
-        "ctrl-k",
+        if cfg!(target_os = "macos") {
+            "ctrl-k"
+        } else {
+            ""
+        },
     ),
     // The *editing* commands (`transpose`, `yank`) and the *scrolling* ones
     // (`scrollLineUp/Down`, `scrollPageUp/Down`, `scrollToBeginning/EndOfDocument`)

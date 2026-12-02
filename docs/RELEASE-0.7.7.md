@@ -28,5 +28,9 @@ macOS arm64/x86_64（dmg+zip）、Linux x86_64（AppImage/deb/rpm/tar.gz）、Wi
 
 - `tools/check.sh` 全绿：fmt、938 lib 测试（378 app + 449 core + 59 syntax + 7 theme 等）、
   98 项 UI 测试、clippy `-D warnings`、第三方声明核对。
-- 新增测试：keymap 两张表的互证（表↔默认、默认无冲突 + 共享键豁免）、
-  覆盖契约（UI 测试）、面板 Text Editing 区渲染（UI 测试）、字幕语法装载（syntax）。
+- 新增测试：keymap 两张表的互证（表↔默认、默认无冲突 + 共享键豁免，macOS 上
+  断言，其他平台只查文本表自身）、覆盖契约（UI 测试）、面板 Text Editing 区
+  渲染（UI 测试）、字幕语法装载（syntax）。
+- 0.7.7 首个 tag 的 Linux 测试暴露了两处只在非 macOS 编译时失败的平台假设
+  （文本默认键与翻译后的菜单键相撞、表↔默认的平台差异），已改为默认键仅在
+  macOS 绑定并重新打 tag。
