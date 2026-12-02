@@ -4646,32 +4646,43 @@ fn text_editing_overrides_follow_the_map_contract(cx: &mut TestAppContext) {
             .collect()
     };
 
-    // No entry: the defaults are in force — the macOS `ctrl-k` of
-    // Delete-to-End-of-Paragraph is bound.
+    // The defaults are Cocoa's and bind on macOS only (see the table's doc
+    // comment): `ctrl-k` is Delete-to-End-of-Paragraph's there, and the table
+    // is empty elsewhere.
     let plain = keystrokes_of(&[]);
+    #[cfg(target_os = "macos")]
     assert!(
         plain.iter().any(|k| k.contains("key: \"k\"")),
-        "the defaults should hold ctrl-k; got {} keys",
-        plain.len()
+        "the defaults should hold ctrl-k"
+    );
+    #[cfg(not(target_os = "macos"))]
+    assert!(
+        plain.is_empty(),
+        "no text default binds off macOS; got {plain:?}"
     );
 
     // An override replaces the command's defaults: giving Move Forward
-    // `ctrl-g` binds `ctrl-g` alongside the defaults it keeps.
+    // `ctrl-g` binds `ctrl-g` wherever the test runs.
     let moved = keystrokes_of(&[("Move Forward", "ctrl-g")]);
     assert!(
         moved.iter().any(|k| k.contains("key: \"g\"")),
         "ctrl-g should be bound after the override"
     );
 
-    // An empty override disables the command: `ctrl-k` is no longer bound.
-    let disabled = keystrokes_of(&[("Delete to End of Paragraph", "")]);
-    assert!(
-        !disabled.iter().any(|k| k.contains("key: \"k\"")),
-        "a disabled command must not answer to its default"
-    );
+    // An empty override disables the command — observable on macOS, where it
+    // held a default to begin with.
+    #[cfg(target_os = "macos")]
+    {
+        let disabled = keystrokes_of(&[("Delete to End of Paragraph", "")]);
+        assert!(
+            !disabled.iter().any(|k| k.contains("key: \"k\"")),
+            "a disabled command must not answer to its default"
+        );
+    }
 
     // The taker wins: giving Move Forward the chord Delete-to-End-of-Paragraph
-    // holds by default binds `ctrl-k` exactly once.
+    // holds by default binds `ctrl-k` exactly once — on macOS. Off macOS the
+    // chord is free, so the override still lands exactly once.
     let stolen = keystrokes_of(&[("Move Forward", "ctrl-k")]);
     assert!(
         stolen.iter().filter(|k| k.contains("key: \"k\"")).count() == 1,
