@@ -3841,7 +3841,7 @@ impl SettingsWindow {
         let own_default = keymap::TEXT_BINDINGS
             .iter()
             .find(|row| row.command == command)
-            .is_some_and(|row| row.defaults.contains(&value));
+            .is_some_and(|row| row.effective_defaults().contains(&value));
         if !own_default {
             for row in keymap::SHORTCUTS.iter() {
                 let effective = row.4.to_string();
@@ -3895,7 +3895,7 @@ impl SettingsWindow {
                 .iter()
                 .find(|row| row.command == command)
             {
-                let is_default = row.defaults.contains(&value.as_str());
+                let is_default = row.effective_defaults().contains(&value.as_str());
                 if is_default {
                     workspace.settings.text_editing_shortcuts.remove(&command);
                 } else {

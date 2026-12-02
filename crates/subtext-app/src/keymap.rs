@@ -2810,8 +2810,23 @@ pub const KNOWN_COLLISIONS: &[(&str, &str, &str)] = &[];
 /// `TEXT_SHORTCUTS` is the table the Shortcuts pane draws, in the same
 /// `(path, glyph, modifiers, key, keystroke)` shape [`SHORTCUTS`] has; the
 /// `path` is `Text Editing > <command>`, which is the heading upstream draws.
-/// Only the commands the framework's action set can carry are listed: the
-/// omissions are recorded beside the table's end.
+///
+/// Upstream's `TextKeyBindingCommand` lists 50 commands; the ones the
+/// framework's action set can carry are here (movement, selection and
+/// deletion — 25 of them). The rest are omitted because gpui-base has no
+/// action for them: `transpose` and `yank`, the six scrolling commands, the
+/// line-end and paragraph moves, `deleteToBeginningOfParagraph`, and the
+/// selection-of-paragraph pair. They are documented as a framework gap in
+/// `docs/PLAN.md` rather than faked with a wrong action.
+///
+/// One upstream nuance is *not* reproduced: CotEditor's `nextWord` treats
+/// `.` `,` `:` as extra word separators, so ⌥→ stops at `foo` in `foo.bar`.
+/// The framework's `MoveToNextWord` uses UAX #29, where `foo.bar` is one word.
+/// Adding the separators would mean replacing the framework action with a
+/// workspace-level handler, which cannot see the editor's other carets — so
+/// multi-cursor word movement would regress to the primary caret. The
+/// trade-off keeps multi-cursor working and records the punctuation nuance as
+/// the remaining gap (§PLAN).
 pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
     // -- movement -------------------------------------------------------
     (
@@ -2880,6 +2895,50 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
             ""
         },
     ),
+    (
+        "Text Editing > Move Word Left",
+        "⌥←",
+        "alt",
+        "left",
+        if cfg!(target_os = "macos") {
+            "alt-left"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move Word Right",
+        "⌥→",
+        "alt",
+        "right",
+        if cfg!(target_os = "macos") {
+            "alt-right"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move to Beginning of Document",
+        "⌘↑",
+        "command",
+        "up",
+        if cfg!(target_os = "macos") {
+            "cmd-up"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move to End of Document",
+        "⌘↓",
+        "command",
+        "down",
+        if cfg!(target_os = "macos") {
+            "cmd-down"
+        } else {
+            ""
+        },
+    ),
     // -- selection ------------------------------------------------------
     (
         "Text Editing > Move Forward and Modify Selection",
@@ -2903,27 +2962,129 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
             ""
         },
     ),
-    // -- deletion -------------------------------------------------------
-    // `deleteToEndOfLine` and `deleteToBeginningOfParagraph` have no
-    // canonical shortcut in Cocoa either (upstream lists `[]`), so they
-    // appear here unbound: the pane shows them with an empty key column
-    // and a customization can give them one, which is exactly what
-    // upstream's table does.
     (
-        "Text Editing > Delete to End of Line",
-        "",
-        "",
-        "",
+        "Text Editing > Move Word Forward and Modify Selection",
+        "⌃⌥⇧F",
+        "control alt shift",
+        "f",
         if cfg!(target_os = "macos") {
-            "cmd-delete"
+            "ctrl-alt-shift-f"
         } else {
             ""
         },
     ),
-    // `deleteToBeginningOfParagraph` has no counterpart in the framework's
-    // action set, so there is nothing to bind a customization to; upstream
-    // lists the command with no default shortcut either. Listed in the pane
-    // would make a row whose edit always fails, so it is left out.
+    (
+        "Text Editing > Move Word Backward and Modify Selection",
+        "⌃⌥⇧B",
+        "control alt shift",
+        "b",
+        if cfg!(target_os = "macos") {
+            "ctrl-alt-shift-b"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move Word Left and Modify Selection",
+        "⌥⇧←",
+        "alt shift",
+        "left",
+        if cfg!(target_os = "macos") {
+            "alt-shift-left"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move Word Right and Modify Selection",
+        "⌥⇧→",
+        "alt shift",
+        "right",
+        if cfg!(target_os = "macos") {
+            "alt-shift-right"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move Up and Modify Selection",
+        "⇧↑",
+        "shift",
+        "up",
+        if cfg!(target_os = "macos") {
+            "shift-up"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move Down and Modify Selection",
+        "⇧↓",
+        "shift",
+        "down",
+        if cfg!(target_os = "macos") {
+            "shift-down"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move to Beginning of Document and Modify Selection",
+        "⇧⌘↑",
+        "shift command",
+        "up",
+        if cfg!(target_os = "macos") {
+            "shift-cmd-up"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Move to End of Document and Modify Selection",
+        "⇧⌘↓",
+        "shift command",
+        "down",
+        if cfg!(target_os = "macos") {
+            "shift-cmd-down"
+        } else {
+            ""
+        },
+    ),
+    // -- deletion -------------------------------------------------------
+    (
+        "Text Editing > Delete Word Backward",
+        "⌥⌫",
+        "alt",
+        "backspace",
+        if cfg!(target_os = "macos") {
+            "alt-backspace"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Delete Word Forward",
+        "⌥⌦",
+        "alt",
+        "delete",
+        if cfg!(target_os = "macos") {
+            "alt-delete"
+        } else {
+            ""
+        },
+    ),
+    (
+        "Text Editing > Delete to Beginning of Line",
+        "⌘⌫",
+        "command",
+        "backspace",
+        if cfg!(target_os = "macos") {
+            "cmd-backspace"
+        } else {
+            ""
+        },
+    ),
+    ("Text Editing > Delete to End of Line", "", "", "", ""),
     (
         "Text Editing > Delete to End of Paragraph",
         "⌃K",
@@ -2935,23 +3096,10 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
             ""
         },
     ),
-    // The *editing* commands (`transpose`, `yank`) and the *scrolling* ones
-    // (`scrollLineUp/Down`, `scrollPageUp/Down`, `scrollToBeginning/EndOfDocument`)
-    // have no counterpart in the framework's action set — no handler to bind a
-    // keystroke to — so they are left out of the pane: a row whose edit always
-    // fails reads as a bug, not as a feature. Upstream lists them because
-    // AppKit answers those selectors; SubText documents the miss here.
 ];
 
-/// The text-editing defaults in application terms.
-///
-/// `Shortcuts` are the gpui-base `input` actions the framework already
-/// registers handlers for — customization re-binds the same action to
-/// another keystroke, which is what upstream's map does to AppKit's
-/// `interpretKeyEvents`. `None` marks the two commands Cocoa leaves
-/// unbound (`deleteToEndOfLine`, `deleteToBeginningOfParagraph`): the
-/// framework has the handler but no default chord, and a customization
-/// can still assign one.
+/// One text-editing command: its leaf name, the framework action that carries
+/// the behaviour, and its canonical (macOS) default chords.
 #[derive(Clone, Copy)]
 pub struct TextBinding {
     /// The command's leaf name, the same string [`TEXT_SHORTCUTS`]'s path
@@ -2959,15 +3107,30 @@ pub struct TextBinding {
     pub command: &'static str,
     /// The gpui-base action that carries the behaviour.
     pub action: TextAction,
-    /// The command's canonical defaults, empty when Cocoa binds none.
+    /// The command's canonical (Cocoa) defaults; bound on macOS only.
     pub defaults: &'static [&'static str],
+}
+
+impl TextBinding {
+    /// The defaults actually installed on this platform.
+    ///
+    /// The canonical chords are Cocoa's and are bound on macOS only: the
+    /// Command→Control translation for Windows/Linux collides with the
+    /// translated menu chords, so there they bind nothing (the command stays
+    /// listed and customizable).
+    pub fn effective_defaults(&self) -> &'static [&'static str] {
+        if cfg!(target_os = "macos") {
+            self.defaults
+        } else {
+            &[]
+        }
+    }
 }
 
 /// The gpui-base actions the text commands map onto.
 ///
 /// A newtype over the framework's action types so the table can hold them
-/// without naming each variant's full path — the same trick the generated
-/// [`SHORTCUTS`] table avoids needing because its actions live in one module.
+/// without naming each variant's full path.
 #[derive(Clone, Copy)]
 pub enum TextAction {
     MoveUp,
@@ -2976,12 +3139,16 @@ pub enum TextAction {
     MoveRight,
     MoveToStart,
     MoveToEnd,
+    MoveToPreviousWord,
+    MoveToNextWord,
     SelectUp,
     SelectDown,
     SelectLeft,
     SelectRight,
     SelectToStart,
     SelectToEnd,
+    SelectToPreviousWordStart,
+    SelectToNextWordEnd,
     DeleteToPreviousWordStart,
     DeleteToNextWordEnd,
     DeleteToBeginningOfLine,
@@ -2990,13 +3157,7 @@ pub enum TextAction {
 
 impl TextAction {
     /// The action as GPUI wants it, for `bind_keys`.
-    ///
-    /// The defaults are `&'static str`s; a customization that re-binds a
-    /// command to a *different* chord arrives as a runtime `String`, and that
-    /// caller goes through [`text_bindings_with_overrides`]'s
-    /// `KeyBinding::load` instead.
     pub fn to_binding(self, keystroke: &'static str) -> gpui_kit::KeyBinding {
-        use gpui_kit::base::input;
         match self {
             Self::MoveUp => KeyBinding::new(keystroke, input::MoveUp, None),
             Self::MoveDown => KeyBinding::new(keystroke, input::MoveDown, None),
@@ -3004,6 +3165,8 @@ impl TextAction {
             Self::MoveRight => KeyBinding::new(keystroke, input::MoveRight, None),
             Self::MoveToStart => KeyBinding::new(keystroke, input::MoveToStart, None),
             Self::MoveToEnd => KeyBinding::new(keystroke, input::MoveToEnd, None),
+            Self::MoveToPreviousWord => KeyBinding::new(keystroke, input::MoveToPreviousWord, None),
+            Self::MoveToNextWord => KeyBinding::new(keystroke, input::MoveToNextWord, None),
             // The arrow selections live in the `ui` namespace, not `input`.
             Self::SelectUp => KeyBinding::new(keystroke, ui_actions::SelectUp, None),
             Self::SelectDown => KeyBinding::new(keystroke, ui_actions::SelectDown, None),
@@ -3011,6 +3174,12 @@ impl TextAction {
             Self::SelectRight => KeyBinding::new(keystroke, ui_actions::SelectRight, None),
             Self::SelectToStart => KeyBinding::new(keystroke, input::SelectToStart, None),
             Self::SelectToEnd => KeyBinding::new(keystroke, input::SelectToEnd, None),
+            Self::SelectToPreviousWordStart => {
+                KeyBinding::new(keystroke, input::SelectToPreviousWordStart, None)
+            }
+            Self::SelectToNextWordEnd => {
+                KeyBinding::new(keystroke, input::SelectToNextWordEnd, None)
+            }
             Self::DeleteToPreviousWordStart => {
                 KeyBinding::new(keystroke, input::DeleteToPreviousWordStart, None)
             }
@@ -3023,285 +3192,202 @@ impl TextAction {
             Self::DeleteToEndOfLine => KeyBinding::new(keystroke, input::DeleteToEndOfLine, None),
         }
     }
+
+    /// Boxed for [`text_bindings_with_overrides`]'s `KeyBinding::load`.
+    fn boxed(self) -> Box<dyn gpui_kit::Action> {
+        match self {
+            Self::MoveUp => Box::new(input::MoveUp),
+            Self::MoveDown => Box::new(input::MoveDown),
+            Self::MoveLeft => Box::new(input::MoveLeft),
+            Self::MoveRight => Box::new(input::MoveRight),
+            Self::MoveToStart => Box::new(input::MoveToStart),
+            Self::MoveToEnd => Box::new(input::MoveToEnd),
+            Self::MoveToPreviousWord => Box::new(input::MoveToPreviousWord),
+            Self::MoveToNextWord => Box::new(input::MoveToNextWord),
+            Self::SelectUp => Box::new(ui_actions::SelectUp),
+            Self::SelectDown => Box::new(ui_actions::SelectDown),
+            Self::SelectLeft => Box::new(ui_actions::SelectLeft),
+            Self::SelectRight => Box::new(ui_actions::SelectRight),
+            Self::SelectToStart => Box::new(input::SelectToStart),
+            Self::SelectToEnd => Box::new(input::SelectToEnd),
+            Self::SelectToPreviousWordStart => Box::new(input::SelectToPreviousWordStart),
+            Self::SelectToNextWordEnd => Box::new(input::SelectToNextWordEnd),
+            Self::DeleteToPreviousWordStart => Box::new(input::DeleteToPreviousWordStart),
+            Self::DeleteToNextWordEnd => Box::new(input::DeleteToNextWordEnd),
+            Self::DeleteToBeginningOfLine => Box::new(input::DeleteToBeginningOfLine),
+            Self::DeleteToEndOfLine => Box::new(input::DeleteToEndOfLine),
+        }
+    }
 }
 
 /// Every text command in table order, with its defaults.
-///
-/// Cocoa's canonical control keys for the document-wide moves live on macOS
-/// only (`cmd-up`/`cmd-down` are the arrows there; on Windows/Linux the
-/// framework binds `ctrl-home`/`ctrl-end`, which the `home`/`end` entries
-/// below already carry, so those two commands are macOS-only rows).
 pub const TEXT_BINDINGS: &[TextBinding] = &[
     TextBinding {
         command: "Move Forward",
         action: TextAction::MoveRight,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-f"]
-        } else {
-            &[]
-        },
+        defaults: &["ctrl-f"],
     },
     TextBinding {
         command: "Move Backward",
         action: TextAction::MoveLeft,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-b"]
-        } else {
-            &[]
-        },
+        defaults: &["ctrl-b"],
     },
     TextBinding {
         command: "Move Up",
         action: TextAction::MoveUp,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-p"]
-        } else {
-            &[]
-        },
+        defaults: &["ctrl-p"],
     },
     TextBinding {
         command: "Move Down",
         action: TextAction::MoveDown,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-n"]
-        } else {
-            &[]
-        },
+        defaults: &["ctrl-n"],
     },
     TextBinding {
         command: "Move Word Forward",
-        action: TextAction::MoveRight,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-alt-f"]
-        } else {
-            &[]
-        },
+        action: TextAction::MoveToNextWord,
+        defaults: &["ctrl-alt-f"],
     },
     TextBinding {
         command: "Move Word Backward",
-        action: TextAction::MoveLeft,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-alt-b"]
-        } else {
-            &[]
-        },
+        action: TextAction::MoveToPreviousWord,
+        defaults: &["ctrl-alt-b"],
+    },
+    TextBinding {
+        command: "Move Word Left",
+        action: TextAction::MoveToPreviousWord,
+        defaults: &["alt-left"],
+    },
+    TextBinding {
+        command: "Move Word Right",
+        action: TextAction::MoveToNextWord,
+        defaults: &["alt-right"],
     },
     TextBinding {
         command: "Move to Beginning of Document",
         action: TextAction::MoveToStart,
-        defaults: if cfg!(target_os = "macos") {
-            &["cmd-up"]
-        } else {
-            &[]
-        },
+        defaults: &["cmd-up"],
     },
     TextBinding {
         command: "Move to End of Document",
         action: TextAction::MoveToEnd,
-        defaults: if cfg!(target_os = "macos") {
-            &["cmd-down"]
-        } else {
-            &[]
-        },
+        defaults: &["cmd-down"],
     },
     TextBinding {
         command: "Move Forward and Modify Selection",
         action: TextAction::SelectRight,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-shift-f"]
-        } else {
-            &[]
-        },
+        defaults: &["ctrl-shift-f"],
     },
     TextBinding {
         command: "Move Backward and Modify Selection",
         action: TextAction::SelectLeft,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-shift-b"]
-        } else {
-            &[]
-        },
+        defaults: &["ctrl-shift-b"],
+    },
+    TextBinding {
+        command: "Move Word Forward and Modify Selection",
+        action: TextAction::SelectToNextWordEnd,
+        defaults: &["ctrl-alt-shift-f"],
+    },
+    TextBinding {
+        command: "Move Word Backward and Modify Selection",
+        action: TextAction::SelectToPreviousWordStart,
+        defaults: &["ctrl-alt-shift-b"],
+    },
+    TextBinding {
+        command: "Move Word Left and Modify Selection",
+        action: TextAction::SelectToPreviousWordStart,
+        defaults: &["alt-shift-left"],
+    },
+    TextBinding {
+        command: "Move Word Right and Modify Selection",
+        action: TextAction::SelectToNextWordEnd,
+        defaults: &["alt-shift-right"],
     },
     TextBinding {
         command: "Move Up and Modify Selection",
         action: TextAction::SelectUp,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-shift-p"]
-        } else {
-            &[]
-        },
+        defaults: &["shift-up"],
     },
     TextBinding {
         command: "Move Down and Modify Selection",
         action: TextAction::SelectDown,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-shift-n"]
-        } else {
-            &[]
-        },
+        defaults: &["shift-down"],
     },
     TextBinding {
         command: "Move to Beginning of Document and Modify Selection",
         action: TextAction::SelectToStart,
-        defaults: if cfg!(target_os = "macos") {
-            &["shift-cmd-up"]
-        } else {
-            &[]
-        },
+        defaults: &["shift-cmd-up"],
     },
     TextBinding {
         command: "Move to End of Document and Modify Selection",
         action: TextAction::SelectToEnd,
-        defaults: if cfg!(target_os = "macos") {
-            &["shift-cmd-down"]
-        } else {
-            &[]
-        },
+        defaults: &["shift-cmd-down"],
     },
     TextBinding {
         command: "Delete Word Backward",
         action: TextAction::DeleteToPreviousWordStart,
-        defaults: if cfg!(target_os = "macos") {
-            &["alt-backspace"]
-        } else {
-            // The framework binds Ctrl+Backspace for it on these platforms,
-            // but Ctrl+W is New in the translated menu — and the framework
-            // binding carries the `Input` context anyway, so this row has
-            // nothing to add: the command stays listed and customizable.
-            &[]
-        },
+        defaults: &["alt-backspace"],
     },
     TextBinding {
         command: "Delete Word Forward",
         action: TextAction::DeleteToNextWordEnd,
-        defaults: if cfg!(target_os = "macos") {
-            &["alt-delete"]
-        } else {
-            // See Delete Word Backward: the framework already binds it, and
-            // the translated menu holds the chord.
-            &[]
-        },
+        defaults: &["alt-delete"],
     },
     TextBinding {
         command: "Delete to Beginning of Line",
         action: TextAction::DeleteToBeginningOfLine,
-        defaults: if cfg!(target_os = "macos") {
-            &["cmd-backspace"]
-        } else {
-            &[]
-        },
+        defaults: &["cmd-backspace"],
     },
     TextBinding {
         command: "Delete to End of Line",
         action: TextAction::DeleteToEndOfLine,
-        defaults: if cfg!(target_os = "macos") {
-            &["cmd-delete"]
-        } else {
-            &[]
-        },
+        defaults: &[],
     },
     TextBinding {
         command: "Delete to End of Paragraph",
         action: TextAction::DeleteToEndOfLine,
-        defaults: if cfg!(target_os = "macos") {
-            &["ctrl-k"]
-        } else {
-            &[]
-        },
+        defaults: &["ctrl-k"],
     },
 ];
 
-/// The text commands' bindings, with the user's per-command overrides applied.
-///
-/// `overrides` maps the command's leaf name (the same string
-/// [`TEXT_SHORTCUTS`]'s path ends with) to the keystroke string, or to `""` to
-/// disable the command. The contract is upstream's `TextKeyBindingMap`:
-///
-/// * a command with no entry keeps its defaults;
-/// * an entry replaces the defaults — `""` disables, a chord re-binds;
-/// * an entry equal to the command's defaults is the same as no entry;
-/// * a chord another command explicitly holds is refused by the caller (the
-///   Shortcuts pane checks); here a chord of a command whose *defaults* hold
-///   it simply takes the key away from those defaults, because the framework
-///   match puts the later binding first — the same precedence upstream's
-///   `rebuildActions` writes.
-///
-/// The bindings carry no context on purpose: the framework's own
-/// `Input`-context bindings come first in the keymap, and a binding without a
-/// context wins a keystroke from one with one — that is what lets a
-/// customization replace, say, `up` for the editor without breaking the
-/// arrow keys in every list, *because* those lists match the context-scoped
-/// binding first. The framework bindings restorable in
-/// [`crate::menus::install`] keep the same order as the start-up keymap, so
-/// the same precedence holds there.
 pub fn text_bindings_with_overrides(
     overrides: &std::collections::BTreeMap<String, String>,
     cx: &gpui_kit::App,
 ) -> Vec<gpui_kit::KeyBinding> {
-    // One action instance per row: `KeyBinding::load` boxes it.
-    fn boxed(action: TextAction) -> Box<dyn gpui_kit::Action> {
-        match action {
-            TextAction::MoveUp => Box::new(input::MoveUp),
-            TextAction::MoveDown => Box::new(input::MoveDown),
-            TextAction::MoveLeft => Box::new(input::MoveLeft),
-            TextAction::MoveRight => Box::new(input::MoveRight),
-            TextAction::MoveToStart => Box::new(input::MoveToStart),
-            TextAction::MoveToEnd => Box::new(input::MoveToEnd),
-            TextAction::SelectUp => Box::new(ui_actions::SelectUp),
-            TextAction::SelectDown => Box::new(ui_actions::SelectDown),
-            TextAction::SelectLeft => Box::new(ui_actions::SelectLeft),
-            TextAction::SelectRight => Box::new(ui_actions::SelectRight),
-            TextAction::SelectToStart => Box::new(input::SelectToStart),
-            TextAction::SelectToEnd => Box::new(input::SelectToEnd),
-            TextAction::DeleteToPreviousWordStart => Box::new(input::DeleteToPreviousWordStart),
-            TextAction::DeleteToNextWordEnd => Box::new(input::DeleteToNextWordEnd),
-            TextAction::DeleteToBeginningOfLine => Box::new(input::DeleteToBeginningOfLine),
-            TextAction::DeleteToEndOfLine => Box::new(input::DeleteToEndOfLine),
-        }
-    }
-
     let mut bindings = Vec::new();
     let mut taken: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     // The explicit assignments first: a chord one command holds by
     // customization is out of reach of every other command's defaults.
-    for TextBinding {
-        command,
-        action,
-        defaults,
-    } in TEXT_BINDINGS
-    {
-        let Some(keystroke) = overrides.get(*command) else {
+    for binding in TEXT_BINDINGS {
+        let Some(keystroke) = overrides.get(binding.command) else {
             continue;
         };
-        if keystroke.is_empty() || defaults.contains(&keystroke.as_str()) {
+        if keystroke.is_empty() || binding.effective_defaults().contains(&keystroke.as_str()) {
             continue;
         }
-        if let Ok(binding) = KeyBinding::load(keystroke, boxed(*action), None, false, None, cx) {
-            bindings.push(binding);
+        if let Ok(loaded) =
+            KeyBinding::load(keystroke, binding.action.boxed(), None, false, None, cx)
+        {
+            bindings.push(loaded);
             taken.insert(keystroke.clone());
         }
     }
     // Then the defaults of every command not disabled: a chord the
     // customizations took is dropped, so the taking command wins.
-    for TextBinding {
-        command,
-        action,
-        defaults,
-    } in TEXT_BINDINGS
-    {
-        match overrides.get(*command) {
+    for binding in TEXT_BINDINGS {
+        let defaults = binding.effective_defaults();
+        match overrides.get(binding.command) {
             // Disabled outright.
             Some(keystroke) if keystroke.is_empty() => continue,
-            // Re-bound: its own defaults give way to the customization, and
-            // the customization was already installed above.
+            // Re-bound: its own defaults give way to the customization, which
+            // was already installed above.
             Some(keystroke) if !defaults.contains(&keystroke.as_str()) => continue,
             _ => {}
         }
-        for keystroke in defaults.iter() {
+        for keystroke in defaults {
             if taken.contains(*keystroke) {
                 continue;
             }
-            bindings.push(action.to_binding(keystroke));
+            bindings.push(binding.action.to_binding(keystroke));
         }
     }
     bindings
@@ -3401,11 +3487,78 @@ mod tests {
                 .unwrap_or_else(|| panic!("{} has no TextBinding", command));
             assert_eq!(
                 row.4,
-                binding.defaults.first().copied().unwrap_or(""),
+                binding.effective_defaults().first().copied().unwrap_or(""),
                 "{}'s shown shortcut and defaults disagree",
                 command
             );
         }
+        // And every bound command is shown: a binding the pane never lists is
+        // a command the user cannot see or customize.
+        for binding in TEXT_BINDINGS {
+            assert!(
+                TEXT_SHORTCUTS
+                    .iter()
+                    .any(|row| row.0.rsplit(" > ").next() == Some(binding.command)),
+                "{} is bound but not listed in the pane",
+                binding.command
+            );
+        }
+    }
+
+    /// The word commands move by *word*, not by character.
+    ///
+    /// A regression guard: the table once mapped *Move Word Forward* to the
+    /// character action, so a user who customized that command got a
+    /// one-character step under the word command's name.
+    #[test]
+    fn word_commands_carry_word_actions() {
+        let action_of = |command: &str| {
+            TEXT_BINDINGS
+                .iter()
+                .find(|b| b.command == command)
+                .unwrap_or_else(|| panic!("{command} missing"))
+                .action
+                .to_binding("ctrl-alt-f")
+        };
+        let is_word = |binding: &gpui_kit::KeyBinding, expected: &str| {
+            let any = binding.action().as_any();
+            match expected {
+                "next" => any.is::<input::MoveToNextWord>(),
+                "prev" => any.is::<input::MoveToPreviousWord>(),
+                "sel_next" => any.is::<input::SelectToNextWordEnd>(),
+                "sel_prev" => any.is::<input::SelectToPreviousWordStart>(),
+                "del_prev" => any.is::<input::DeleteToPreviousWordStart>(),
+                "del_next" => any.is::<input::DeleteToNextWordEnd>(),
+                _ => false,
+            }
+        };
+        assert!(is_word(&action_of("Move Word Forward"), "next"));
+        assert!(is_word(&action_of("Move Word Backward"), "prev"));
+        assert!(is_word(&action_of("Move Word Left"), "prev"));
+        assert!(is_word(&action_of("Move Word Right"), "next"));
+        assert!(is_word(
+            &action_of("Move Word Forward and Modify Selection"),
+            "sel_next"
+        ));
+        assert!(is_word(
+            &action_of("Move Word Backward and Modify Selection"),
+            "sel_prev"
+        ));
+        assert!(is_word(&action_of("Delete Word Backward"), "del_prev"));
+        assert!(is_word(&action_of("Delete Word Forward"), "del_next"));
+        // And the plain moves did not quietly become word moves.
+        assert!(
+            action_of("Move Forward")
+                .action()
+                .as_any()
+                .is::<input::MoveRight>()
+        );
+        assert!(
+            action_of("Move Backward")
+                .action()
+                .as_any()
+                .is::<input::MoveLeft>()
+        );
     }
 
     /// No two text commands answer to one default on this platform, and no
@@ -3428,7 +3581,7 @@ mod tests {
             ("Delete to End of Line", "cmd-delete"),
         ];
         for binding in TEXT_BINDINGS {
-            for keystroke in binding.defaults {
+            for keystroke in binding.effective_defaults() {
                 let typed = gpui_kit::Keystroke::parse_with_os(keystroke, crate::host_os())
                     .expect(keystroke);
                 let allowed = shared

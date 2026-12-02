@@ -996,3 +996,10 @@ Imported {} syntaxes.	已导入 {} 个语法。
 Deleted {}	已删除 {}
 Delete failed: {}	删除失败：{}
 Imported 1 syntax.	已导入 1 个语法。
+# Word-movement commands (Text Editing) not previously translated.
+Move Word Left	向前移动一个词（左）
+Move Word Right	向后移动一个词（右）
+Move Word Forward and Modify Selection	向前移动一个词并修改选择范围
+Move Word Backward and Modify Selection	向后移动一个词并修改选择范围
+Move Word Left and Modify Selection	向左移动一个词并修改选择范围
+Move Word Right and Modify Selection	向右移动一个词并修改选择范围
