@@ -4879,6 +4879,11 @@ fn the_format_pane_deletes_a_user_syntax_bundle(cx: &mut TestAppContext) {
 /// ⌥→ in `foo.bar baz` steps `foo` → `.` → `bar` rather than over the whole
 /// dotted name. This pins the gpui-base word-boundary change that brings
 /// SubText's word movement in line with `EditorTextView.wordRange`.
+///
+/// macOS only: the test harness drives the *host* platform's word-move keys
+/// (Option-arrow here); the same boundary code runs on Windows/Linux under
+/// Control-arrow, which cannot be exercised from a macOS test host.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn word_movement_stops_at_the_coteditor_delimiters(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "word-sep", "foo.bar baz");
@@ -4909,21 +4914,23 @@ fn word_movement_stops_at_the_coteditor_delimiters(cx: &mut TestAppContext) {
         .expect("press");
     };
 
+    let (forward, backward) = ("alt-right", "alt-left");
+
     // Forward: 0 → 3 (before the dot) → 4 (past it) → 7 (end of `bar`).
     set_caret(cx, 0);
-    press(cx, "alt-right");
-    assert_eq!(caret(cx), Some(3), "⌥→ should stop before the dot");
-    press(cx, "alt-right");
-    assert_eq!(caret(cx), Some(4), "next ⌥→ crosses the dot");
-    press(cx, "alt-right");
+    press(cx, forward);
+    assert_eq!(caret(cx), Some(3), "word-right should stop before the dot");
+    press(cx, forward);
+    assert_eq!(caret(cx), Some(4), "next word-right crosses the dot");
+    press(cx, forward);
     assert_eq!(caret(cx), Some(7), "then to the end of `bar`");
 
     // Backward: 7 → 4 (start of `bar`) → 3 (before the dot) → 0.
     set_caret(cx, 7);
-    press(cx, "alt-left");
-    assert_eq!(caret(cx), Some(4), "⌥← to the start of `bar`");
-    press(cx, "alt-left");
+    press(cx, backward);
+    assert_eq!(caret(cx), Some(4), "word-left to the start of `bar`");
+    press(cx, backward);
     assert_eq!(caret(cx), Some(3), "then before the dot");
-    press(cx, "alt-left");
+    press(cx, backward);
     assert_eq!(caret(cx), Some(0), "then to the start");
 }
