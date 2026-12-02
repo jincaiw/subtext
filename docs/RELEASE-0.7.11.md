@@ -31,5 +31,9 @@ macOS arm64/x86_64（dmg+zip）、Linux x86_64（AppImage/deb/rpm/tar.gz）、Wi
 
 - `tools/check.sh` 全绿：fmt、941 lib 测试、101 项 UI 测试、clippy `-D warnings`、
   第三方声明核对。
-- 新增 UI 测试 `word_movement_stops_at_the_coteditor_delimiters`：`foo.bar baz` 里
-  ⌥→ 走 0→3→4→7、⌥← 走 7→4→3→0，钉住与上游一致的逐步词边界。
+- 新增 UI 测试 `word_movement_stops_at_the_coteditor_delimiters`（限 macOS，本机
+  只能驱动 ⌥ 词移动键）：`foo.bar baz` 里 ⌥→ 走 0→3→4→7、⌥← 走 7→4→3→0，
+  钉住与上游一致的逐步词边界。
+- CI：Windows/Ubuntu 腿全绿（macOS 腿因托管 runner 容量被取消，非代码问题）；
+  Release 全 job 成功（含 macOS×2/Check + Publish），全部 **9 个**产物 digest 与
+  `SHA256SUMS` 逐一比对一致。
