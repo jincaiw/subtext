@@ -4874,3 +4874,56 @@ fn the_format_pane_deletes_a_user_syntax_bundle(cx: &mut TestAppContext) {
     let deleted = !user_dir.join("TestSyntax.cotsyntax").exists();
     assert!(deleted, "Delete should remove the user bundle");
 }
+
+/// CotEditor's word movement treats `.` `,` `:` as extra word separators, so
+/// ⌥→ in `foo.bar baz` steps `foo` → `.` → `bar` rather than over the whole
+/// dotted name. This pins the gpui-base word-boundary change that brings
+/// SubText's word movement in line with `EditorTextView.wordRange`.
+#[gpui_kit::test]
+fn word_movement_stops_at_the_coteditor_delimiters(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "word-sep", "foo.bar baz");
+
+    let set_caret = |cx: &mut TestAppContext, offset: usize| {
+        cx.update_window(window, |_, _window, cx| {
+            workspace.update(cx, |workspace, cx| {
+                if let Some(editor) = workspace.active_editor().cloned() {
+                    editor.update(cx, |state, cx| state.set_selected_range(offset..offset, cx));
+                }
+            });
+        })
+        .expect("set caret");
+    };
+    let caret = |cx: &mut TestAppContext| -> Option<usize> {
+        cx.update(|cx| {
+            workspace.read_with(cx, |workspace, cx| {
+                workspace
+                    .active_editor()
+                    .map(|editor| editor.read(cx).selected_range().start)
+            })
+        })
+    };
+    let press = |cx: &mut TestAppContext, key: &str| {
+        cx.update_window(window, |_, window, cx| {
+            window.press(key, cx);
+        })
+        .expect("press");
+    };
+
+    // Forward: 0 → 3 (before the dot) → 4 (past it) → 7 (end of `bar`).
+    set_caret(cx, 0);
+    press(cx, "alt-right");
+    assert_eq!(caret(cx), Some(3), "⌥→ should stop before the dot");
+    press(cx, "alt-right");
+    assert_eq!(caret(cx), Some(4), "next ⌥→ crosses the dot");
+    press(cx, "alt-right");
+    assert_eq!(caret(cx), Some(7), "then to the end of `bar`");
+
+    // Backward: 7 → 4 (start of `bar`) → 3 (before the dot) → 0.
+    set_caret(cx, 7);
+    press(cx, "alt-left");
+    assert_eq!(caret(cx), Some(4), "⌥← to the start of `bar`");
+    press(cx, "alt-left");
+    assert_eq!(caret(cx), Some(3), "then before the dot");
+    press(cx, "alt-left");
+    assert_eq!(caret(cx), Some(0), "then to the start");
+}

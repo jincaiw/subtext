@@ -6,6 +6,18 @@
 
 ---
 
+## [0.7.11] — 2026-12-02
+
+### 修复
+
+- **词移动把 `.` `,` `:` 当词分隔符（对齐 CotEditor）**：上游 `EditorTextView.wordRange`
+  把这些标点当额外分隔符，⌥→ 在 `foo.bar` 里停在 `foo` 处，而不是跳过整个点名。
+  已在 gpui-base fork 的 `previous_start_of_word_at`/`next_end_of_word_at` 里移植上游
+  `nextWord` 的裁剪逻辑（fork 提交 `7d6aaa2d`，分支 `feat/word-word-delimiters`）。
+  因为改的是边界函数本身，光标移动、按词选择、按词删除、以及多光标（`move_all_cursors`）
+  全部一并生效，应用层无需特判。`word_movement_stops_at_the_coteditor_delimiters`
+  钉住 `0→3→4→7`（前）与 `7→4→3→0`（后）的逐步行为。
+
 ## [0.7.10] — 2026-12-02
 
 ### 修复

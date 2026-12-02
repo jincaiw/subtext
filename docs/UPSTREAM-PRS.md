@@ -41,6 +41,19 @@ Windows and Linux legs found two warnings on code paths that only exist off macO
 that no non-macOS writer reads, and a `return` inside a `#[cfg]` block — both now fixed. `release.yml`
 still builds the artifacts; CI is the gate.
 
+
+## Extra fork commit: word delimiters
+
+Beyond the five PRs, the fork branch carries one local commit the release pin
+includes:
+
+| Commit | Purpose |
+| --- | --- |
+| `7d6aaa2d` (`feat/word-word-delimiters`) | `previous_start_of_word_at` / `next_end_of_word_at` treat `.` `,` `:` as word delimiters, matching CotEditor's `EditorTextView.wordRange`; multi-cursor preserved because the boundary functions are shared |
+
+`Cargo.toml` now pins `gpui-base` to `7d6aaa2d`. When the word-delimiter change
+is ready to upstream, open it as a PR alongside the five above.
+
 ## Switch-back plan
 
 When the PRs are merged and a gpui-kit release carries them:

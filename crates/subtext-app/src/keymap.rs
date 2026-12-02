@@ -2821,14 +2821,13 @@ pub const KNOWN_COLLISIONS: &[(&str, &str, &str)] = &[];
 /// upstream 7.2's: the selection commands are "… Extending Selection", not
 /// the older "… and Modify Selection".
 ///
-/// One upstream nuance is *not* reproduced: CotEditor's `nextWord` treats
-/// `.` `,` `:` as extra word separators, so ⌥→ stops at `foo` in `foo.bar`.
-/// The framework's `MoveToNextWord` uses UAX #29, where `foo.bar` is one word.
-/// Adding the separators would mean replacing the framework action with a
-/// workspace-level handler, which cannot see the editor's other carets — so
-/// multi-cursor word movement would regress to the primary caret. The
-/// trade-off keeps multi-cursor working and records the punctuation nuance as
-/// the remaining gap (§PLAN).
+/// One upstream nuance is reproduced through the framework rather than here:
+/// CotEditor's `nextWord` treats `.` `,` `:` as extra word separators, so ⌥→
+/// stops at `foo` in `foo.bar`. That lives in gpui-base's
+/// `previous_start_of_word_at`/`next_end_of_word_at` (fork commit `7d6aaa2d`,
+/// `feat/word-word-delimiters`), so the boundary functions every word command
+/// — and `move_all_cursors` for multi-cursor — shares all honour it; nothing
+/// in this table has to special-case it.
 pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
     // -- movement --------------------------------------------------
     (
