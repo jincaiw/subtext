@@ -34,3 +34,6 @@ macOS arm64/x86_64（dmg+zip）、Linux x86_64（AppImage/deb/rpm/tar.gz）、Wi
   第三方声明核对。
 - Shortcuts 面板测试新增断言：分类小标题（Movement/Selection/Deletion）渲染，
   且每条绑定命令都有可点击行。
+- Release 全 job 成功（Linux/Windows/macOS×2 + Check + Publish）；macOS（x86_64）
+  runner 因 GitHub 托管容量限制被取消三次，第四次重跑通过。CI 三平台全绿。
+- 全部 **9 个**产物的 GitHub 资产 SHA-256 digest 与 `SHA256SUMS` 逐一比对一致。
