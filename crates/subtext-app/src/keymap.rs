@@ -3035,32 +3035,56 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
     TextBinding {
         command: "Move Forward",
         action: TextAction::MoveRight,
-        defaults: &["ctrl-f"],
+        defaults: if cfg!(target_os = "macos") {
+            &["ctrl-f"]
+        } else {
+            &[]
+        },
     },
     TextBinding {
         command: "Move Backward",
         action: TextAction::MoveLeft,
-        defaults: &["ctrl-b"],
+        defaults: if cfg!(target_os = "macos") {
+            &["ctrl-b"]
+        } else {
+            &[]
+        },
     },
     TextBinding {
         command: "Move Up",
         action: TextAction::MoveUp,
-        defaults: &["ctrl-p"],
+        defaults: if cfg!(target_os = "macos") {
+            &["ctrl-p"]
+        } else {
+            &[]
+        },
     },
     TextBinding {
         command: "Move Down",
         action: TextAction::MoveDown,
-        defaults: &["ctrl-n"],
+        defaults: if cfg!(target_os = "macos") {
+            &["ctrl-n"]
+        } else {
+            &[]
+        },
     },
     TextBinding {
         command: "Move Word Forward",
         action: TextAction::MoveRight,
-        defaults: &["ctrl-alt-f"],
+        defaults: if cfg!(target_os = "macos") {
+            &["ctrl-alt-f"]
+        } else {
+            &[]
+        },
     },
     TextBinding {
         command: "Move Word Backward",
         action: TextAction::MoveLeft,
-        defaults: &["ctrl-alt-b"],
+        defaults: if cfg!(target_os = "macos") {
+            &["ctrl-alt-b"]
+        } else {
+            &[]
+        },
     },
     TextBinding {
         command: "Move to Beginning of Document",
@@ -3083,12 +3107,20 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
     TextBinding {
         command: "Move Forward and Modify Selection",
         action: TextAction::SelectRight,
-        defaults: &["ctrl-shift-f"],
+        defaults: if cfg!(target_os = "macos") {
+            &["ctrl-shift-f"]
+        } else {
+            &[]
+        },
     },
     TextBinding {
         command: "Move Backward and Modify Selection",
         action: TextAction::SelectLeft,
-        defaults: &["ctrl-shift-b"],
+        defaults: if cfg!(target_os = "macos") {
+            &["ctrl-shift-b"]
+        } else {
+            &[]
+        },
     },
     TextBinding {
         command: "Move Up and Modify Selection",
