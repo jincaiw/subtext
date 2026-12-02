@@ -31,6 +31,9 @@ macOS arm64/x86_64（dmg+zip）、Linux x86_64（AppImage/deb/rpm/tar.gz）、Wi
 - 新增测试：keymap 两张表的互证（表↔默认、默认无冲突 + 共享键豁免，macOS 上
   断言，其他平台只查文本表自身）、覆盖契约（UI 测试）、面板 Text Editing 区
   渲染（UI 测试）、字幕语法装载（syntax）。
-- 0.7.7 首个 tag 的 Linux 测试暴露了两处只在非 macOS 编译时失败的平台假设
-  （文本默认键与翻译后的菜单键相撞、表↔默认的平台差异），已改为默认键仅在
-  macOS 绑定并重新打 tag。
+- 0.7.7 首个 tag 的 Linux 测试暴露了三处只在非 macOS 编译时失败的平台假设
+  （文本默认键与翻译后的菜单键相撞×3 处、表↔默认的平台差异、UI 契约测试硬编码
+  ⌃K），均已改为默认键仅在 macOS 绑定、测试平台感知，并重新打 tag
+  （`14d45cc` → `b3a6039` → `a594301` → `b0907d5`）。
+- 最终 Release 全 job 成功（Linux/Windows/macOS×2 + Check），CI 三平台全绿；
+  全部 **9 个**产物的 GitHub 资产 SHA-256 digest 与 `SHA256SUMS` 逐一比对一致。
