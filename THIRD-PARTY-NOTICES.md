@@ -85,6 +85,8 @@ listed.
 | `base64` | 0.22.1 | MIT OR Apache-2.0 |
 | `base64` | 0.23.1 | MIT OR Apache-2.0 |
 | `bit-set` | 0.10.0 | Apache-2.0 OR MIT |
+| `bit-set` | 0.8.0 | Apache-2.0 OR MIT |
+| `bit-vec` | 0.8.0 | Apache-2.0 OR MIT |
 | `bit-vec` | 0.9.1 | Apache-2.0 OR MIT |
 | `bit_field` | 0.10.3 | Apache-2.0/MIT |
 | `bitflags` | 1.3.2 | MIT/Apache-2.0 |
@@ -200,6 +202,7 @@ listed.
 | `event-listener` | 5.4.2 | Apache-2.0 OR MIT |
 | `event-listener-strategy` | 0.5.4 | Apache-2.0 OR MIT |
 | `exr` | 1.74.2 | BSD-3-Clause |
+| `fancy-regex` | 0.14.0 | MIT |
 | `fastrand` | 2.5.0 | Apache-2.0 OR MIT |
 | `fax` | 0.2.7 | MIT |
 | `fdeflate` | 0.3.7 | MIT OR Apache-2.0 |

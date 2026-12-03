@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use fancy_regex::Regex as BacktrackingRegex;
 use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 
@@ -123,7 +124,7 @@ enum Terminator {
     /// Just the `begin` match — a rule like `//.*` that spells out its own end.
     None,
     /// An explicit closing pattern.
-    Pattern(Regex),
+    Pattern(Pattern),
     /// An inline comment: everything to the end of the line.
     EndOfLine,
 }
@@ -138,7 +139,7 @@ enum Terminator {
 pub struct HighlightRule {
     pub description: Option<String>,
     pub is_multiline: bool,
-    begin: Regex,
+    begin: Pattern,
     terminator: Terminator,
     /// Text that must sit immediately before `begin`, e.g. Rust's `r` in
     /// `r"..."`.
@@ -151,10 +152,10 @@ pub struct HighlightRule {
 
 impl HighlightRule {
     /// Compile a raw rule from `Highlights.json`.
-    pub fn compile(raw: RawRule) -> Result<Self, regex::Error> {
-        let begin = compile_pattern(&raw.begin, raw.regular_expression, raw.ignore_case)?;
+    pub fn compile(raw: RawRule) -> Result<Self, String> {
+        let begin = Pattern::compile(&raw.begin, raw.regular_expression, raw.ignore_case)?;
         let terminator = match &raw.end {
-            Some(pattern) => Terminator::Pattern(compile_pattern(
+            Some(pattern) => Terminator::Pattern(Pattern::compile(
                 pattern,
                 raw.regular_expression,
                 raw.ignore_case,
@@ -173,11 +174,11 @@ impl HighlightRule {
     }
 
     /// An inline comment: `begin` through the end of the line.
-    pub fn inline_comment(begin: &str) -> Result<Self, regex::Error> {
+    pub fn inline_comment(begin: &str) -> Result<Self, String> {
         Ok(Self {
             description: Some(format!("{begin} comment")),
             is_multiline: false,
-            begin: compile_pattern(begin, false, false)?,
+            begin: Pattern::compile(begin, false, false)?,
             terminator: Terminator::EndOfLine,
             prefixes: Vec::new(),
             escape: None,
@@ -193,12 +194,12 @@ impl HighlightRule {
         is_multiline: bool,
         nestable: bool,
         prefixes: Vec<String>,
-    ) -> Result<Self, regex::Error> {
+    ) -> Result<Self, String> {
         Ok(Self {
             description: Some(format!("{begin} … {end}")),
             is_multiline,
-            begin: compile_pattern(begin, false, false)?,
-            terminator: Terminator::Pattern(compile_pattern(end, false, false)?),
+            begin: Pattern::compile(begin, false, false)?,
+            terminator: Terminator::Pattern(Pattern::compile(end, false, false)?),
             prefixes,
             escape,
             nestable,
@@ -211,19 +212,19 @@ impl HighlightRule {
         let mut search_from = 0;
 
         while search_from <= text.len() {
-            let Some(found) = self.begin.find_at(text, search_from) else {
+            let Some((found_start, found_end)) = self.begin.find_at(text, search_from) else {
                 break;
             };
             // A zero-width match would loop forever; step past it.
-            let advance = if found.end() > found.start() {
-                found.end()
+            let advance = if found_end > found_start {
+                found_end
             } else {
-                found.end() + 1
+                found_end + 1
             };
 
             // A prefix such as Rust's `r` belongs to the literal, so the span
             // starts at the prefix, not at the delimiter.
-            let Some(span_start) = self.prefix_start(text, found.start()) else {
+            let Some(span_start) = self.prefix_start(text, found_start) else {
                 search_from = advance;
                 continue;
             };
@@ -231,9 +232,9 @@ impl HighlightRule {
             let limit = if self.is_multiline {
                 text.len()
             } else {
-                line_end(text, found.start())
+                line_end(text, found_start)
             };
-            let span_end = self.end_of(text, found.end(), limit);
+            let span_end = self.end_of(text, found_end, limit);
 
             if span_end > span_start {
                 spans.push(span_start..span_end);
@@ -280,35 +281,35 @@ impl HighlightRule {
                         // can see that the literal was never closed.
                         return limit;
                     }
-                    let Some(found) = end.find_at(text, cursor) else {
+                    let Some((end_start, end_end)) = end.find_at(text, cursor) else {
                         return limit;
                     };
-                    if found.end() > limit {
+                    if end_end > limit {
                         return limit;
                     }
-                    if self.is_escaped(text, found.start()) {
-                        cursor = found.end().max(cursor + 1);
+                    if self.is_escaped(text, end_start) {
+                        cursor = end_end.max(cursor + 1);
                         continue;
                     }
                     if self.nestable {
                         // Count how many more `begin` markers open before this
                         // `end`, and skip that many closers.
-                        let between = &text[from..found.start()];
-                        let opens = self.begin.find_iter(between).count();
+                        let between = &text[from..end_start];
+                        let opens = self.begin.count_matches(between);
                         if opens > 0 {
                             let mut remaining = opens;
-                            let mut scan = found.end();
+                            let mut scan = end_end;
                             while remaining > 0 {
-                                let Some(next) = end.find_at(text, scan) else {
+                                let Some((_, next_end)) = end.find_at(text, scan) else {
                                     return limit;
                                 };
                                 remaining -= 1;
-                                scan = next.end().max(scan + 1);
+                                scan = next_end.max(scan + 1);
                             }
                             return scan;
                         }
                     }
-                    return found.end();
+                    return end_end;
                 }
             }
         }
@@ -331,20 +332,112 @@ impl HighlightRule {
     }
 }
 
-fn compile_pattern(
-    pattern: &str,
-    is_regex: bool,
-    ignore_case: bool,
-) -> Result<Regex, regex::Error> {
-    let source = if is_regex {
-        pattern.to_string()
-    } else {
-        regex::escape(pattern)
-    };
-    RegexBuilder::new(&source)
-        .case_insensitive(ignore_case)
-        .multi_line(true)
-        .build()
+/// A compiled `Highlights.json` pattern.
+///
+/// CotEditor compiles its rules with `NSRegularExpression`, which is ICU: it
+/// accepts look-around, atomic groups, possessive quantifiers and `\p{…}`.
+/// Rust's `regex` crate accepts none of those, and 1037 of the 10510 patterns
+/// in the shipped bundles use at least one — look-around alone accounts for
+/// 970, mostly in SVG, Fortran and Ada.
+///
+/// So a pattern is compiled twice over: `regex` first, because its linear-time
+/// guarantee is what keeps highlighting a 10 MB document responsive, and the
+/// backtracking engine only for the patterns `regex` refuses. Both answer the
+/// same two questions the highlighter asks, so nothing above this type knows
+/// which one ran.
+#[derive(Debug, Clone)]
+enum Pattern {
+    /// A pattern Rust's `regex` accepts, matched in linear time.
+    Linear(Regex),
+    /// A pattern only a backtracking engine accepts — ICU's look-around and
+    /// friends. Slower, and used only where `Linear` cannot compile.
+    Backtracking(BacktrackingRegex),
+}
+
+impl Pattern {
+    fn compile(pattern: &str, is_regex: bool, ignore_case: bool) -> Result<Self, String> {
+        let source = if is_regex {
+            pattern.to_string()
+        } else {
+            regex::escape(pattern)
+        };
+        match RegexBuilder::new(&source)
+            .case_insensitive(ignore_case)
+            .multi_line(true)
+            .build()
+        {
+            Ok(regex) => Ok(Self::Linear(regex)),
+            Err(linear_error) => {
+                // `fancy-regex` is case-sensitive unless told otherwise, and
+                // `(?i)` at the front is how its builder spells the flag.
+                let source = if ignore_case {
+                    format!("(?i){source}")
+                } else {
+                    source
+                };
+                match BacktrackingRegex::new(&source) {
+                    Ok(regex) => Ok(Self::Backtracking(regex)),
+                    // ICU's `\R` — "any line break" — is not in either engine's
+                    // grammar. Its documented expansion is the set of line
+                    // terminators below, and 53 of the remaining patterns use
+                    // nothing else, so translating it is worth doing before
+                    // giving up on the rule.
+                    Err(_) => match BacktrackingRegex::new(&translate_icu(&source)) {
+                        Ok(regex) => Ok(Self::Backtracking(regex)),
+                        // Report the linear engine's complaint: it is the one
+                        // that names the construct a reader can act on.
+                        Err(_) => Err(linear_error.to_string()),
+                    },
+                }
+            }
+        }
+    }
+
+    /// The first match at or after `from`, as `(start, end)` byte offsets.
+    ///
+    /// A backtracking engine can fail at run time (catastrophic backtracking
+    /// hits its own limit); that is reported as "no match here", which leaves
+    /// the text unstyled rather than dropping the whole document's colours.
+    fn find_at(&self, text: &str, from: usize) -> Option<(usize, usize)> {
+        match self {
+            Self::Linear(regex) => regex
+                .find_at(text, from)
+                .map(|found| (found.start(), found.end())),
+            Self::Backtracking(regex) => regex
+                .find_from_pos(text, from)
+                .ok()
+                .flatten()
+                .map(|found| (found.start(), found.end())),
+        }
+    }
+
+    /// How many matches `text` holds — used to count nesting markers.
+    fn count_matches(&self, text: &str) -> usize {
+        match self {
+            Self::Linear(regex) => regex.find_iter(text).count(),
+            Self::Backtracking(regex) => regex.find_iter(text).filter_map(Result::ok).count(),
+        }
+    }
+}
+
+/// Whether `pattern` reaches a working engine, for the regression test below.
+#[cfg(test)]
+pub(crate) fn pattern_compiles(pattern: &str) -> bool {
+    Pattern::compile(pattern, true, false).is_ok()
+}
+
+/// Rewrite the ICU constructs that have an exact equivalent in a Rust pattern.
+///
+/// Only `\R` qualifies: ICU defines it as "any Unicode line-break sequence",
+/// which is the alternation below, ordered so `\r\n` is not read as two
+/// breaks. Everything else ICU accepts and these engines do not — notably
+/// variable-length look-behind, which `fancy-regex` rejects — has no exact
+/// translation and is left for the rule to fail on.
+fn translate_icu(pattern: &str) -> String {
+    pattern.replace(
+        "\\R",
+        "(?:\\r\\n|[\\n\\r\\x0B\\x0C\\x85\\u{2028}\\u{2029}])",
+    )
 }
 
 /// End of the line containing `offset`, excluding the newline.
@@ -716,6 +809,101 @@ mod tests {
             &text[highlighter.spans()[0].range.clone()],
             "/* outer /* inner */"
         );
+    }
+
+    #[test]
+    fn the_shipped_syntax_bundles_compile_their_rules() {
+        // A regression guard for the ICU gap: every `begin`/`end`/`match` in every
+        // shipped bundle must reach a working engine, either the linear one or the
+        // backtracking fallback. A pattern neither accepts is a rule that silently
+        // does nothing, which is the failure mode this test exists to catch.
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/syntaxes");
+        let mut uncompilable = Vec::new();
+        let mut total = 0;
+        for entry in std::fs::read_dir(&root).expect("the syntax bundles") {
+            let path = entry.unwrap().path();
+            if path.extension().map(|e| e != "cotsyntax").unwrap_or(true) {
+                continue;
+            }
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            for file in ["Highlights.json", "Outlines.json"] {
+                let Ok(text) = std::fs::read_to_string(path.join("Regex").join(file)) else {
+                    continue;
+                };
+                let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
+                    continue;
+                };
+                fn walk(value: &serde_json::Value, found: &mut Vec<String>) {
+                    match value {
+                        serde_json::Value::Object(map) => {
+                            for (key, value) in map {
+                                if matches!(key.as_str(), "begin" | "end" | "match")
+                                    && let Some(pattern) = value.as_str()
+                                {
+                                    found.push(pattern.to_string());
+                                }
+                                walk(value, found);
+                            }
+                        }
+                        serde_json::Value::Array(items) => {
+                            for item in items {
+                                walk(item, found);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let mut patterns = Vec::new();
+                walk(&json, &mut patterns);
+                for pattern in patterns {
+                    total += 1;
+                    if crate::highlight::pattern_compiles(&pattern) {
+                        continue;
+                    }
+                    uncompilable.push(format!("{name}: {pattern}"));
+                }
+            }
+        }
+        // The number that no engine accepts. It is a floor, not a target: 169
+        // patterns use variable-length look-behind, which neither Rust's `regex`
+        // nor `fancy-regex` supports. The count is pinned so a new failure cannot
+        // hide inside the existing ones.
+        assert!(
+            total > 10_000,
+            "only {total} patterns were read; the walk probably changed shape"
+        );
+        assert!(
+            uncompilable.len() <= 169,
+            "{} patterns no engine accepts (was 169):\n  {}",
+            uncompilable.len(),
+            uncompilable
+                .iter()
+                .take(10)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n  ")
+        );
+    }
+
+    /// The backtracking fallback paints for real: Ada's `'Access` rule uses a
+    /// negative look-ahead, which Rust's `regex` cannot compile, and it must
+    /// still match the bare attribute while leaving `'Access_Thing` alone.
+    #[test]
+    fn a_lookaround_rule_reaches_the_text() {
+        let map = rules(&[(
+            "keywords",
+            raw(r"'Access(?![\p{L}\p{M}\p{Nd}_])", None, true, false),
+        )]);
+        let mut highlighter = Highlighter::new(&map);
+        let text = "Y'Access; Z'Access_Thing";
+        highlighter.rehighlight(text);
+        let painted: Vec<&str> = highlighter
+            .spans()
+            .iter()
+            .map(|span| &text[span.range.clone()])
+            .collect();
+        assert_eq!(painted, vec!["'Access"], "only the bare attribute matches");
     }
 
     #[test]

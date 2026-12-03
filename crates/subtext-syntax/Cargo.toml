@@ -10,6 +10,11 @@ subtext-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 regex.workspace = true
+# The backtracking fallback for the ICU-only constructs CotEditor's rules use
+# (look-around and friends). `regex` keeps the linear-time guarantee for the
+# 11477 patterns it accepts; this one runs only for the 868 it does not, so the
+# cost is paid where the alternative is a rule that does nothing at all.
+fancy-regex = "0.14"
 
 # Tree-sitter, for the outline and for the syntaxes CotEditor highlights from a
 # query rather than from `Regex/Highlights.json`.

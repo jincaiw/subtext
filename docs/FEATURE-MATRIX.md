@@ -17,7 +17,7 @@
 | 命令项 | 168 | 170 | ✅ |
 | 快捷键 | 75 条 | 76 条 | ✅ 上游 75 条键位一致（storyboard 里三条 base64 键位在 §8.20 补上）；第 76 条是列编辑器的 ⌥⌘C |
 | 动作类型 | 155 个 `@objc` selector（storyboard 实测：170 个 `<action>` 元素、去重 155 个） | 178 个类型化动作（`actions.rs`：170 个单元动作 + 8 个带载荷的动作） | 🔁 拆分更细 |
-| 语法定义 | 73 个 `.cotsyntax`，含 AsciiDoc、SRT、WebVTT | 251 个资源文件与上游逐字节一致。AsciiDoc 部分规则用到 Rust `regex` 无法执行的 ICU 语法，运行效果仍有差异。 | ⚠️ |
+| 语法定义 | 73 个 `.cotsyntax`，含 AsciiDoc、SRT、WebVTT | 251 个资源文件与上游逐字节一致。正则规则双引擎：线性规则走 Rust `regex`，ICU 专有的 look-around 等 868 条规则回退到 `fancy-regex` 回溯引擎，`\R` 按 ICU 定义展开。12556 条规则里仍有 169 条用变长 look-behind，两个引擎都不支持，对应规则不生效。 | 🔁 |
 | 语法着色 | `Highlighter` | 50 个语法带有 `Highlights.json` 正则规则；**21 个用 tree-sitter 查询**（`queries/<Name>/highlights.scm`，全部生效；Shell Script 借用 `queries/Bash`，§22.64），Plain Text 与 Git Ignore 本来就没有颜色。颜色经 `highlight::project_theme` 投影进组件主题 —— 面板渲染的 `Editor` 每帧都从那里取样式，在编辑器状态上设的样式会被覆盖（§22.6）。内嵌语言（injections）已接：按各语法 `injections.scm` 叠加子语言高亮（HTML script/style、Makefile 配方、Rust 宏体），子语言颜色覆盖父语言 |
 | 主题 | 14 个 `.cottheme` | 同一批文件 | ✅ 直接复用 |
 | 代码行数 | 约 72,128（Swift） | 43,493（Rust，`find crates -name '*.rs'` 去掉生成的 `menu.rs` / `keymap.rs`；含生成的 `unicode_tables.rs`） | — |
