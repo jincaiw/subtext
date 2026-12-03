@@ -45,3 +45,5 @@ x86_64（zip）、SHA256SUMS。
 - 新增测试：`textops::transpose` 4 条单元测试（多字节安全、行尾特例）；
   UI `transpose_swaps_the_characters_around_the_caret` 走 `dispatch` 验证接线；
   Shortcuts 面板 5 个分类标题 + 45 条命令逐行渲染。
+- CI 与 Release **一次全绿**（Linux/Windows/macOS×2 + Check + Publish）；全部 **9 个**
+  产物 digest 与 `SHA256SUMS` 逐一比对一致。
