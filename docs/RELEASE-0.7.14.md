@@ -41,3 +41,4 @@
   clippy `-D warnings`、第三方声明核对。
 - 新增 UI 行为测试：⌘单击插入点；软换行段落尾删除；滚动方向且光标不动；查找高级匹配开关可用。
 - gpui-base 的 `test_multi_cursor_command_click_toggles_an_insertion_point` 单测通过（macOS）。
+- GitHub CI（47019213019）与 Release（47019231622）通过。已下载 `SHA256SUMS`，其 SHA-256 与 GitHub 记录一致，表内 9 个二进制产物的摘要也逐项与 GitHub 记录一致。

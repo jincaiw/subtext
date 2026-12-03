@@ -700,6 +700,18 @@ fn saving_a_document_changed_on_disk_follows_the_conflict_option(cx: &mut TestAp
         "expected a conflict notice, got {message:?}"
     );
 
+    // Consent to overwrite one revision cannot authorize a later disk write.
+    let newer = "an even newer external version";
+    std::fs::write(&path, newer).expect("write newer external revision");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.save(false, window, cx));
+    })
+    .expect("save after a newer external write");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read newer revision"),
+        newer
+    );
+
     cx.update_window(window, |_, window, cx| {
         workspace.update(cx, |workspace, cx| workspace.save(false, window, cx));
     })
@@ -5380,7 +5392,17 @@ fn external_file_change_ask_policy_shows_a_live_alert(cx: &mut TestAppContext) {
                 DocumentConflictOption::AskHowToResolve;
         })
     });
+    let second = path.with_file_name("b.txt");
+    std::fs::write(&second, "second original").expect("write second document");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.open_path(second.clone(), window, cx);
+            workspace.next_tab(false, window, cx);
+        });
+    })
+    .expect("open second tab and return to the first");
     std::fs::write(&path, "external version").expect("external write");
+    std::fs::write(&second, "second external version").expect("second external write");
 
     cx.background_executor
         .advance_clock(std::time::Duration::from_secs(2));
@@ -5398,4 +5420,81 @@ fn external_file_change_ask_policy_shows_a_live_alert(cx: &mut TestAppContext) {
     })
     .expect("keep SubText's version");
     assert_eq!(active_text(cx, &workspace).as_deref(), Some("original"));
+
+    cx.background_executor
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.has_active_dialog(cx),
+            "the second alert must not be lost"
+        );
+        window.click("ok", cx);
+        workspace.update(cx, |workspace, cx| workspace.next_tab(true, window, cx));
+    })
+    .expect("update the second tab");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("second external version")
+    );
+}
+
+/// The symbol-balancing switch edits the selected syntax mode instead of
+/// silently writing the General fallback.
+#[gpui_kit::test]
+fn symbol_balancing_switch_updates_the_selected_syntax_mode(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "mode-symbol-balancing", "abc");
+    let syntax = cx.update(|cx| workspace.read(cx).syntax_names()[0].clone());
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.mode.automatic_symbol_balancing = false;
+            workspace.settings.syntax_modes.remove(&syntax);
+        })
+    });
+    let settings_window = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(760.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Mode), window, cx))
+            },
+        )
+        .expect("open Mode pane")
+        .0
+    });
+
+    cx.update_window(settings_window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        window.click("mode-syntax-0", cx);
+        window.render_frame(cx);
+        window.click("symbol-balancing", cx);
+        window.render_frame(cx);
+    })
+    .expect("toggle syntax balancing");
+
+    let (general, syntax_mode) = cx.update(|cx| {
+        workspace.read_with(cx, |workspace, _| {
+            (
+                workspace.settings.mode.automatic_symbol_balancing,
+                workspace.settings.syntax_modes[&syntax].automatic_symbol_balancing,
+            )
+        })
+    });
+    assert!(!general, "editing a syntax mode must leave General alone");
+    assert!(
+        syntax_mode,
+        "the selected syntax should store the new setting"
+    );
 }

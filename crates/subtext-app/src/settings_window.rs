@@ -2049,13 +2049,13 @@ impl SettingsWindow {
                         cx,
                         |settings, checked| settings.mode.automatic_period_substitution = checked,
                     ))
-                    .child(mode_switch(
+                    .child(mode_switch_sel(
                         "symbol-balancing",
                         localization::t("Automatically insert closing brackets and quotes"),
                         mode.automatic_symbol_balancing,
-                        false,
                         cx,
-                        |settings, checked| settings.mode.automatic_symbol_balancing = checked,
+                        self.mode_selection.clone(),
+                        |mode, checked| mode.automatic_symbol_balancing = checked,
                     )),
             ))
             .child(field_with_column(

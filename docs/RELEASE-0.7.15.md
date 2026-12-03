@@ -17,6 +17,7 @@
 - `tools/check.sh` 全绿：379 app 单元、458 core、59 syntax、7 theme、111 UI 测试，clippy `-D warnings`，
   第三方声明核对。
 - UI 回归测试覆盖 live Update 重载、Ask 对话框与 Keep，以及 Ask 后第二次 Save 覆盖。
+- GitHub CI（47023764354）与 Release（47023789708）通过。已下载 `SHA256SUMS`，其 SHA-256 与 GitHub 记录一致，表内 9 个二进制产物的摘要也逐项与 GitHub 记录一致。
 
 ## 已知限制
 

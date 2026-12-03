@@ -734,7 +734,7 @@ pub struct Workspace {
     /// mark it dirty.
     loading: bool,
     /// Prevent multiple external-change alerts from being presented at once.
-    external_update_alert_pending: bool,
+    external_update_alert_pending: Option<DocumentId>,
     settings_window: Option<AnyWindowHandle>,
     /// The settings window's view, for the commands that act on the window
     /// rather than on the document: *Edit Snippets…* asks for a pane and
@@ -1340,7 +1340,7 @@ impl Workspace {
             file_browser,
             status: None,
             loading: false,
-            external_update_alert_pending: false,
+            external_update_alert_pending: None,
             settings_window: None,
             settings_view: None,
             about_window: None,
@@ -2448,6 +2448,12 @@ impl Workspace {
         {
             return;
         }
+        if self.settings.general.document_conflict_option
+            != crate::settings::DocumentConflictOption::KeepOpenVersion
+            && self.documents[index].document.file_status() == subtext_core::FileStatus::Modified
+        {
+            return;
+        }
         let text = self.documents[index].editor().read(cx).value().to_string();
         self.documents[index].document.set_text(text, true);
         if self.documents[index].document.save(None).is_ok() {
@@ -2589,10 +2595,14 @@ impl Workspace {
             match self.settings.general.document_conflict_option {
                 crate::settings::DocumentConflictOption::KeepOpenVersion => {}
                 crate::settings::DocumentConflictOption::AskHowToResolve => {
-                    if !self.documents[index].modified_on_disk {
-                        self.documents[index].modified_on_disk = true;
-                        self.documents[index].last_external_revision =
-                            self.documents[index].disk_revision();
+                    let document = &mut self.documents[index];
+                    if self.external_update_alert_pending == Some(document.id) {
+                        return;
+                    }
+                    let revision = document.disk_revision();
+                    if revision.is_none() || document.last_external_revision != revision {
+                        document.modified_on_disk = true;
+                        document.last_external_revision = revision;
                         self.refresh_menus(cx);
                         self.set_status(
                             localization::t(
@@ -2602,9 +2612,6 @@ impl Workspace {
                         );
                         return;
                     }
-                    // The live alert or the first save-time warning already
-                    // asked the user. A subsequent Save is their answer to keep
-                    // the open version and overwrite the external change.
                 }
                 crate::settings::DocumentConflictOption::UpdateToModifiedVersion => {
                     self.reload_document_from_disk(index, window, cx);
@@ -3959,76 +3966,48 @@ impl Workspace {
     /// events from `NSFilePresenter`; SubText uses the same metadata poll as the
     /// dynamic Scripts menu and applies the selected conflict policy.
     fn poll_external_file_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let policy = self.settings.general.document_conflict_option;
-        let mut changed_title = false;
-        let mut ask_document = None;
-        let mut update_document = None;
+        use crate::settings::DocumentConflictOption::{
+            AskHowToResolve, KeepOpenVersion, UpdateToModifiedVersion,
+        };
+        use subtext_core::FileStatus::{Modified, Unchanged};
 
-        for document in &mut self.documents {
+        let policy = self.settings.general.document_conflict_option;
+        let can_ask = self.external_update_alert_pending.is_none() && !window.has_active_dialog(cx);
+        let mut title_changed = false;
+        let mut conflict = None;
+
+        for (index, document) in self.documents.iter_mut().enumerate() {
             if document.remote {
                 continue;
             }
-            match document.document.file_status() {
-                subtext_core::FileStatus::Unchanged => {
-                    document.last_external_revision = None;
-                    if document.modified_on_disk {
-                        document.modified_on_disk = false;
-                        document.last_external_revision = None;
-                        changed_title = true;
-                    }
+            let status = document.document.file_status();
+            if status == Unchanged || policy == KeepOpenVersion {
+                document.last_external_revision = None;
+                title_changed |= std::mem::take(&mut document.modified_on_disk);
+            } else if status == Modified
+                && (policy == UpdateToModifiedVersion || can_ask)
+                && let Some(revision) = document.disk_revision()
+                && document.last_external_revision != Some(revision)
+            {
+                document.last_external_revision = Some(revision);
+                if policy == AskHowToResolve {
+                    title_changed |= !std::mem::replace(&mut document.modified_on_disk, true);
                 }
-                subtext_core::FileStatus::Modified => {
-                    if policy == crate::settings::DocumentConflictOption::KeepOpenVersion {
-                        document.last_external_revision = None;
-                        if document.modified_on_disk {
-                            document.modified_on_disk = false;
-                            document.last_external_revision = None;
-                            changed_title = true;
-                        }
-                        continue;
-                    }
-                    let Some(revision) = document.disk_revision() else {
-                        continue;
-                    };
-                    if document.last_external_revision == Some(revision) {
-                        continue;
-                    }
-                    document.last_external_revision = Some(revision);
-                    match policy {
-                        crate::settings::DocumentConflictOption::KeepOpenVersion => continue,
-                        crate::settings::DocumentConflictOption::AskHowToResolve => {
-                            if !document.modified_on_disk {
-                                document.modified_on_disk = true;
-                                changed_title = true;
-                            }
-                            if ask_document.is_none() {
-                                ask_document = Some((document.id, document.document.is_dirty()));
-                            }
-                        }
-                        crate::settings::DocumentConflictOption::UpdateToModifiedVersion => {
-                            update_document = Some(document.id);
-                            break;
-                        }
-                    }
-                }
-                subtext_core::FileStatus::Missing | subtext_core::FileStatus::Untitled => {}
+                conflict = Some((index, document.id, document.document.is_dirty()));
+                break;
             }
         }
 
-        if changed_title {
+        if title_changed {
             self.refresh_menus(cx);
             cx.notify();
         }
-        if let Some(id) = update_document {
-            if let Some(index) = self.find_document(id) {
-                self.reload_document_from_disk(index, window, cx);
+        if let Some((index, id, dirty)) = conflict {
+            match policy {
+                AskHowToResolve => self.present_external_update_alert(id, dirty, window, cx),
+                UpdateToModifiedVersion => self.reload_document_from_disk(index, window, cx),
+                KeepOpenVersion => {}
             }
-            return;
-        }
-        if !self.external_update_alert_pending
-            && let Some((id, dirty)) = ask_document
-        {
-            self.present_external_update_alert(id, dirty, window, cx);
         }
     }
 
@@ -4041,7 +4020,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.external_update_alert_pending = true;
+        self.external_update_alert_pending = Some(id);
         let title = SharedString::from(localization::t(if dirty {
             "The file has been changed by another application. There are also unsaved changes in SubText."
         } else {
@@ -4064,7 +4043,7 @@ impl Workspace {
                 .cancel_text(keep.clone())
                 .on_ok(move |_, window, cx| {
                     let _ = reload.update(cx, |workspace, cx| {
-                        workspace.external_update_alert_pending = false;
+                        workspace.external_update_alert_pending = None;
                         if let Some(index) = workspace.find_document(id) {
                             workspace.reload_document_from_disk(index, window, cx);
                         }
@@ -4073,7 +4052,7 @@ impl Workspace {
                 })
                 .on_cancel(move |_, _, cx| {
                     let _ = keep_workspace.update(cx, |workspace, _| {
-                        workspace.external_update_alert_pending = false;
+                        workspace.external_update_alert_pending = None;
                     });
                     true
                 })
