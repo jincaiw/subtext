@@ -5829,3 +5829,39 @@ fn speech_stops_when_its_document_is_left_or_closed(cx: &mut TestAppContext) {
         "Stop is idempotent"
     );
 }
+
+/// *Edit ▸ Substitutions ▸ Replace Quotes* and *Replace Dashes* transform the
+/// selection, and complain when there is nothing selected.
+#[gpui_kit::test]
+fn the_substitution_commands_transform_the_selection(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::{ReplaceDashesInSelection, ReplaceQuotesInSelection};
+
+    let (window, workspace) = open_workspace_with_document(cx, "replace-quotes", "x\"y\"z a--b");
+    install_menu_handlers(cx, window, &workspace);
+
+    // A bare caret has nothing to transform.
+    cx.dispatch_action(window, ReplaceQuotesInSelection);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("x\"y\"z a--b"),
+        "an empty selection is left alone"
+    );
+
+    select(cx, &workspace, 0..5);
+    cx.dispatch_action(window, ReplaceQuotesInSelection);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("x\u{201D}y\u{201D}z a--b")
+    );
+
+    // The curly quotes are three bytes each, so the dash range is read from the
+    // text rather than carried over from the offsets before the first edit.
+    let text = active_text(cx, &workspace).expect("the document still has text");
+    let dashes = text.find("--").expect("the dashes are still there");
+    select(cx, &workspace, dashes..dashes + 2);
+    cx.dispatch_action(window, ReplaceDashesInSelection);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("x\u{201D}y\u{201D}z a\u{2014}b")
+    );
+}

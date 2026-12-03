@@ -480,3 +480,4 @@ Clear Recents	Legutóbbiak törlése
 There is no text to speak	Nincs felolvasható szöveg
 Could not start speaking	Nem sikerült elindítani a felolvasást
 Speaking needs a system speech command, which this platform does not provide	A felolvasáshoz rendszerbeli beszédparancs kell, amely ezen a platformon nem érhető el
+Text replacement uses the system dictionary, which is not available here	A szövegcsere a rendszer szótárát használja, amely itt nem érhető el

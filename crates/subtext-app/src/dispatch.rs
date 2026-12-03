@@ -177,12 +177,15 @@ impl Workspace {
             "StartSpeaking" => self.start_speaking(cx),
             "StopSpeaking" => self.stop_speaking(cx),
             "StraightenQuotesInSelection" => self.straighten_quotes(window, cx),
-            // The other three are NSTextView's own. They are not in AppKit's
-            // public headers — a probe finds an instance answering to them while
-            // the class does not — which makes them the Substitutions panel's
-            // system service rather than a transform anything can reimplement.
-            "ReplaceQuotesInSelection" | "ReplaceDashesInSelection" | "ReplaceTextInSelection" => {
-                self.notice(localization::t("System text substitution services are macOS-only"), cx)
+            "ReplaceQuotesInSelection" => self.replace_quotes(window, cx),
+            "ReplaceDashesInSelection" => self.replace_dashes(window, cx),
+            // *Replace Text* uses the system's Text Replacement dictionary
+            // (System Settings ▸ Keyboard ▸ Text). A probe finds the selector on
+            // `NSTextView` but the class does not declare it, and there is no
+            // cross-platform source for the dictionary, so this one stays a
+            // notice.
+            "ReplaceTextInSelection" => {
+                self.notice(localization::t("Text replacement uses the system dictionary, which is not available here"), cx)
             }
 
             // ---- format ------------------------------------------------

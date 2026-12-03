@@ -1515,6 +1515,355 @@ pub fn straighten_quotes(text: &str, selection: &Range<usize>) -> Edit {
     }
 }
 
+/// *Edit ▸ Substitutions ▸ Replace Quotes*: the selection's straight quotes
+/// become curly ones, by context.
+///
+/// AppKit's `replaceQuotesInSelection:` is a responder action with no public
+/// implementation, so the rules below were measured against a live `NSTextView`
+/// (macOS 26, `automaticQuoteSubstitutionEnabled = YES`) rather than guessed:
+///
+/// * a quote opens when it is at the start of the text or preceded by
+///   whitespace, an opening bracket, a dash, a slash or another opening quote;
+/// * a single quote closes when it follows a letter or digit — `don't`, `5'2"` —
+///   and a double quote does the same (`中文"词"` → `中文”词”`, because the
+///   CJK ideograph before it is a letter);
+/// * a lone `'` followed by one of AppKit's elisions (`'tis`, `'twas`, `'til`,
+///   `'n`, `'s`, `'t`) closes when the text continues past the word and opens
+///   when the word ends the text, which is what `'tis` → `‘tis` at the very end
+///   but `x 'tis y` → `x ’tis y` shows;
+/// * `'` between letters is an apostrophe (`rock'n'roll`), never a pair.
+///
+/// The result is a replacement plus the range the *first* changed character
+/// ends up at, which is where AppKit leaves the caret: a selection that starts
+/// with a quote collapses to just after it.
+pub fn smart_quotes(text: &str, selection: &Range<usize>) -> Edit {
+    let (start, end) = (
+        selection.start.min(text.len()),
+        selection.end.min(text.len()),
+    );
+    let start = floor_char_boundary(text, start);
+    let end = floor_char_boundary(text, end);
+    if start == end {
+        return Edit::unchanged(text.to_string(), selection.clone());
+    }
+
+    let mut replaced = String::with_capacity(end - start);
+    // The character before the one being converted, *after* conversion. The
+    // probe shows the decision reads the output: a second `'` after a produced
+    // `‘` closes, while `'` after a produced `“` opens.
+    let mut previous = text[..start].chars().next_back();
+    let mut caret = None;
+    for (offset, character) in text[start..end].char_indices() {
+        let replacement = match character {
+            '"' => {
+                if opens_quote(previous, '"') {
+                    '\u{201C}'
+                } else {
+                    '\u{201D}'
+                }
+            }
+            '\'' => {
+                let after = &text[start + offset + character.len_utf8()..];
+                let next = after.chars().next();
+                if previous.is_some_and(is_letter_or_digit) && next.is_some_and(is_letter_or_digit)
+                {
+                    // A letter on both sides: `rock'n'roll`.
+                    '\u{2019}'
+                } else if previous.is_some_and(is_letter_or_digit) {
+                    // After a letter or digit: `5'2"`, `word'`.
+                    '\u{2019}'
+                } else if opens_quote(previous, '\'') && !elided_word_closes(after) {
+                    '\u{2018}'
+                } else {
+                    '\u{2019}'
+                }
+            }
+            other => other,
+        };
+        if caret.is_none() && replacement != character {
+            // AppKit leaves an empty selection just after the first changed
+            // character.
+            caret = Some(start + offset + replacement.len_utf8());
+        }
+        replaced.push(replacement);
+        previous = Some(replacement);
+    }
+    // Nothing converted: AppKit leaves the text and the selection alone.
+    let Some(caret) = caret else {
+        return Edit::unchanged(text.to_string(), selection.clone());
+    };
+
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..start]);
+    out.push_str(&replaced);
+    out.push_str(&text[end..]);
+    Edit {
+        text: out,
+        selection: caret..caret,
+    }
+}
+
+/// Whether a `quote` in the position after `previous` opens.
+///
+/// Measured: nothing, whitespace, `(`, `[`, `{`, `<`, `-`, `/` and `\` open.
+/// So does an *opening quote of the other kind* — `“` before `'` gives `“'` →
+/// `“‘` — while an opening quote of the same kind closes (`""` → `“”`).
+/// Everything else, letters and digits and closing quotes included, closes.
+fn opens_quote(previous: Option<char>, quote: char) -> bool {
+    match previous {
+        None => true,
+        Some(c) if c.is_whitespace() => true,
+        Some('(' | '[' | '{' | '<' | '-' | '/' | '\\') => true,
+        Some('\u{2018}') => quote == '"',
+        Some('\u{201C}') => quote == '\'',
+        Some(_) => false,
+    }
+}
+
+fn is_letter_or_digit(c: char) -> bool {
+    c.is_alphanumeric()
+}
+
+/// Whether the apostrophe starting `after` opens one of AppKit's elided words
+/// *and* the text continues past it.
+///
+/// Measured against `replaceQuotesInSelection:`: `'tis`, `'twas`, `'til`, `'n`,
+/// `'s` and `'t` close when something follows the word (`x 'tis y` →
+/// `x ’tis y`, `'tis ` → `’tis `) and open when the word ends the text
+/// (`'tis` → `‘tis`). The other short forms AppKit knows — `'em`, `'m`, `'d`,
+/// `'ll`, `'re`, `'ve`, `'twere` — always open, so they are not listed.
+fn elided_word_closes(after: &str) -> bool {
+    const ELISIONS: [&str; 6] = ["tis", "twas", "til", "n", "s", "t"];
+    let word: String = after
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect::<String>()
+        .to_ascii_lowercase();
+    ELISIONS.contains(&word.as_str()) && after.chars().count() > word.chars().count()
+}
+
+/// *Edit ▸ Substitutions ▸ Replace Dashes*: runs of hyphens become dashes.
+///
+/// Measured the same way as [`smart_quotes`], against
+/// `replaceDashesInSelection:`:
+///
+/// * a single hyphen is left alone (`a-b`, `1-2`, ` - `);
+/// * a run of exactly two between digits is an en dash (`1--2` → `1–2`); every
+///   other run is em dashes;
+/// * a run of `n` hyphens becomes `n / 2` em dashes — 2 and 3 give one, 4 and 5
+///   give two, 6 and 7 give three;
+/// * a run that only partly overlaps the selection is left untouched
+///   altogether: with `a----b` selected as just the middle two hyphens nothing
+///   happens at all.
+pub fn smart_dashes(text: &str, selection: &Range<usize>) -> Edit {
+    let (start, end) = (
+        selection.start.min(text.len()),
+        selection.end.min(text.len()),
+    );
+    let start = floor_char_boundary(text, start);
+    let end = floor_char_boundary(text, end);
+    if start == end {
+        return Edit::unchanged(text.to_string(), selection.clone());
+    }
+
+    let mut replaced = String::with_capacity(end - start);
+    let mut caret = None;
+    let mut previous = text[..start].chars().next_back();
+    let mut chars = text[start..end].char_indices().peekable();
+    while let Some((offset, character)) = chars.next() {
+        if character != '-' {
+            replaced.push(character);
+            previous = Some(character);
+            continue;
+        }
+        let mut run = 1;
+        while chars.peek().is_some_and(|(_, c)| *c == '-') {
+            chars.next();
+            run += 1;
+        }
+        // A run cut by the selection boundary is not converted. The probe shows
+        // `a----b` with the middle two hyphens selected staying as it is.
+        let cut_left = start + offset > 0 && text[..start + offset].ends_with('-');
+        let run_end = start + offset + run;
+        let cut_right = text[run_end..].starts_with('-');
+        if run == 1 || cut_left || cut_right {
+            for _ in 0..run {
+                replaced.push('-');
+            }
+            previous = Some('-');
+            continue;
+        }
+        let after = text[run_end..].chars().next();
+        let en_dash = run == 2
+            && previous.is_some_and(|c| c.is_ascii_digit())
+            && after.is_some_and(|c| c.is_ascii_digit());
+        let dash = if en_dash { '\u{2013}' } else { '\u{2014}' };
+        let count = if en_dash { 1 } else { run / 2 };
+        if caret.is_none() {
+            caret = Some(start + offset + dash.len_utf8());
+        }
+        for _ in 0..count {
+            replaced.push(dash);
+        }
+        previous = Some(dash);
+    }
+    // Nothing converted — a lone hyphen, or a run cut by the selection edge:
+    // AppKit leaves the text and the selection alone.
+    let Some(caret) = caret else {
+        return Edit::unchanged(text.to_string(), selection.clone());
+    };
+
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..start]);
+    out.push_str(&replaced);
+    out.push_str(&text[end..]);
+    Edit {
+        text: out,
+        selection: caret..caret,
+    }
+}
+
+#[cfg(test)]
+mod substitution_tests {
+    use super::*;
+
+    fn quoted(text: &str) -> String {
+        smart_quotes(text, &(0..text.len())).text
+    }
+
+    fn dashed(text: &str) -> String {
+        smart_dashes(text, &(0..text.len())).text
+    }
+
+    /// Every expectation here is a measured `NSTextView` result, not a guess;
+    /// see the doc comments on [`smart_quotes`] and [`smart_dashes`].
+    #[test]
+    fn quotes_follow_the_measured_appkit_rules() {
+        for (input, expected) in [
+            ("\"a b\"", "\u{201C}a b\u{201D}"),
+            ("a \"b\" c", "a \u{201C}b\u{201D} c"),
+            ("\"\"", "\u{201C}\u{201D}"),
+            ("''", "\u{2018}\u{2019}"),
+            ("'a'", "\u{2018}a\u{2019}"),
+            ("a'b", "a\u{2019}b"),
+            ("(\"x\")", "(\u{201C}x\u{201D})"),
+            ("[\"x\"]", "[\u{201C}x\u{201D}]"),
+            (" \"x\" ", " \u{201C}x\u{201D} "),
+            (
+                "\u{4E2D}\u{6587}\"\u{8BCD}\"",
+                "\u{4E2D}\u{6587}\u{201D}\u{8BCD}\u{201D}",
+            ),
+            (
+                "He said \"don't\".",
+                "He said \u{201C}don\u{2019}t\u{201D}.",
+            ),
+            ("`code`", "`code`"),
+            ("5'", "5\u{2019}"),
+            ("5'2\"", "5\u{2019}2\u{201D}"),
+            ("''x''", "\u{2018}\u{2019}x\u{2019}\u{2019}"),
+            (
+                "nested \"a 'b' c\" end",
+                "nested \u{201C}a \u{2018}b\u{2019} c\u{201D} end",
+            ),
+            ("rock'n'roll", "rock\u{2019}n\u{2019}roll"),
+            ("l'ami", "l\u{2019}ami"),
+            ("\u{201C}'", "\u{201C}\u{2018}"),
+            ("\u{2018}\"", "\u{2018}\u{201C}"),
+            ("'tis", "\u{2018}tis"),
+            ("'tis y", "\u{2019}tis y"),
+            ("x 'tis y", "x \u{2019}tis y"),
+            ("x 'em y", "x \u{2018}em y"),
+            ("x 'twere y", "x \u{2018}twere y"),
+        ] {
+            assert_eq!(quoted(input), expected, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn dashes_follow_the_measured_appkit_rules() {
+        for (input, expected) in [
+            ("a - b", "a - b"),
+            ("a -- b", "a \u{2014} b"),
+            ("1--2", "1\u{2013}2"),
+            ("1 -- 2", "1 \u{2014} 2"),
+            ("1-2", "1-2"),
+            ("a--b", "a\u{2014}b"),
+            ("a---b", "a\u{2014}b"),
+            ("a----b", "a\u{2014}\u{2014}b"),
+            ("a-----b", "a\u{2014}\u{2014}b"),
+            ("a------b", "a\u{2014}\u{2014}\u{2014}b"),
+            ("a--------b", "a\u{2014}\u{2014}\u{2014}\u{2014}b"),
+            ("1---2", "1\u{2014}2"),
+            ("1--2--3", "1\u{2013}2\u{2013}3"),
+            ("v1.2--3.4", "v1.2\u{2013}3.4"),
+            ("x - y - z", "x - y - z"),
+            (" - ", " - "),
+            (" -- ", " \u{2014} "),
+            ("--", "\u{2014}"),
+            ("---", "\u{2014}"),
+            ("a--", "a\u{2014}"),
+            ("--b", "\u{2014}b"),
+            ("A-B", "A-B"),
+            ("word--word", "word\u{2014}word"),
+        ] {
+            assert_eq!(dashed(input), expected, "{input:?}");
+        }
+    }
+
+    /// A transform with nothing selected does nothing, and leaves the caret
+    /// where it was — the probe shows the same for a bare caret.
+    #[test]
+    fn an_empty_selection_is_left_alone() {
+        let edit = smart_dashes("a--b", &(2..2));
+        assert_eq!(edit.text, "a--b");
+        assert_eq!(edit.selection, 2..2);
+        let edit = smart_quotes("\"hi\"", &(2..2));
+        assert_eq!(edit.text, "\"hi\"");
+        assert_eq!(edit.selection, 2..2);
+    }
+
+    /// The caret lands just after the first changed character, which is where
+    /// AppKit leaves it: `"a b"` selected whole becomes `“a b”` with an empty
+    /// caret right after the opening quote, and `a--b` becomes `a—b` with the
+    /// caret after the dash.
+    ///
+    /// The numbers differ from the probe transcript by design: AppKit reports
+    /// UTF-16 offsets (`1` after `“`), while these are UTF-8 byte offsets
+    /// (`3`, the width of `“`). Both name the same place between characters.
+    #[test]
+    fn the_caret_follows_the_first_change() {
+        assert_eq!(smart_quotes("\"a b\"", &(0..5)).selection, 3..3);
+        assert_eq!(smart_dashes("a--b", &(0..4)).selection, 4..4);
+        let edit = smart_dashes("xa--by", &(2..4));
+        assert_eq!(edit.text, "xa\u{2014}by");
+        assert_eq!(edit.selection, 5..5);
+    }
+
+    /// The context comes from the whole document, not from the selection: a
+    /// selected `--` between digits is an en dash even though the digits are
+    /// outside the selection.
+    #[test]
+    fn context_outside_the_selection_counts() {
+        let edit = smart_dashes("1--2", &(1..3));
+        assert_eq!(edit.text, "1\u{2013}2");
+        let edit = smart_quotes("x\"y\"z", &(1..4));
+        assert_eq!(edit.text, "x\u{201D}y\u{201D}z");
+    }
+
+    /// A run of hyphens only partly inside the selection is not converted at
+    /// all: `a----b` with just the middle two hyphens selected stays as it is.
+    #[test]
+    fn a_partly_selected_dash_run_is_untouched() {
+        for selection in [1..3, 1..4, 2..4] {
+            let edit = smart_dashes("a----b", &selection);
+            assert_eq!(edit.text, "a----b", "{selection:?}");
+            assert_eq!(edit.selection, selection);
+        }
+        let edit = smart_dashes("a----b", &(1..5));
+        assert_eq!(edit.text, "a\u{2014}\u{2014}b");
+    }
+}
+
 /// Which width conversion to apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WidthTransform {

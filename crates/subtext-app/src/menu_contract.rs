@@ -78,7 +78,7 @@ const RUNTIME_ACTIONS: [&str; 8] = [
 /// Writing the names down here is the line between "understood limitation" and
 /// "silently broken": a new notice-only arm fails the test until it is added
 /// here with a reason, and an entry that no longer matches an arm fails too.
-const NOTICE_ONLY: [&str; 22] = [
+const NOTICE_ONLY: [&str; 20] = [
     "ShareDocument",
     "RunPageLayout",
     "PrintDocument",
@@ -92,8 +92,6 @@ const NOTICE_ONLY: [&str; 22] = [
     "ToggleAutomaticTextReplacement",
     "ToggleSmartInsertDelete",
     "OrderFrontSubstitutionsPanel",
-    "ReplaceQuotesInSelection",
-    "ReplaceDashesInSelection",
     "ReplaceTextInSelection",
     "OrderFrontFontPanel",
     "MakeWritingDirectionLeftToRight",

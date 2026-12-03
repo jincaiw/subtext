@@ -3357,6 +3357,33 @@ impl Workspace {
         });
     }
 
+    /// *Edit ▸ Substitutions ▸ Replace Quotes*: straight quotes in the
+    /// selection become curly ones, by the context around them.
+    pub fn replace_quotes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.run_substitution(window, cx, textops::smart_quotes);
+    }
+
+    /// *Edit ▸ Substitutions ▸ Replace Dashes*: runs of hyphens in the
+    /// selection become dashes.
+    pub fn replace_dashes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.run_substitution(window, cx, textops::smart_dashes);
+    }
+
+    /// Apply a selection transform, complaining like *Straighten Quotes* does
+    /// when there is nothing selected.
+    fn run_substitution(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        transform: fn(&str, &Range<usize>) -> textops::Edit,
+    ) {
+        if self.active_selection(cx).is_empty() {
+            self.set_status(localization::t("Select something first"), cx);
+            return;
+        }
+        self.text_op(window, cx, |text, selection, _| transform(text, selection));
+    }
+
     /// The *Custom…* surround sheet, and the command it runs.    ///
     /// CotEditor opens the sheet with the pair last used — `UserDefaults` under
     /// `beginCustomSurroundString` / `endCustomSurroundString` — and wraps the
