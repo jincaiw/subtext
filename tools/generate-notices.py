@@ -97,7 +97,7 @@ def main() -> None:
     check = "--check" in sys.argv[1:]
     text = render()
     if check:
-        if not OUTPUT.exists() or OUTPUT.read_text() != text:
+        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != text:
             print(
                 "error: THIRD-PARTY-NOTICES.md is out of date; "
                 "run python3 tools/generate-notices.py",
@@ -107,7 +107,7 @@ def main() -> None:
         print("THIRD-PARTY-NOTICES.md is current")
         return
 
-    OUTPUT.write_text(text)
+    OUTPUT.write_text(text, encoding="utf-8")
     crates = sum(1 for line in text.splitlines() if line.startswith("| `"))
     print(f"wrote {OUTPUT.relative_to(ROOT)} ({crates} crates)")
 

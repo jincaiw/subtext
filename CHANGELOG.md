@@ -6,6 +6,12 @@
 
 ---
 
+## [0.7.25] — 2026-12-03
+
+### 修复
+
+- **Windows 上的 CI 失败**：`tools/check-cfg-guards.py` 用 `Path.read_text()` 读源码，Python 在 Windows 上默认用本地代码页（cp1252），遇到源码里的中文注释直接抛 `UnicodeDecodeError`。已显式指定 `encoding="utf-8"`；`tools/generate-notices.py` 的读写也一并固定为 UTF-8，避免同一个坑。
+
 ## [0.7.24] — 2026-12-03
 
 ### 新增

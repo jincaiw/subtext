@@ -71,7 +71,10 @@ def gated_functions(lines: list[str]) -> dict[str, tuple[int, str]]:
 def main() -> int:
     problems: list[str] = []
     for path in sorted(ROOT.glob("crates/*/src/**/*.rs")):
-        lines = path.read_text().splitlines()
+        # UTF-8 explicitly: the sources carry Chinese comments, and Python on
+        # Windows defaults to the locale code page (cp1252), which cannot decode
+        # them — that crashed the Windows CI leg the first time this ran.
+        lines = path.read_text(encoding="utf-8").splitlines()
         gated = gated_functions(lines)
         if not gated:
             continue
