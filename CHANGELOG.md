@@ -6,6 +6,12 @@
 
 ---
 
+## [0.7.34] — 2026-12-04
+
+### 修复
+
+- **发布仍会被 macOS runner 配额卡住**：0.7.33 让 CI 跳过 tag push，但一次 `git push --atomic origin main refs/tags/...` 同时产生分支 push 与 tag push，CI 仍被分支 push 触发，于是和 Release 同时启动。两者都要 `macos-latest`，账户配额不够，三个 macOS 任务全部排队到 15 分钟被取消（`runner_name` 为空即从未分配到机器）。现在两个工作流共用一个 concurrency 组（`subtext-macos-runners`，`cancel-in-progress: false`）：后启动的排队等待，而不是把对方饿死。
+
 ## [0.7.33] — 2026-12-04
 
 ### 修复

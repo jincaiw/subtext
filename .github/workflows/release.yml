@@ -31,8 +31,11 @@ on:
 permissions:
   contents: write
 
+# The same group `ci.yml` uses: the two workflows run on the same commit and
+# compete for the same `macos-latest` runners, so they take turns rather than
+# starving each other. See the note in `ci.yml`.
 concurrency:
-  group: release
+  group: subtext-macos-runners
   cancel-in-progress: false
 
 env:

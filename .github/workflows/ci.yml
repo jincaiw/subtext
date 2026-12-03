@@ -20,6 +20,18 @@ on:
   pull_request:
     paths-ignore: ["docs/**", "*.md", "LICENSE"]
 
+# CI and the Release workflow share one concurrency group. They run on the same
+# commit — the tag points at what the branch push built — and both need
+# `macos-latest` runners, of which this account has only a couple. Without the
+# shared group they start together, the runners run out, and GitHub cancels every
+# queued macOS job after fifteen minutes: that is what failed v0.7.32 and v0.7.33.
+# A shared group makes the second workflow wait for the first instead of starving
+# it. `cancel-in-progress: false` because a run that has started is doing work
+# worth finishing.
+concurrency:
+  group: subtext-macos-runners
+  cancel-in-progress: false
+
 jobs:
   # The same gates on all three platforms. `fmt` runs once, on macOS: it reads
   # the same bytes everywhere, and a second copy only doubles the wall time.
