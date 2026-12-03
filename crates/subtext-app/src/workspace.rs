@@ -847,6 +847,11 @@ pub struct Workspace {
     /// Held together so the surface cannot outlive its subject — the popover is
     /// only drawn while the selection is still the one it describes.
     inspect_character: Option<(Range<usize>, charinfo::CharacterReport)>,
+    /// The speech in progress, if any. CotEditor keeps this on the text view;
+    /// here it is one engine per window, because the command is per document.
+    speech: Box<dyn crate::speech::SpeechEngine>,
+    /// The document whose text is being read, so a switch of tabs stops it.
+    speaking_document: Option<DocumentId>,
     unicode_input: Option<UnicodeInput>,
     /// Which column the *Incompatible Characters* table is sorted by.
     ///
@@ -1376,6 +1381,8 @@ impl Workspace {
             scripts: Vec::new(),
             inspector_sections: [true; INSPECTOR_SECTION_COUNT],
             inspect_character: None,
+            speech: Box::new(crate::speech::SystemSpeech::new()),
+            speaking_document: None,
             unicode_input: None,
             warnings_sort: None,
             line_endings_sort: None,
@@ -1915,6 +1922,15 @@ impl Workspace {
     /// Called when a document becomes the one in front — opened, or switched to
     /// — because the editor only takes the keyboard when something asks it to.
     fn focus_active_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Speech belongs to the document it was started for. Every path that
+        // makes a document active ends here (or at `focus_pane`), so this is
+        // where a tab switch silences the one being left.
+        let speaking_elsewhere = self.speaking_document.is_some_and(|id| {
+            self.documents.get(self.active).map(|document| document.id) != Some(id)
+        });
+        if speaking_elsewhere {
+            self.stop_speaking(cx);
+        }
         let Some(document) = self.documents.get(self.active) else {
             return;
         };
@@ -3033,6 +3049,9 @@ impl Workspace {
             self.new_document(window, cx);
             return;
         }
+        if self.documents.get(index).map(|document| document.id) == self.speaking_document {
+            self.stop_speaking(cx);
+        }
         self.documents.remove(index);
         self.persist_session();
         // Keep the selection on the same document where possible, and on the
@@ -3459,6 +3478,82 @@ impl Workspace {
                     true
                 })
         });
+    }
+
+    /// Read the front document aloud, the way `NSTextView.startSpeaking(_:)`
+    /// does: the selection when there is one, the whole buffer otherwise.
+    ///
+    /// A second Start replaces the first rather than layering two voices over
+    /// each other, and a read-only document is read like any other — speaking
+    /// is not editing, which is why AppKit enables it for a non-editable text
+    /// view too.
+    pub fn start_speaking(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.documents.get(self.active).map(|document| document.id) else {
+            self.notice(localization::t("There is no text to speak"), cx);
+            return;
+        };
+        let Some(text) = self.speaking_text(cx) else {
+            self.notice(localization::t("There is no text to speak"), cx);
+            return;
+        };
+        match self.speech.speak(&text) {
+            Ok(()) => {
+                self.speaking_document = Some(id);
+                self.sync_menu_gates(cx);
+                cx.notify();
+            }
+            Err(message) => self.notice(message, cx),
+        }
+    }
+
+    /// Stop the speech this window started. Harmless when nothing is speaking.
+    pub fn stop_speaking(&mut self, cx: &mut Context<Self>) {
+        if self.speaking_document.take().is_some() || self.speech.is_speaking() {
+            self.speech.stop();
+            self.sync_menu_gates(cx);
+            cx.notify();
+        }
+    }
+
+    /// Swap in a recording engine, so the UI tests can check which text a
+    /// command would read without making a sound.
+    #[cfg(feature = "ui-tests")]
+    pub fn set_speech_engine(&mut self, engine: Box<dyn crate::speech::SpeechEngine>) {
+        self.speech.stop();
+        self.speaking_document = None;
+        self.speech = engine;
+    }
+
+    /// The text *Start Speaking* would read: the selection, or all of it.
+    ///
+    /// Empty text has nothing to say, and a whitespace-only selection is the
+    /// same: reading spaces aloud is a long silence with no way to tell it from
+    /// a broken synthesizer.
+    fn speaking_text(&self, cx: &App) -> Option<String> {
+        let text = self.active_text(cx)?;
+        let selection = self.active_selection(cx);
+        let (start, end) = (
+            selection.start.min(text.len()),
+            selection.end.min(text.len()),
+        );
+        let spoken = if start < end {
+            text.get(start..end).unwrap_or_default()
+        } else {
+            text.as_str()
+        };
+        (!spoken.trim().is_empty()).then(|| spoken.to_string())
+    }
+
+    /// Whether speech started here is still going.
+    ///
+    /// The engine is asked rather than a flag being trusted: a child that ended
+    /// on its own — the document was short, or the synthesizer was killed —
+    /// must not leave *Start Speaking* looking busy forever.
+    fn is_speaking(&mut self) -> bool {
+        if self.speaking_document.is_some() && !self.speech.is_speaking() {
+            self.speaking_document = None;
+        }
+        self.speaking_document.is_some()
     }
 
     /// The text the caret has selected, or empty when it is a bare caret.
@@ -4358,6 +4453,14 @@ impl Workspace {
     /// already live. Rebuilding re-reads the script folder, so this compares
     /// first: one `MenuGates` per editor repaint, and a rebuild only when one
     /// of the conditions flips.
+    /// The gates the menu bar is currently built from.
+    ///
+    /// Read by the UI tests, which check that a command is greyed rather than
+    /// only that it is reachable.
+    pub fn menu_gates(&self) -> menus::MenuGates {
+        self.menu_gates
+    }
+
     fn sync_menu_gates(&mut self, cx: &mut Context<Self>) {
         let selection = self.active_selection(cx);
         let entries = self.ensure_outline(cx);
@@ -4406,6 +4509,8 @@ impl Workspace {
             editable,
         );
         gates.has_document = document.is_some();
+        gates.can_speak = self.speaking_text(cx).is_some();
+        gates.is_speaking = self.is_speaking();
         if gates == self.menu_gates {
             return;
         }

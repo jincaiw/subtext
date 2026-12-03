@@ -97,7 +97,7 @@
 | 智能引号 / 破折号 / 双空格句号 | ✅ gpui-base 输入层实现：只在交互键入时转换，粘贴、IME 与程序化写入保持原样；引号按上下文配成弯引号对，破折号按 AppKit 规则区分 em/en dash |
 | 文本替换 | ⚠️ 上游用系统「文本替换」词典（系统设置 ▸ 键盘 ▸ 文本），GPUI 无此数据源 |
 | 智能插入删除 | ✅ gpui-base 输入层实现：按词粒度复制带智能粘贴标记，粘贴按需补一个空格；删除整词选区时一并删除相邻一个空格 |
-| 开始朗读 / 停止朗读 | ⚠️ |
+| 开始朗读 / 停止朗读 | ✅ 交给系统语音命令（macOS `say`、Windows PowerShell `System.Speech`、Linux `spd-say`），文本经管道传入、不进命令行；有选区读选区、否则读全文，空文稿时 Start 禁用，朗读中 Stop 可用。Windows/Linux 未实测。 |
 | 引号拉直 | ✅ `textops::straighten_quotes`（`[‘’‚‛]`→`'`、`[“”„‟]`→`"`）；空选区时提示「Select something first」 |
 | 引号替换 / 破折号替换 / 替换文本 | ⚠️ macOS-only |
 

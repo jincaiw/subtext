@@ -198,8 +198,10 @@ pub fn app_menus(state: &crate::menus::MenuGates) -> Vec<Menu> {
                 MenuItem::submenu(Menu {
                     name: "Speech".into(),
                     items: vec![
-                        MenuItem::action("Start Speaking", actions::spelling::StartSpeaking),
-                        MenuItem::action("Stop Speaking", actions::spelling::StopSpeaking),
+                        MenuItem::action("Start Speaking", actions::spelling::StartSpeaking)
+                            .disabled(!state.can_speak),
+                        MenuItem::action("Stop Speaking", actions::spelling::StopSpeaking)
+                            .disabled(!state.is_speaking),
                     ],
                     disabled: false,
                 }),

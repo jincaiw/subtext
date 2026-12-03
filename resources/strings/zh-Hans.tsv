@@ -1049,3 +1049,6 @@ Update	更新
 Invalid code	无效的代码
 Recents	最近
 Clear Recents	清除最近项目
+There is no text to speak	没有可朗读的文本
+Could not start speaking	无法开始朗读
+Speaking needs a system speech command, which this platform does not provide	朗读需要系统语音命令，当前平台没有提供

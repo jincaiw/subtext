@@ -203,6 +203,16 @@ pub struct MenuGates {
     pub editable: bool,
     /// A document editor is available to receive insertion commands.
     pub has_document: bool,
+
+    /// The front document holds text that *Start Speaking* can read.
+    ///
+    /// AppKit enables the item only for a text view with something in it — a
+    /// probe of `NSTextView.validateUserInterfaceItem` answers `false` for an
+    /// empty string and `true` as soon as there is one character, whether or
+    /// not the view is editable.
+    pub can_speak: bool,
+    /// This window started a speech that has not finished.
+    pub is_speaking: bool,
     /// No selection: *Straighten Quotes* has nothing to work on.
     pub selection_empty: bool,
     /// Nothing before the caret to jump back to: *Select Previous Outline Item*.
@@ -250,6 +260,8 @@ impl Default for MenuGates {
             // built in before any document exists.
             editable: true,
             has_document: true,
+            can_speak: true,
+            is_speaking: true,
             selection_empty: false,
             can_previous_outline: false,
             can_next_outline: false,
@@ -314,6 +326,10 @@ impl MenuGates {
         Self {
             editable,
             has_document: true,
+            // The caller answers these two: only the workspace knows whether a
+            // speech is running.
+            can_speak: false,
+            is_speaking: false,
             selection_empty: selection.is_empty(),
             can_previous_outline: crate::outline::previous_item(entries, selection).is_some(),
             can_next_outline: crate::outline::next_item(entries, selection).is_some(),
@@ -2116,6 +2132,8 @@ mod tests {
         state.gates = MenuGates {
             editable: true,
             has_document: true,
+            can_speak: true,
+            is_speaking: true,
             selection_empty: false,
             can_previous_outline: true,
             can_next_outline: true,

@@ -237,6 +237,10 @@ def load_action_namespaces() -> dict[str, str]:
 GATED_ACTIONS = {
     "StraightenQuotesInSelection": "state.selection_empty",
     "ShowUnicodeInputPanel": "!state.has_document || !state.editable",
+    # AppKit enables Start Speaking only for a non-empty text view, and Stop
+    # Speaking only while a speech is running; both measured with a probe.
+    "StartSpeaking": "!state.can_speak",
+    "StopSpeaking": "!state.is_speaking",
     # `OutlineNavigator.canSelectPreviousItem` / `canSelectNextItem`, which are
     # not "is the outline empty": with the caret above the first heading there
     # is nothing to go back to, and below the last one nothing to go forward to.

@@ -7150,7 +7150,7 @@ dependencies = [
 
 [[package]]
 name = "subtext-app"
-version = "0.7.18"
+version = "0.7.19"
 dependencies = [
  "anyhow",
  "clap",
@@ -7173,7 +7173,7 @@ dependencies = [
 
 [[package]]
 name = "subtext-core"
-version = "0.7.18"
+version = "0.7.19"
 dependencies = [
  "encoding_rs",
  "jiff 0.2.38",
@@ -7191,7 +7191,7 @@ dependencies = [
 
 [[package]]
 name = "subtext-syntax"
-version = "0.7.18"
+version = "0.7.19"
 dependencies = [
  "codebook-tree-sitter-latex",
  "regex",
@@ -7224,7 +7224,7 @@ dependencies = [
 
 [[package]]
 name = "subtext-theme"
-version = "0.7.18"
+version = "0.7.19"
 dependencies = [
  "serde",
  "serde_json",

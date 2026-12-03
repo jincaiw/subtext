@@ -5688,3 +5688,144 @@ fn substitution_switch_updates_the_selected_syntax_mode(cx: &mut TestAppContext)
     assert!(!general, "General must stay untouched");
     assert!(syntax_mode, "the selected syntax should carry the switch");
 }
+
+/// A speech engine that records what it was asked to say instead of saying it.
+#[derive(Default)]
+struct RecordingSpeech {
+    spoken: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    running: bool,
+}
+
+impl subtext_app::speech::SpeechEngine for RecordingSpeech {
+    fn speak(&mut self, text: &str) -> Result<(), String> {
+        self.spoken.lock().unwrap().push(text.to_owned());
+        self.running = true;
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        self.running = false;
+    }
+
+    fn is_speaking(&mut self) -> bool {
+        self.running
+    }
+}
+
+/// *Edit ▸ Speech ▸ Start Speaking* reads the selection, or the whole document
+/// when there is no selection — and *Stop Speaking* stops it.
+#[gpui_kit::test]
+fn speech_commands_read_the_selection_or_the_whole_document(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::{StartSpeaking, StopSpeaking};
+
+    let (window, workspace) = open_workspace_with_document(cx, "speech", "one two three");
+    install_menu_handlers(cx, window, &workspace);
+    let spoken = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.set_speech_engine(Box::new(RecordingSpeech {
+                spoken: spoken.clone(),
+                running: false,
+            }));
+        })
+    });
+
+    // A bare caret reads everything.
+    cx.dispatch_action(window, StartSpeaking);
+    assert_eq!(spoken.lock().unwrap().as_slice(), ["one two three"]);
+    // The menu bar now offers Stop and not Start.
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))
+        .expect("render the bar with a speech running");
+    let running = cx.update(|cx| workspace.read(cx).menu_gates().clone());
+    assert!(running.can_speak, "a document with text can always be read");
+    assert!(
+        running.is_speaking,
+        "Stop Speaking is enabled while speaking"
+    );
+
+    cx.dispatch_action(window, StopSpeaking);
+    let stopped = cx.update(|cx| workspace.read(cx).menu_gates().clone());
+    assert!(!stopped.is_speaking, "Stop is disabled once it stopped");
+
+    // A selection reads only that.
+    select(cx, &workspace, 4..7);
+    cx.dispatch_action(window, StartSpeaking);
+    assert_eq!(spoken.lock().unwrap().last().unwrap(), "two");
+}
+
+/// An empty document has nothing to say, and the item says so by being greyed.
+#[gpui_kit::test]
+fn start_speaking_is_disabled_for_an_empty_document(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::StartSpeaking;
+
+    let (window, workspace) = open_workspace_with_document(cx, "speech-empty", "");
+    install_menu_handlers(cx, window, &workspace);
+    let spoken = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.set_speech_engine(Box::new(RecordingSpeech {
+                spoken: spoken.clone(),
+                running: false,
+            }));
+        })
+    });
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))
+        .expect("render the empty document");
+    assert!(
+        !cx.update(|cx| workspace.read(cx).menu_gates().can_speak),
+        "an empty document cannot be read aloud"
+    );
+    cx.dispatch_action(window, StartSpeaking);
+    assert!(
+        spoken.lock().unwrap().is_empty(),
+        "the command does not speak when the item is greyed"
+    );
+}
+
+/// Speech belongs to the document it was started for: switching tabs or closing
+/// that document stops it rather than reading on from a window showing
+/// something else.
+#[gpui_kit::test]
+fn speech_stops_when_its_document_is_left_or_closed(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::{StartSpeaking, StopSpeaking};
+
+    let (window, workspace) = open_workspace_with_document(cx, "speech-tabs-a", "first");
+    install_menu_handlers(cx, window, &workspace);
+    let spoken = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.set_speech_engine(Box::new(RecordingSpeech {
+                spoken: spoken.clone(),
+                running: false,
+            }));
+        })
+    });
+    let second = std::env::temp_dir()
+        .join("subtext-ui-tests-speech-tabs")
+        .join("b.txt");
+    std::fs::create_dir_all(second.parent().unwrap()).expect("make the folder");
+    std::fs::write(&second, "second").expect("write the second document");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.open_path(second, window, cx));
+    })
+    .expect("open the second document");
+    cx.run_until_parked();
+    cx.dispatch_action(window, StartSpeaking);
+    assert_eq!(spoken.lock().unwrap().last().unwrap(), "second");
+    assert!(cx.update(|cx| workspace.read(cx).menu_gates().is_speaking));
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.next_tab(false, window, cx));
+    })
+    .expect("switch to the first tab");
+    cx.run_until_parked();
+    assert!(
+        !cx.update(|cx| workspace.read(cx).menu_gates().is_speaking),
+        "leaving the document stops its speech"
+    );
+    cx.dispatch_action(window, StopSpeaking);
+    assert!(
+        !cx.update(|cx| workspace.read(cx).menu_gates().is_speaking),
+        "Stop is idempotent"
+    );
+}

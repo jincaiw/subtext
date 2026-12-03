@@ -78,7 +78,7 @@ const RUNTIME_ACTIONS: [&str; 8] = [
 /// Writing the names down here is the line between "understood limitation" and
 /// "silently broken": a new notice-only arm fails the test until it is added
 /// here with a reason, and an entry that no longer matches an arm fails too.
-const NOTICE_ONLY: [&str; 24] = [
+const NOTICE_ONLY: [&str; 22] = [
     "ShareDocument",
     "RunPageLayout",
     "PrintDocument",
@@ -92,8 +92,6 @@ const NOTICE_ONLY: [&str; 24] = [
     "ToggleAutomaticTextReplacement",
     "ToggleSmartInsertDelete",
     "OrderFrontSubstitutionsPanel",
-    "StartSpeaking",
-    "StopSpeaking",
     "ReplaceQuotesInSelection",
     "ReplaceDashesInSelection",
     "ReplaceTextInSelection",
@@ -375,6 +373,10 @@ fn the_generated_table_gates_exactly_the_commands_that_say_so() {
             "ShowUnicodeInputPanel",
             "!state.has_document || !state.editable",
         ),
+        // `NSTextView` speech validation: Start needs text, Stop needs a
+        // speech in progress. Both measured with an AppKit probe.
+        ("StartSpeaking", "!state.can_speak"),
+        ("StopSpeaking", "!state.is_speaking"),
         ("SelectPrevItemOfOutlineMenu", "!state.can_previous_outline"),
         ("SelectNextItemOfOutlineMenu", "!state.can_next_outline"),
         // `EditorTextView.validateUserInterfaceItem`: the comment commands need

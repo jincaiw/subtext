@@ -115,7 +115,8 @@
 - 等宽字体：macOS `Menlo` / Windows `Consolas` / Linux `DejaVu Sans Mono`
   （`dispatch.rs::mono_font()`）。
 - `secondary` 修饰键：macOS = Command，Windows/Linux = Control（由 GPUI 处理）。
-- 拼写 / 语音 / AppleScript：仅 macOS，其余平台走「不可用」提示。
+- 拼写 / AppleScript：仅 macOS，其余平台走「不可用」提示。
+- 语音朗读：走各平台自带的语音命令（`say` / PowerShell `System.Speech` / `spd-say`），三平台都实现，Windows/Linux 未实测。
 
 ---
 

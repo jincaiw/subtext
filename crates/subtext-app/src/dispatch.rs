@@ -171,11 +171,11 @@ impl Workspace {
             | "ToggleAutomaticDashSubstitution"
             | "ToggleAutomaticTextReplacement"
             | "ToggleSmartInsertDelete"
-            | "OrderFrontSubstitutionsPanel"
-            | "StartSpeaking"
-            | "StopSpeaking" => {
+            | "OrderFrontSubstitutionsPanel" => {
                 self.notice(localization::t("System spelling and speech services are macOS-only"), cx)
             }
+            "StartSpeaking" => self.start_speaking(cx),
+            "StopSpeaking" => self.stop_speaking(cx),
             "StraightenQuotesInSelection" => self.straighten_quotes(window, cx),
             // The other three are NSTextView's own. They are not in AppKit's
             // public headers — a probe finds an instance answering to them while
