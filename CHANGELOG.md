@@ -6,6 +6,12 @@
 
 ---
 
+## [0.7.35] — 2026-12-04
+
+### 修复
+
+- **发布流程的 macOS 构建互相抢同一个 runner**：这个账户的 `macos-latest` 并发只有一个槽位，而 `release.yml` 的 macOS matrix（arm64 与 x86_64）默认并行启动。一个拿到槽位，另一个排队到 15 分钟被 GitHub 取消，整个 run 判失败、`Publish the release` 跳过——v0.7.32、v0.7.33、v0.7.34 连续三次都是这个原因（实测 `macOS (x86_64)` 拿到 `runner_name`，`macOS (arm64)` 的 `runner_name` 为空）。matrix 现在设 `max-parallel: 1`，两个架构依次构建。
+
 ## [0.7.34] — 2026-12-04
 
 ### 修复

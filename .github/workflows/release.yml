@@ -119,8 +119,15 @@ jobs:
     name: macOS (${{ matrix.arch }})
     needs: prepare
     runs-on: macos-latest
+    # One architecture at a time. This account's `macos-latest` concurrency is a
+    # single runner: with `max-parallel` unset the two matrix jobs start together,
+    # one takes the runner, and the other sits queued until GitHub cancels it
+    # after fifteen minutes — which failed the whole run and skipped the release
+    # on v0.7.32, v0.7.33 and v0.7.34. Building arm64 and then x86_64 costs a few
+    # minutes more and actually finishes.
     strategy:
       fail-fast: true
+      max-parallel: 1
       matrix:
         include:
           - target: aarch64-apple-darwin
