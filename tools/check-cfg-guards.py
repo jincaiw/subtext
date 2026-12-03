@@ -68,9 +68,74 @@ def gated_functions(lines: list[str]) -> dict[str, tuple[int, str]]:
     return found
 
 
+# A `#[link(name = "…")]` asks the linker for a library. Some of those exist on
+# one platform only — `z` is zlib, which Windows does not ship as `z.lib` — and
+# the failure is a link error at build time, not a compile error, so no amount of
+# `cargo check` on macOS shows it. The 0.7.26 release failed exactly this way.
+LINK = re.compile(r'#\[link\(\s*name\s*=\s*"([^"]+)"')
+
+
+def unguarded_links(paths: list[Path]) -> list[str]:
+    """`#[link]` attributes that are not inside a `#[cfg(target_os = …)]` item.
+
+    The check is deliberately simple: an attribute is fine when the nearest
+    enclosing `fn` or `mod` carries a `cfg(target_os = …)` gate. Anything else is
+    reported, because the linker flag reaches every target the crate builds for.
+    """
+    problems: list[str] = []
+    for path in paths:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
+            # Only a real attribute: a doc comment that *mentions* `#[link]` is
+            # prose, not an instruction to the linker.
+            if not line.strip().startswith("#[") or not LINK.search(line):
+                continue
+            if _inside_platform_gate(lines, index):
+                continue
+            problems.append(
+                f"{path.relative_to(ROOT)}:{index + 1}: "
+                f"`{line.strip()}` is not inside a platform gate"
+            )
+    return problems
+
+
+def _inside_platform_gate(lines: list[str], index: int) -> bool:
+    """Whether the item containing line `index` is gated by `cfg(target_os)`.
+
+    Walks upwards over the attributes attached to the enclosing item and the
+    `mod`/`fn` headers above it, stopping at the first item that starts at column
+    zero (the file's own top level) — a gate there covers everything below.
+    """
+    cursor = index - 1
+    while cursor >= 0:
+        line = lines[cursor]
+        if GATE.search(line):
+            return True
+        stripped = line.strip()
+        # An item header or the start of a block ends the search for this line.
+        if stripped.startswith(("fn ", "pub fn ", "mod ", "pub mod ", "impl ", "unsafe extern")):
+            # Keep walking: the gate may sit on this very item, above the header.
+            cursor -= 1
+            continue
+        if stripped and not stripped.startswith(("#[", "//", "///", "//!")) and not line.startswith(" "):
+            return False
+        cursor -= 1
+    return False
+
+
 def main() -> int:
     problems: list[str] = []
-    for path in sorted(ROOT.glob("crates/*/src/**/*.rs")):
+    # `tests/` too: a UI test that calls a macOS-only function inside
+    # `if available()` fails to compile on Windows just as a library would, and
+    # that is how the 0.7.27 release broke the Windows build.
+    paths = sorted(
+        [
+            *ROOT.glob("crates/*/src/**/*.rs"),
+            *ROOT.glob("crates/*/tests/**/*.rs"),
+        ]
+    )
+    problems.extend(unguarded_links(paths))
+    for path in paths:
         # UTF-8 explicitly: the sources carry Chinese comments, and Python on
         # Windows defaults to the locale code page (cp1252), which cannot decode
         # them — that crashed the Windows CI leg the first time this ran.

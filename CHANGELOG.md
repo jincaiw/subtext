@@ -6,6 +6,20 @@
 
 ---
 
+## [0.7.28] — 2026-12-04
+
+### 修复
+
+- **Windows 与 Linux 构建失败**（0.7.27 引入）：`printing` 里读 PDF 的 `inflate` 用了
+  `#[link(name = "z")]`，Windows 没有 `z.lib`，链接期报 `LNK1181`。这是链接期错误，
+  macOS 上 `cargo check` 完全看不出来。已把该函数及其两个帮手一起门控到 macOS。
+- **`tools/check-cfg-guards.py` 补上两个洞**：
+  - 之前只扫 `crates/*/src/`，漏掉 `tests/`。UI 测试里 `if available()` 包着的
+    macOS-only 调用在 Windows 上同样编译不过——0.7.27 的打印测试正是这个形状。
+  - 新增 `#[link]` 检查：没有包在 `#[cfg(target_os = …)]` 里的链接属性会让
+    非目标平台的链接器去找不存在的库。反向验证过：把 0.7.26 的形状放回去，
+    脚本精确报出那一行。
+
 ## [0.7.27] — 2026-12-03
 
 ### 新增

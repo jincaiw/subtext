@@ -51,6 +51,12 @@ pub fn available() -> bool {
 /// the text is not in the file's raw bytes: this walks the streams and inflates
 /// them. Exposed for the UI test, which asserts the document's text reached the
 /// page — a printout that draws nothing is the failure this catches.
+///
+/// macOS only, like [`write_pdf`]: a PDF is what AppKit's page machinery
+/// produces, and the zlib that inflates it is the system's. The
+/// `#[link(name = "z")]` below would otherwise be asked of the Windows linker,
+/// which has no `z.lib` — that is exactly how the 0.7.26 release failed to build.
+#[cfg(target_os = "macos")]
 pub fn pdf_contains(pdf: &[u8], needle: &str) -> bool {
     let needle = needle.as_bytes();
     let mut offset = 0;
@@ -77,6 +83,7 @@ pub fn pdf_contains(pdf: &[u8], needle: &str) -> bool {
     false
 }
 
+#[cfg(target_os = "macos")]
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
         .windows(needle.len())
@@ -84,6 +91,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// zlib's inflate, through the system library — no dependency for one call.
+#[cfg(target_os = "macos")]
 fn inflate(data: &[u8]) -> Result<Vec<u8>, ()> {
     #[link(name = "z")]
     unsafe extern "C" {

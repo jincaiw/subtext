@@ -31,6 +31,11 @@ python3 tools/check-cfg-guards.py                     # cfg! 误用（见下）
 「cannot find function」，而 `--full` 的 cross check 只覆盖 `subtext-core`。
 `tools/check-cfg-guards.py` 就是补这个洞的源码级检查，v0.7.21 的 CI 失败正是它抓的形状。
 
+它还查另一件 `cargo check` 看不见的事：**没有包在平台门控里的 `#[link(name = …)]`**。
+链接属性是给链接器的，缺库是链接期错误，macOS 上 `cargo check` 一路绿灯，
+到 Windows 才报 `LNK1181: cannot open input file 'z.lib'`——v0.7.26 的发布就是这么挂的。
+脚本扫描 `src/` 与 `tests/` 两处，两个形状都拦。
+
 `ui-tests` 默认关闭（会把 `gpui-fast-*` 拉进依赖图）。改动界面时**必须**跑这一条：
 它是唯一能抓住「按钮在那儿，但点了没反应」的检查。
 

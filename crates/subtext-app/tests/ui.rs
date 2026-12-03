@@ -5953,9 +5953,15 @@ fn share_document_lists_the_systems_services(cx: &mut TestAppContext) {
 /// the application ships.
 #[gpui_kit::test]
 fn printing_writes_the_document_to_a_pdf(cx: &mut TestAppContext) {
-    if !subtext_app::printing::available() {
-        return;
-    }
+    printing_writes_the_document_to_a_pdf_on_this_system(cx);
+}
+
+/// The PDF helpers exist only on macOS, so the body is split by target rather
+/// than guarded by a runtime check: `if available()` would still have to
+/// type-check the calls on the other targets.
+/// `tools/check-cfg-guards.py` guards this shape.
+#[cfg(target_os = "macos")]
+fn printing_writes_the_document_to_a_pdf_on_this_system(cx: &mut TestAppContext) {
     let directory = std::env::temp_dir().join("subtext-print-ui-test");
     std::fs::create_dir_all(&directory).expect("a temporary directory");
     let path = directory.join("document.pdf");
@@ -5990,5 +5996,13 @@ fn printing_writes_the_document_to_a_pdf(cx: &mut TestAppContext) {
     let geometry = subtext_app::printing::page_geometry(14.0, 8.0).expect("a page");
     assert!(geometry.lines_per_page() >= 20, "{geometry:?}");
     assert!(geometry.columns_per_page() >= 40, "{geometry:?}");
+    let _ = cx;
+}
+
+/// Printing has no page machinery off macOS, so there is nothing to write.
+#[cfg(not(target_os = "macos"))]
+fn printing_writes_the_document_to_a_pdf_on_this_system(cx: &mut TestAppContext) {
+    assert!(!subtext_app::printing::available());
+    assert!(subtext_app::printing::page_geometry(14.0, 8.0).is_none());
     let _ = cx;
 }
