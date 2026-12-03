@@ -30,7 +30,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use gpui_kit::AnyWindowHandle;
 use gpui_kit::assets::IconName;
@@ -123,14 +123,21 @@ const INSPECTOR_PATH_ELISION: usize = 20;
 /// upstream beeps; SubText has no beep and says so in the status bar instead.
 const MAXIMUM_SPLIT_EDITORS: usize = 4;
 
-/// How often the script folder is looked at again.
+/// The last observed disk metadata for an open document that changed outside
+/// SubText. This lets the poller distinguish later edits after the user chose
+/// to keep the open version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct DiskRevision {
+    modified: Option<SystemTime>,
+    len: u64,
+}
+
+/// How often the script folder and open document metadata are looked at again.
 ///
-/// The Script menu is built from a folder the user can add to at any time, and
-/// upstream is *told* about a change by `NSFilePresenter`. GPUI has no file
-/// watcher, so the folder is re-read on a timer instead. It is a handful of
-/// entries, and the comparison in [`Workspace::refresh_menus`] throws the answer
-/// away when nothing moved, so the cost is one `read_dir` every couple of
-/// seconds.
+/// Upstream is *told* about changes by `NSFilePresenter`; GPUI has no file
+/// watcher, so both the small scripts directory and open local documents are
+/// checked on a timer instead. The menu refresh is signature-cached, and only
+/// file metadata is read for documents.
 const SCRIPT_POLL: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// How long a window size change has to be still before it is written down.
@@ -313,6 +320,8 @@ pub struct OpenDocument {
     pub syntax: SharedString,
     /// Set when the file changed underneath us since it was last read.
     pub modified_on_disk: bool,
+    /// Most recent external disk version seen while the document stayed open.
+    last_external_revision: Option<DiskRevision>,
     /// The document's own indentation, from detection on open or the Format
     /// menu's Tab Width/Expand Tabs. Upstream keeps both on the text views
     /// (`DocumentViewController.tabWidth` / `isAutoTabExpandEnabled`), so they
@@ -401,6 +410,17 @@ impl OpenDocument {
 }
 
 impl OpenDocument {
+    fn disk_revision(&self) -> Option<DiskRevision> {
+        if self.remote {
+            return None;
+        }
+        let metadata = std::fs::metadata(self.document.path()?).ok()?;
+        Some(DiskRevision {
+            modified: metadata.modified().ok(),
+            len: metadata.len(),
+        })
+    }
+
     pub fn title(&self) -> String {
         let mut title = self.document.display_name();
         if self.document.is_dirty() {
@@ -713,6 +733,8 @@ pub struct Workspace {
     /// Set while a document is being loaded, so the change handler does not
     /// mark it dirty.
     loading: bool,
+    /// Prevent multiple external-change alerts from being presented at once.
+    external_update_alert_pending: bool,
     settings_window: Option<AnyWindowHandle>,
     /// The settings window's view, for the commands that act on the window
     /// rather than on the document: *Edit Snippets…* asks for a pane and
@@ -1318,6 +1340,7 @@ impl Workspace {
             file_browser,
             status: None,
             loading: false,
+            external_update_alert_pending: false,
             settings_window: None,
             settings_view: None,
             about_window: None,
@@ -1395,15 +1418,18 @@ impl Workspace {
             })
             .ok();
         }));
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(SCRIPT_POLL).await;
                 // Once the window is gone the entity is gone with it, and there
                 // is nothing left to keep in step.
-                if this
-                    .update(cx, |workspace, cx| workspace.refresh_menus(cx))
-                    .is_err()
-                {
+                let result = cx.update(|window, cx| {
+                    this.update(cx, |workspace, cx| {
+                        workspace.refresh_menus(cx);
+                        workspace.poll_external_file_changes(window, cx);
+                    })
+                });
+                if !matches!(result, Ok(Ok(()))) {
                     break;
                 }
             }
@@ -1763,6 +1789,7 @@ impl Workspace {
             active_pane: 0,
             syntax: SharedString::from(syntax_name),
             modified_on_disk: false,
+            last_external_revision: None,
             indent_override,
             base_indent: Some(base_indent),
             remote: false,
@@ -2425,6 +2452,7 @@ impl Workspace {
         self.documents[index].document.set_text(text, true);
         if self.documents[index].document.save(None).is_ok() {
             self.documents[index].modified_on_disk = false;
+            self.documents[index].last_external_revision = None;
             self.refresh_menus(cx);
             cx.notify();
         }
@@ -2453,6 +2481,7 @@ impl Workspace {
                 }
                 self.loading = false;
                 document.modified_on_disk = false;
+                document.last_external_revision = None;
                 self.set_status(
                     localization::t("Updated to the file's modified version"),
                     cx,
@@ -2554,22 +2583,28 @@ impl Workspace {
             return;
         }
 
-        // CotEditor's *When document is changed by another application* option.
-        // There is no file watcher; the check runs when a save would write over
-        // a file that moved underneath the buffer.
+        // Keep a save-time guard as well as the live metadata poll: a file can
+        // change between two timer ticks while the user is saving.
         if self.documents[index].document.file_status() == subtext_core::FileStatus::Modified {
             match self.settings.general.document_conflict_option {
                 crate::settings::DocumentConflictOption::KeepOpenVersion => {}
                 crate::settings::DocumentConflictOption::AskHowToResolve => {
-                    self.documents[index].modified_on_disk = true;
-                    self.refresh_menus(cx);
-                    self.set_status(
-                        localization::t(
-                            "This file was changed on disk. Save again to overwrite it, or use File ▸ Revert to reload it.",
-                        ),
-                        cx,
-                    );
-                    return;
+                    if !self.documents[index].modified_on_disk {
+                        self.documents[index].modified_on_disk = true;
+                        self.documents[index].last_external_revision =
+                            self.documents[index].disk_revision();
+                        self.refresh_menus(cx);
+                        self.set_status(
+                            localization::t(
+                                "This file was changed on disk. Save again to overwrite it, or use File ▸ Revert to reload it.",
+                            ),
+                            cx,
+                        );
+                        return;
+                    }
+                    // The live alert or the first save-time warning already
+                    // asked the user. A subsequent Save is their answer to keep
+                    // the open version and overwrite the external change.
                 }
                 crate::settings::DocumentConflictOption::UpdateToModifiedVersion => {
                     self.reload_document_from_disk(index, window, cx);
@@ -2675,6 +2710,7 @@ impl Workspace {
                 // session list may have changed.
                 self.persist_session();
                 self.documents[index].modified_on_disk = false;
+                self.documents[index].last_external_revision = None;
                 let name = self.documents[index].document.display_name();
                 self.set_status(localization::tf("Saved {}", &[&name]), cx);
                 true
@@ -2806,6 +2842,7 @@ impl Workspace {
                 }
                 self.loading = false;
                 document.modified_on_disk = false;
+                document.last_external_revision = None;
                 self.set_status(localization::t("Reverted to the saved version"), cx);
             }
             Err(error) => self.set_status(error.to_string(), cx),
@@ -3916,6 +3953,131 @@ impl Workspace {
             });
         });
         true
+    }
+
+    /// Poll open local documents for external changes. Upstream receives these
+    /// events from `NSFilePresenter`; SubText uses the same metadata poll as the
+    /// dynamic Scripts menu and applies the selected conflict policy.
+    fn poll_external_file_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let policy = self.settings.general.document_conflict_option;
+        let mut changed_title = false;
+        let mut ask_document = None;
+        let mut update_document = None;
+
+        for document in &mut self.documents {
+            if document.remote {
+                continue;
+            }
+            match document.document.file_status() {
+                subtext_core::FileStatus::Unchanged => {
+                    document.last_external_revision = None;
+                    if document.modified_on_disk {
+                        document.modified_on_disk = false;
+                        document.last_external_revision = None;
+                        changed_title = true;
+                    }
+                }
+                subtext_core::FileStatus::Modified => {
+                    if policy == crate::settings::DocumentConflictOption::KeepOpenVersion {
+                        document.last_external_revision = None;
+                        if document.modified_on_disk {
+                            document.modified_on_disk = false;
+                            document.last_external_revision = None;
+                            changed_title = true;
+                        }
+                        continue;
+                    }
+                    let Some(revision) = document.disk_revision() else {
+                        continue;
+                    };
+                    if document.last_external_revision == Some(revision) {
+                        continue;
+                    }
+                    document.last_external_revision = Some(revision);
+                    match policy {
+                        crate::settings::DocumentConflictOption::KeepOpenVersion => continue,
+                        crate::settings::DocumentConflictOption::AskHowToResolve => {
+                            if !document.modified_on_disk {
+                                document.modified_on_disk = true;
+                                changed_title = true;
+                            }
+                            if ask_document.is_none() {
+                                ask_document = Some((document.id, document.document.is_dirty()));
+                            }
+                        }
+                        crate::settings::DocumentConflictOption::UpdateToModifiedVersion => {
+                            update_document = Some(document.id);
+                            break;
+                        }
+                    }
+                }
+                subtext_core::FileStatus::Missing | subtext_core::FileStatus::Untitled => {}
+            }
+        }
+
+        if changed_title {
+            self.refresh_menus(cx);
+            cx.notify();
+        }
+        if let Some(id) = update_document {
+            if let Some(index) = self.find_document(id) {
+                self.reload_document_from_disk(index, window, cx);
+            }
+            return;
+        }
+        if !self.external_update_alert_pending
+            && let Some((id, dirty)) = ask_document
+        {
+            self.present_external_update_alert(id, dirty, window, cx);
+        }
+    }
+
+    /// Ask what to do after a live poll sees a new disk revision. Update is the
+    /// default/OK action; cancelling keeps the open buffer and its title marker.
+    fn present_external_update_alert(
+        &mut self,
+        id: DocumentId,
+        dirty: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.external_update_alert_pending = true;
+        let title = SharedString::from(localization::t(if dirty {
+            "The file has been changed by another application. There are also unsaved changes in SubText."
+        } else {
+            "The file has been changed by another application."
+        }));
+        let description = SharedString::from(localization::t(
+            "Do you want to keep SubText's version or update it to the modified version?",
+        ));
+        let keep = SharedString::from(localization::t("Keep SubText's version"));
+        let update = SharedString::from(localization::t("Update"));
+        let workspace = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let reload = workspace.clone();
+            let keep_workspace = workspace.clone();
+            alert
+                .title(title.clone())
+                .description(description.clone())
+                .show_cancel(true)
+                .ok_text(update.clone())
+                .cancel_text(keep.clone())
+                .on_ok(move |_, window, cx| {
+                    let _ = reload.update(cx, |workspace, cx| {
+                        workspace.external_update_alert_pending = false;
+                        if let Some(index) = workspace.find_document(id) {
+                            workspace.reload_document_from_disk(index, window, cx);
+                        }
+                    });
+                    true
+                })
+                .on_cancel(move |_, _, cx| {
+                    let _ = keep_workspace.update(cx, |workspace, _| {
+                        workspace.external_update_alert_pending = false;
+                    });
+                    true
+                })
+        });
     }
 
     /// Rebuild the menu bar, if anything it is built from has moved.

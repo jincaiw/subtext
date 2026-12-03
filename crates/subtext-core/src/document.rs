@@ -348,7 +348,7 @@ impl Document {
         let modified = metadata.modified().ok();
         let len = metadata.len();
         let changed_time = match (modified, self.saved_at) {
-            (Some(now), Some(before)) => now > before,
+            (Some(now), Some(before)) => now != before,
             _ => false,
         };
         let changed_len = self.saved_len.is_some_and(|before| before != len);

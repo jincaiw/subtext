@@ -1042,3 +1042,7 @@ Editing	编辑
 Exact character-by-character equivalence.	逐字符精确匹配。
 Search ignores diacritical marks (for example, ö = o).	查找时忽略变音符号（例如 ö = o）。
 Search ignores width differences in character forms (for example, ａ = a).	查找时忽略字符宽度差异（例如 ａ = a）。
+The file has been changed by another application.	文件已被其他应用更改。
+The file has been changed by another application. There are also unsaved changes in SubText.	文件已被其他应用更改，并且 SubText 中还有未保存的改动。
+Do you want to keep SubText's version or update it to the modified version?	要保留 SubText 的版本，还是更新为已修改的版本？
+Update	更新

@@ -5111,7 +5111,7 @@ SubText 的 `crates/subtext-app/src/find_panel.rs` 有同样的错位：
 
 | 缺口 | 说明 |
 | --- | --- |
-| ~~文本编辑命令缺 5 条~~ | **已关闭（0.7.13）**：上游 `TextKeyBindingCommand` 全 50 条已全部实现。原先缺的 paragraph/page 系列、`deleteToBeginningOfParagraph`、`transpose`、`yank` 与 6 条滚动命令，分别在 gpui-base fork（提交 `96aadf0f`，分支 `feat/text-commands-paragraph-yank`）补齐动作、或在 SubText 侧用 `textops::transpose` 与编辑器公开滚动 API 实现。`yank` 用 AppKit 的 kill 缓冲语义（⌃K/⌃U/段落删除写入，⌃Y 取回，不动剪贴板）。默认键位逐条照抄上游 `shortcuts` 属性——注意上游大部分方向键命令**没有**默认键（AppKit 自己绑的），因此面板键列与上游一样留空。 |
+| ~~文本编辑命令缺 5 条~~ | **已关闭（0.7.13；0.7.14 修正段落尾删除）**：上游 `TextKeyBindingCommand` 全 50 条已全部实现。原先缺的 paragraph/page 系列、段落首尾删除、`transpose`、`yank` 与 6 条滚动命令，分别由 gpui-base fork 动作或 SubText `textops::transpose`/滚动 API 实现。当前 gpui-base pin 为 `4f5572e1`；`yank` 用 AppKit kill buffer（⌃K/⌃U/段落删除写入，⌃Y 取回，不动剪贴板）。默认键位逐条照抄上游 `shortcuts` 属性——多数方向键命令**没有**默认键（AppKit 自己绑的），面板键列因此留空。 |
 | 文件浏览器侧栏 | ~~只是最近文件列表~~ **已重写为真浏览器**（0.7.6）：活动文档目录的树、过滤、新建/复制/废纸篓、右键菜单、方向键导航、展开状态与隐藏文件开关持久化。刻意不同：无内联重命名与 FSEvents 监视（GPUI 无内联编辑单元格、无文件监视 API，外部改动在下一次加载时出现）；Space 不开 Quick Look；搜索框无 recents；点击只选中、双击/回车才打开。详见 `file_browser.rs` 模块注释。
 | 文档窗口只还原尺寸，不还原位置 | 上游 `windowFrameAutosaveName = "Document"` 连位置一起还原。GPUI 的 `window_bounds()` 是翻转坐标（左上原点）的整窗 frame，`MacWindowState::open` 把它交给 `initWithContentRect:` 时没有换算 y，喂回去会整窗下移一个标题栏高；且没有 `set_position`。位置留给 `default_bounds` 的 25pt 级联（对应上游 `cascadeTopLeft`）。另：尺寸在拖拽停手 250 ms 后才落盘，拖完立刻退出会丢这一次（§22.55）。 |
 | 内嵌语言（injections） | ~~没有跟随~~ **已实现**：按 `injections.scm` 叠加 HTML `<script>/<style>`、PHP combined、Makefile 配方、Rust 宏体（CHANGELOG 0.7.0）。 |
@@ -5119,6 +5119,7 @@ SubText 的 `crates/subtext-app/src/find_panel.rs` 有同样的错位：
 | 抗锯齿开关只存不用 | `AppearanceOptions::standard_antialias` / `monospaced_antialias` 与菜单项 `toggle_antialias` 都会翻转并保存，但 GPUI 的文字渲染没有抗锯齿开关，开关不改变绘制。上游对应 `NSTextView.shouldAntialias`（§22.56）。 |
 | 外观模式 | ~~只存不用~~ **已实现**：System / Light / Dark 可设置、保存并影响界面。 |
 | General 面板的启动/保存选项 | ~~只存不用~~ **已实现**：会话恢复、自动保存、冲突三选项、启动三选项都已接通并有 UI 测试。 |
+| 外部应用改动已打开文稿 | ~~只在保存时检查~~ **已实现（0.7.15）**：2 秒轮询本地文件修改时间/长度；Keep 忽略，Update 自动重载，Ask 弹 Keep/Update 决策框；保存前仍有一次竞态检查。系统文件观察者不可用时，内容准确度受文件系统时间戳/长度元数据分辨率限制。 |
 | rmate 远程编辑 | ~~没有监听器~~ **已实现**：127.0.0.1 监听、远程文件打开、`save`/`data` 回写（协议单测 + 端到端 UI 测试）。 |
 | 命令行工具没有安装程序 | 状态现在是查出来的：`/usr/local/bin/subtext` 与 `PATH` 都会探测，四种状态与上游一致（§22.68）。开关已全部认了——`-v`/`-h`/`-w`/`-g`/`-r`/`-n`/`-s`/`-l`/`-c`/`--goto`/stdin 与上游 `cot` 同语义（§22.69）。仍然没有 `.app` 内的启动器安装动作，所以说明文字只讲怎么手动链进 `PATH`。 |
 | tabbing 首项不显示系统当前偏好 | 上游在 *Respect System Setting* 后用次要颜色附上 `NSWindow.userTabbingPreference.label`；读它要 AppKit 的 `NSUserDefaults`，SubText 没有绑定 objc2。选择本身照常生效（§22.58）。 |

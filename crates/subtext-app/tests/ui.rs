@@ -663,8 +663,8 @@ fn session_list_survives_a_settings_reload(cx: &mut TestAppContext) {
     );
 }
 
-/// Saving a file that changed on disk follows the conflict option: *Ask* aborts,
-/// *Keep SubText's version* overwrites.
+/// Saving a file that changed on disk asks once under *Ask*; a second save means
+/// keep the open version and overwrite, as does *Keep SubText's version*.
 #[gpui_kit::test]
 fn saving_a_document_changed_on_disk_follows_the_conflict_option(cx: &mut TestAppContext) {
     use subtext_app::settings::DocumentConflictOption;
@@ -700,6 +700,17 @@ fn saving_a_document_changed_on_disk_follows_the_conflict_option(cx: &mut TestAp
         "expected a conflict notice, got {message:?}"
     );
 
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.save(false, window, cx));
+    })
+    .expect("save again after Ask");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read after retry"),
+        "original",
+        "the next Save answers Keep and overwrites the external version"
+    );
+
+    std::fs::write(&path, "another external version").expect("external rewrite");
     cx.update(|cx| {
         workspace.update(cx, |workspace, _| {
             workspace.settings.general.document_conflict_option =
@@ -5319,4 +5330,72 @@ fn find_equivalence_options_update_the_search_settings(cx: &mut TestAppContext) 
         settings.find_options().distinguish_characters_strictly,
         settings.find_distinguish_characters_strictly
     );
+}
+
+/// The selected *Update to modified version* policy reacts to a disk change
+/// without waiting for the next Save.
+#[gpui_kit::test]
+fn external_file_change_policy_updates_the_open_document_live(cx: &mut TestAppContext) {
+    use subtext_app::settings::DocumentConflictOption;
+
+    let name = "external-live-update";
+    let (window, workspace) = open_workspace_with_document(cx, name, "original");
+    let path = std::env::temp_dir()
+        .join(format!("subtext-ui-tests-{name}"))
+        .join("a.txt");
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.general.document_conflict_option =
+                DocumentConflictOption::UpdateToModifiedVersion;
+        })
+    });
+    std::fs::write(&path, "external edit with a different size").expect("external write");
+
+    cx.background_executor
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("external edit with a different size")
+    );
+    let _ = window;
+}
+
+/// The *Ask how to resolve* policy prompts as soon as the external revision is
+/// detected; choosing Keep leaves the open buffer intact.
+#[gpui_kit::test]
+fn external_file_change_ask_policy_shows_a_live_alert(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    use subtext_app::settings::DocumentConflictOption;
+
+    let name = "external-live-ask";
+    let (window, workspace) = open_workspace_with_document(cx, name, "original");
+    let path = std::env::temp_dir()
+        .join(format!("subtext-ui-tests-{name}"))
+        .join("a.txt");
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.general.document_conflict_option =
+                DocumentConflictOption::AskHowToResolve;
+        })
+    });
+    std::fs::write(&path, "external version").expect("external write");
+
+    cx.background_executor
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.has_active_dialog(cx),
+            "external change should prompt"
+        );
+        window.click("cancel", cx);
+        window.render_frame(cx);
+        assert!(!window.has_active_dialog(cx), "Keep dismisses the prompt");
+    })
+    .expect("keep SubText's version");
+    assert_eq!(active_text(cx, &workspace).as_deref(), Some("original"));
 }

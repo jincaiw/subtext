@@ -6,6 +6,12 @@
 
 ---
 
+## [0.7.15] — 2026-12-03
+
+### 新增
+
+- **实时检测外部文稿改动**：沿用应用的 2 秒轮询，按文档的修改时间/文件长度检测；General ▸ *When document is changed by another application* 的三个策略现在在文件被改动时生效：Keep 忽略，Update 自动重载，Ask 弹出 Keep/Update 决策框。保存前仍保留竞态检查。
+
 ## [0.7.14] — 2026-12-03
 
 ### 新增

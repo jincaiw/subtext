@@ -53,7 +53,7 @@
 | 复原到已存储 | `revert` | ✅ |
 | 自动保存与版本 | `enables_autosave_in_place` | ✅ 已实现原地保存（最后编辑约 2 秒后去抖写回，默认关）；无版本库与 *Revert To* 旧版本列表（版本历史属平台受限） |
 | 启动时会话与空启动选项 | `quit_always_keeps_windows` / `no_document_on_launch_option` | ✅ 已实现：记录并重开上次会话的文件；启动三选项（Create New / Show Open Dialog / Do Nothing），支持零文档窗口 |
-| 文稿被其他应用更改时 | `document_conflict_option` | ✅ 已实现：保存时按 Keep / Update to modified / Ask 处理外部改动（无文件监听，仅在保存时检测） |
+| 文稿被其他应用更改时 | `document_conflict_option` | ✅ 2 秒轮询本地文件时间戳/长度：Keep 忽略、Update 自动重载、Ask 实时弹出 Keep/Update 对话框；保存时再做一次竞态检查。与上游 `NSFilePresenter` 的实时事件等价，元数据精度受文件系统时间戳分辨率限制 |
 | rmate 远程编辑 | `enables_remote_editing` / `remote_editing_port` | ✅ 已实现：在 127.0.0.1:端口监听 rmate；远程文件作为文档打开，保存经 save/data 握手写回客户端（协议层有回环单测，UI 有端到端保存测试） |
 | 在文件管理器中显示 | `show_in_finder` | ✅ |
 | 拷贝路径 | `copy_path` | ✅ |

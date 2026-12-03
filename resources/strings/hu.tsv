@@ -469,3 +469,8 @@ Delete to Beginning of Line	Törlés a sor elejéig
 Delete to End of Line	Törlés a sor végéig
 Delete to End of Paragraph	Törlés a bekezdés végéig
 Restore	Visszaállítás
+The file has been changed by another application.	A fájlt egy másik alkalmazás módosította.
+The file has been changed by another application. There are also unsaved changes in SubText.	A fájlt egy másik alkalmazás módosította, és a SubTextben nem mentett módosítások is vannak.
+Do you want to keep SubText's version or update it to the modified version?	Megtartja a SubText verzióját, vagy frissíti a módosított verzióra?
+Keep SubText's version	A SubText verziójának megtartása
+Update	Frissítés
