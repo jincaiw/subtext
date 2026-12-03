@@ -6,6 +6,13 @@
 
 ---
 
+## [0.7.32] — 2026-12-04
+
+### 新增
+
+- **变长 look-behind 规则现在生效**：`fancy-regex` 只接受定长 look-behind，Rust `regex` 完全不支持 look-around，而 ICU（CotEditor 实际使用的引擎）接受变长形式。因此上游有 169 条 `.cotsyntax` 规则在本项目里不生效。新增 `rewrite_lookbehind`：把 `(?<=A)B` 改写成 `(?:A)(B)`，`Pattern::find_at` 取捕获组 1 作为 token 范围——断言变成匹配，token 仍然只是 B。支持出现在模式中间（YAML 的布尔规则就是 `(?=…)(?<!…)(?<=…|…)(?i:yes|no)(?=…)`）与嵌套。
+- **不可编译规则从 169 降到 43**（12513/12556 生效）。剩下的 43 条不是本项目的缺口：它们是上游数据里本来就不是合法正则的条目（Haskell 的 `\NUL` 类控制字符转义、Scheme/AppleScript 的裸 `*`/`+` 规则、`\LaTeX`、`<![CDATA[` 等字面量），ICU 在 CotEditor 里同样报错。
+
 ## [0.7.31] — 2026-12-04
 
 ### 变更

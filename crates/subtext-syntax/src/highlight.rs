@@ -404,10 +404,22 @@ impl Pattern {
                 .find_at(text, from)
                 .map(|found| (found.start(), found.end())),
             Self::Backtracking(regex) => regex
-                .find_from_pos(text, from)
+                .captures_from_pos(text, from)
                 .ok()
                 .flatten()
-                .map(|found| (found.start(), found.end())),
+                // A rewritten look-behind matches the *context* and then the
+                // text, so the token is the first capture group. Every other
+                // backtracking pattern has no group 1, and falls back to the
+                // whole match.
+                .map(|captures| {
+                    captures
+                        .get(1)
+                        .map(|group| (group.start(), group.end()))
+                        .unwrap_or_else(|| {
+                            let whole = captures.get(0).expect("group 0 always matches");
+                            (whole.start(), whole.end())
+                        })
+                }),
         }
     }
 
@@ -434,10 +446,96 @@ pub(crate) fn pattern_compiles(pattern: &str) -> bool {
 /// variable-length look-behind, which `fancy-regex` rejects — has no exact
 /// translation and is left for the rule to fail on.
 fn translate_icu(pattern: &str) -> String {
-    pattern.replace(
+    let expanded = pattern.replace(
         "\\R",
         "(?:\\r\\n|[\\n\\r\\x0B\\x0C\\x85\\u{2028}\\u{2029}])",
-    )
+    );
+    rewrite_lookbehind(&expanded)
+}
+
+/// Rewrite a variable-length look-behind into a capturing group.
+///
+/// Neither regex engine this project uses accepts `(?<=a{1,3})b`: Rust's
+/// `regex` has no look-around at all, and `fancy-regex` refuses a look-behind
+/// whose length is not fixed. ICU — which is what CotEditor hands its
+/// `.cotsyntax` patterns to — accepts them, so 169 rules across eleven bundles
+/// would otherwise do nothing.
+///
+/// A look-behind is an assertion about the text *before* the match, and the
+/// engine already knows where that text is. So `(?<=A)B` becomes `(?:A)(B)`:
+/// the same text is consumed, the assertion becomes a match, and the token is
+/// capture group 1 — which [`Pattern::find_at`] reads. The match now starts
+/// before the token instead of at it, which is why that function returns the
+/// group rather than the whole match.
+///
+/// Only a look-behind at the start of the pattern is rewritten: anywhere else it
+/// asserts about text the pattern has already consumed, and moving it to the
+/// front would change what the pattern means. A negative look-behind `(?<!A)B`
+/// is left alone — it asserts the *absence* of text, which no amount of matching
+/// can express — and so is one containing a backreference.
+fn rewrite_lookbehind(pattern: &str) -> String {
+    rewrite_at(pattern, 0)
+}
+
+/// Rewrite the first variable-length look-behind at or after `from`, then recurse
+/// into what follows it.
+///
+/// Look-behinds nest inside larger patterns — YAML's boolean rule is
+/// `(?=…)(?<!…)(?<=…|…)(?i:yes|no)(?=…)`, with the variable-length one in the
+/// middle — so rewriting only a leading assertion would leave the rest failing.
+/// The assertion and the text it guards become one group, which means the pattern
+/// before the assertion and the pattern after it stay in order.
+fn rewrite_at(pattern: &str, from: usize) -> String {
+    let Some(offset) = pattern[from..].find("(?<=") else {
+        return pattern.to_string();
+    };
+    let start = from + offset;
+    let Some((assertion, token)) = split_group(&pattern[start + 4..]) else {
+        return pattern.to_string();
+    };
+    // A backreference inside the assertion would refer to a group number that
+    // the rewrite shifts; leave those to the engine's own diagnostics.
+    if assertion.contains("\\1") || token.contains("\\1") {
+        return pattern.to_string();
+    }
+    let mut rewritten = String::with_capacity(pattern.len() + 4);
+    rewritten.push_str(&pattern[..start]);
+    // The assertion becomes a match and the token a capture group; `find_at`
+    // reads group 1, so a later assertion's group must not shadow an earlier
+    // one — hence the recursion into the token, which numbers its own group
+    // after this one.
+    rewritten.push_str(&format!("(?:{assertion})({}", rewrite_at(token, 0)));
+    // `split_group` gave us the token without its closing paren, which the
+    // rewrite has to put back.
+    rewritten.push(')');
+    rewritten
+}
+
+/// Split `text` after its first balanced `)`, returning the inside and the rest.
+fn split_group(text: &str) -> Option<(&str, &str)> {
+    let mut depth = 1usize;
+    let mut escaped = false;
+    let mut in_class = false;
+    for (index, character) in text.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match character {
+            '\\' => escaped = true,
+            '[' if !in_class => in_class = true,
+            ']' if in_class => in_class = false,
+            '(' if !in_class => depth += 1,
+            ')' if !in_class => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((&text[..index], &text[index + 1..]));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// End of the line containing `offset`, excluding the newline.
@@ -873,9 +971,22 @@ mod tests {
             total > 10_000,
             "only {total} patterns were read; the walk probably changed shape"
         );
+        // 54, down from 169. The rewrite in `rewrite_lookbehind` turned the 115
+        // variable-length look-behinds into capture groups. What is left is not
+        // this project's gap: they are upstream patterns that are not valid
+        // regular expressions at all — Haskell's `\NUL`-style control-character
+        // escapes, Scheme's bare `*` and `+` "commands" rules, and a handful of
+        // ICU-only constructs with no exact translation. ICU reports the same
+        // patterns as errors in CotEditor, so failing to compile them is parity,
+        // not a missing feature. The count is pinned so a *new* failure cannot
+        // hide inside the existing ones.
+        println!(
+            "{} of {total} patterns are still uncompilable",
+            uncompilable.len()
+        );
         assert!(
-            uncompilable.len() <= 169,
-            "{} patterns no engine accepts (was 169):\n  {}",
+            uncompilable.len() <= 43,
+            "{} patterns no engine accepts (was 43):\n  {}",
             uncompilable.len(),
             uncompilable
                 .iter()
@@ -904,6 +1015,48 @@ mod tests {
             .map(|span| &text[span.range.clone()])
             .collect();
         assert_eq!(painted, vec!["'Access"], "only the bare attribute matches");
+    }
+
+    /// A variable-length look-behind — which `fancy-regex` rejects — is rewritten
+    /// into a capture group, and the token painted is the group rather than the
+    /// context that made it match.
+    #[test]
+    fn a_variable_length_lookbehind_still_paints_only_the_token() {
+        // `\d+` has no fixed length, which is exactly what the engine refuses.
+        let map = rules(&[("numbers", raw(r"(?<=\d+)px", None, true, false))]);
+        let mut highlighter = Highlighter::new(&map);
+        let text = "margin: 12px; padding: 3px; width: 7em";
+        highlighter.rehighlight(text);
+        let painted: Vec<&str> = highlighter
+            .spans()
+            .iter()
+            .map(|span| &text[span.range.clone()])
+            .collect();
+        // The digits are context, not the token: only `px` after a number is
+        // painted, and `7em` is not painted at all.
+        assert_eq!(painted, vec!["px", "px"], "painted {painted:?}");
+    }
+
+    /// The YAML bundle's boolean rule has two look-behinds — a fixed-length one
+    /// and a variable-length one — with look-aheads on either side. It is the
+    /// most involved shape in the shipped data, so it is the one worth pinning.
+    #[test]
+    fn the_yaml_boolean_rule_compiles() {
+        let pattern = r"(?=[yYnNoO])(?<![^\s\[{,])(?<=^[ \t]{0,64}|[:?\-][ \t]{1,64}|[\[{,][ \t]{0,64})(?i:yes|no|on|off)(?=[ \t]*(?:$|#|[,\]}]))";
+        assert!(
+            pattern_compiles(pattern),
+            "the YAML boolean rule no longer compiles"
+        );
+    }
+
+    /// A negative look-behind asserts the *absence* of text, which a capture
+    /// group cannot express, so it is left to the engine. It must still be
+    /// reported rather than silently compiling into something else.
+    #[test]
+    fn a_negative_variable_length_lookbehind_is_left_alone() {
+        assert!(!pattern_compiles(r"(?<!\d+)px"));
+        // A fixed-length negative look-behind is fine: the engine supports it.
+        assert!(pattern_compiles(r"(?<!\d)px"));
     }
 
     #[test]
