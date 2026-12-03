@@ -1679,6 +1679,21 @@ fn symbol_balancing_setting_controls_auto_close(cx: &mut TestAppContext) {
     })
     .expect("type with balancing off");
 
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace
+                .settings
+                .mode_for_mut(Some("Rust"))
+                .automatic_symbol_balancing = true;
+            workspace.set_syntax("Rust", window, cx);
+        });
+        window.render_frame(cx);
+        window.input("(", cx);
+        window.render_frame(cx);
+    })
+    .expect("type after choosing a syntax with balancing on");
+    assert_eq!(active_text(cx, &workspace).as_deref(), Some("{()"));
+
     // On: the closing brace is inserted.
     let (window, workspace) = open_workspace_with_document(cx, "balance-on", "");
     cx.update_window(window, |_, window, cx| {

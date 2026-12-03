@@ -6592,7 +6592,7 @@ impl Workspace {
                 // script loops over `document_indexes`. The active document is
                 // last so the status line and the menus end up describing it.
                 for index in &owned {
-                    self.set_syntax_of(*index, &name, cx);
+                    self.set_syntax_of(*index, &name, window, cx);
                 }
             } else {
                 self.notice(localization::tf("Unknown syntax: {}", &[&name]), cx);
@@ -6619,8 +6619,8 @@ impl Workspace {
         self.sync_menu_gates(cx);
     }
 
-    pub fn set_syntax(&mut self, name: &str, _window: &mut Window, cx: &mut Context<Self>) {
-        self.set_syntax_of(self.active, name, cx);
+    pub fn set_syntax(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_syntax_of(self.active, name, window, cx);
     }
 
     /// Give one document a syntax, by index.
@@ -6628,7 +6628,13 @@ impl Workspace {
     /// The command line applies `--syntax` to each document it opened, the way
     /// the script does, so the work has to be addressable by document rather
     /// than only by "the active one".
-    fn set_syntax_of(&mut self, index: usize, name: &str, cx: &mut Context<Self>) {
+    fn set_syntax_of(
+        &mut self,
+        index: usize,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(document) = self.documents.get_mut(index) else {
             return;
         };
@@ -6650,10 +6656,15 @@ impl Workspace {
         let document = &mut self.documents[index];
         document.base_indent = Some(self.settings.effective_indentation_for(Some(name)));
         document.indent_override = None;
+        let symbol_balancing = self
+            .settings
+            .mode_for(Some(name))
+            .automatic_symbol_balancing;
         for editor in document.editors() {
             editor.update(cx, |state, cx| {
                 state.set_highlighter(name.to_string(), cx);
                 state.set_tab_size(tab, cx);
+                state.set_auto_close(symbol_balancing, window, cx);
             });
         }
         // A snippet may be limited to one syntax, so the submenu's contents
