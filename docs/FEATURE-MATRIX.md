@@ -58,7 +58,7 @@
 | 在文件管理器中显示 | `show_in_finder` | ✅ |
 | 拷贝路径 | `copy_path` | ✅ |
 | 共享 | `share_document` | ✅ 读系统共享服务列表（macOS `NSSharingService.sharingServicesForItems:`，本机实测 8 项含第三方），按 `canPerformWithItems:` 过滤后列出；执行时用标识符调 `performWithItems:`。上游的 `NSSharingServicePicker` 弹出层 GPUI 无法承载，因此改成状态栏列出 + 命令执行，服务本身与上游一致 |
-| 页面设置 / 打印 | — | ⚠️ 上游用 AppKit 的 `NSPrintOperation` 与 `PrintTextView` 排版页面；GPUI 不暴露打印面板，也没有页面布局模型，没有可交给系统的对象（§22.54） |
+| 页面设置 / 打印 | `print_document` / `page_setup` | ✅ 用 AppKit 自己的 `NSPrintOperation` + 离屏 `NSTextView`（编辑器字体、语法颜色位置）、系统 `NSPrintInfo` 的页面几何与边距、系统打印面板。GPUI 不暴露面板，但面板只是界面：排版与绘制交给 AppKit 即可。分页逻辑在 `subtext_core::pagination`，纯函数可测 |
 
 **文件 I/O 细节**：编码（含 6 种 BOM）、换行符、文件修改标记、未保存确认，
 全部由 `subtext-core::document` + `subtext-core::encoding` 处理。

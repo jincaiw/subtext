@@ -58,6 +58,7 @@ mod menu_contract;
 pub mod menus;
 pub mod multiple_replace_sheet;
 pub mod outline;
+pub mod printing;
 pub mod resources;
 pub mod rmate;
 pub mod scripts;

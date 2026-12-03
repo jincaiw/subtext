@@ -22,6 +22,7 @@ pub mod issuereport;
 pub mod line_ending;
 pub mod matcher;
 pub mod multireplace;
+pub mod pagination;
 pub mod richtext;
 pub mod scripts;
 pub mod snippets;

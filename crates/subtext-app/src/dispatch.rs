@@ -102,15 +102,12 @@ impl Workspace {
             "CopyPath" => self.copy_path(cx),
             "ShareDocument" => self.share_document(cx),
             // CotEditor prints through AppKit's `NSPrintOperation` and lays the
-            // pages out in a `PrintTextView`. GPUI exposes neither a print
-            // panel nor a page-layout model, so there is nothing to hand the
-            // document to.
-            "RunPageLayout" | "PrintDocument" => {
-                self.notice(
-                    localization::t("Printing needs AppKit's print panel, which GPUI does not expose"),
-                    cx,
-                )
-            }
+            // pages out in a `PrintTextView`. GPUI exposes neither a print panel
+            // nor a page-layout model, so `crate::printing` builds the AppKit
+            // side itself: an off-screen text view in the editor's font, the
+            // system's page geometry, and the system's print panel.
+            "RunPageLayout" => self.page_setup(cx),
+            "PrintDocument" => self.print_document(cx),
 
             // ---- editing ----------------------------------------------
             // The Find All result table owns Copy while it holds the keyboard

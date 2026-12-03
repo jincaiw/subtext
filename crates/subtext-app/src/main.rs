@@ -22,6 +22,29 @@ fn main() {
         subtext_app::diagnose();
         return;
     }
+    // `--write-print-pdf <path>` lays a sample document out through AppKit's page
+    // machinery and writes it, so the printing path can be verified from a test:
+    // AppKit needs the real main thread, which a test harness is not, and this
+    // process has one. It is a verification hook, not a feature — nothing in the
+    // user interface reaches it.
+    if let Some(index) = arguments
+        .iter()
+        .position(|argument| argument == "--write-print-pdf")
+        && let Some(path) = arguments.get(index + 1)
+    {
+        match subtext_app::printing::write_pdf(
+            "Printed line one\nPrinted line two\n",
+            Some("Menlo"),
+            12.0,
+            std::path::Path::new(path),
+        ) {
+            Ok(()) => return,
+            Err(error) => {
+                eprintln!("subtext: {error}");
+                std::process::exit(1);
+            }
+        }
+    }
     let launch = match subtext_app::command_line::parse(&arguments) {
         Ok(launch) => launch,
         Err(error) => {

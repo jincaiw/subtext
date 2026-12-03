@@ -6,6 +6,19 @@
 
 ---
 
+## [0.7.27] — 2026-12-03
+
+### 新增
+
+- **打印与页面设置**（*File ▸ Print…* / *Page Setup…*）现在可用。上游用 AppKit 的 `NSPrintOperation` 加 `PrintTextView` 排版；GPUI 不暴露打印面板与页面模型，但面板只是界面——排版与绘制可以交给 AppKit 自己：离屏 `NSTextView`（编辑器字体、`textContainerInset` 让出边距）、系统 `NSPrintInfo` 的纸张与可打印区域、系统打印面板。
+- 分页逻辑放进 `subtext_core::pagination`：纸张、边距、行高与字宽决定每页行数，页与页的字节范围严格平铺（不重不漏），空文稿给一张空白页。纯函数，6 条单测。
+- `Page Setup…` 读系统页面几何并在状态栏报告可打印尺寸、每页行数与列数。
+
+### 说明
+
+- 边距取自 `NSPrintInfo.imageablePageBounds`，不是四个 margin 属性：后者在未启动 `NSApplication` 的进程里返回 0，实测同一对象的 bounds 仍正确（576×734 @ (18,40)）。
+- PDF 写出走 `NSView.dataWithPDFInsideRect:`，与打印同一套排版；测试用它验证，因为打印面板无法在测试里驱动。
+
 ## [0.7.26] — 2026-12-03
 
 ### 新增

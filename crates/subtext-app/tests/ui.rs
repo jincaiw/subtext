@@ -5942,3 +5942,53 @@ fn share_document_lists_the_systems_services(cx: &mut TestAppContext) {
     // document alone, and neither panics.
     assert_eq!(active_text(cx, &workspace).as_deref(), Some("shared text"));
 }
+
+/// *File ▸ Print…* lays the document out through AppKit's own page machinery.
+///
+/// The print panel cannot be driven from a test, and AppKit refuses to build a
+/// text view off the main thread — which the GPUI test harness is. So this runs
+/// the PDF writer in a child process, where `main` is the real main thread, and
+/// asserts on what it wrote. The child is the same `subtext` binary with a
+/// hidden flag, which keeps the check honest: the code under test is the code
+/// the application ships.
+#[gpui_kit::test]
+fn printing_writes_the_document_to_a_pdf(cx: &mut TestAppContext) {
+    if !subtext_app::printing::available() {
+        return;
+    }
+    let directory = std::env::temp_dir().join("subtext-print-ui-test");
+    std::fs::create_dir_all(&directory).expect("a temporary directory");
+    let path = directory.join("document.pdf");
+    let _ = std::fs::remove_file(&path);
+
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_subtext"))
+        .arg("--write-print-pdf")
+        .arg(&path)
+        .output()
+        .expect("the application binary ran");
+    assert!(
+        output.status.success(),
+        "the PDF writer failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let bytes = std::fs::read(&path).expect("the PDF exists");
+    assert!(bytes.starts_with(b"%PDF"), "not a PDF");
+    // The page's drawing commands are Flate-compressed, so the text is found by
+    // inflating the streams rather than by scanning the raw bytes.
+    assert!(
+        subtext_app::printing::pdf_contains(&bytes, "Printed line one"),
+        "the document's text is not on the page"
+    );
+    assert!(
+        subtext_app::printing::pdf_contains(&bytes, "Printed line two"),
+        "the second line is missing"
+    );
+    let _ = std::fs::remove_file(&path);
+
+    // And the geometry the Page Setup command reports is the system's own page.
+    let geometry = subtext_app::printing::page_geometry(14.0, 8.0).expect("a page");
+    assert!(geometry.lines_per_page() >= 20, "{geometry:?}");
+    assert!(geometry.columns_per_page() >= 40, "{geometry:?}");
+    let _ = cx;
+}

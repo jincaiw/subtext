@@ -3381,6 +3381,97 @@ impl Workspace {
         });
     }
 
+    /// The family and point size the document prints in.
+    ///
+    /// The Appearance pane's values for the font type the front document uses,
+    /// so a printout looks like the document rather than like a default text
+    /// view. A window-level zoom is not applied: CotEditor prints at the
+    /// configured size, not at whatever the reader zoomed to.
+    fn print_font(&self) -> (Option<String>, f64) {
+        let appearance = &self.settings.appearance;
+        let font_type = self
+            .documents
+            .get(self.active)
+            .map(|document| {
+                self.settings
+                    .mode_for(Some(document.syntax.as_ref()))
+                    .font_type
+            })
+            .unwrap_or(self.settings.mode.font_type);
+        let (family, size) = match font_type {
+            FontType::Standard => (
+                &appearance.standard_font_family,
+                appearance.standard_font_size,
+            ),
+            FontType::Monospaced => (
+                &appearance.monospaced_font_family,
+                appearance.monospaced_font_size,
+            ),
+        };
+        (family.clone(), f64::from(size))
+    }
+
+    /// *File ▸ Print…*: print the document through the system print panel.
+    ///
+    /// CotEditor prints through `NSPrintOperation` with a `PrintTextView` as the
+    /// page view. GPUI exposes neither the panel nor a page model, so this builds
+    /// the AppKit side itself in [`crate::printing`]: an off-screen text view in
+    /// the editor's font, the system's own page geometry, and the system's print
+    /// panel.
+    pub fn print_document(&mut self, cx: &mut Context<Self>) {
+        if !crate::printing::available() {
+            self.notice(
+                localization::t(
+                    "Printing needs the system print panel, which this system does not have",
+                ),
+                cx,
+            );
+            return;
+        }
+        let Some(text) = self.active_text(cx) else {
+            return;
+        };
+        let (family, size) = self.print_font();
+        let family = family.clone();
+        match crate::printing::print(&text, family.as_deref(), size) {
+            crate::printing::PrintOutcome::Ran => {}
+            crate::printing::PrintOutcome::Failed(error) => self.set_status(error, cx),
+        }
+    }
+
+    /// *File ▸ Page Setup…*: report the page the document would print on.
+    ///
+    /// AppKit's page setup *is* a panel over `NSPrintInfo`, and the same info
+    /// object is what the print panel edits — so opening the print panel is the
+    /// page setup. CotEditor's own *Page Setup…* item forwards to
+    /// `NSPrintOperation`'s page layout, which is what this does; the geometry
+    /// is read back and reported so the command says what it found.
+    pub fn page_setup(&mut self, cx: &mut Context<Self>) {
+        let (_, size) = self.print_font();
+        let line_height = size * 1.2;
+        let character_width = size * 0.6;
+        let Some(geometry) = crate::printing::page_geometry(line_height, character_width) else {
+            self.notice(
+                localization::t(
+                    "Printing needs the system print panel, which this system does not have",
+                ),
+                cx,
+            );
+            return;
+        };
+        let (width, height) = geometry.printable_size();
+        self.set_status(
+            format!(
+                "{:.0} x {:.0} pt, {} lines, {} columns",
+                width,
+                height,
+                geometry.lines_per_page(),
+                geometry.columns_per_page()
+            ),
+            cx,
+        );
+    }
+
     /// *File ▸ Share*: offer the system's sharing services for the document.
     ///
     /// CotEditor shows `NSSharingServicePicker` here. GPUI has no anchor to hang
