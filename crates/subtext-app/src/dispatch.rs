@@ -193,8 +193,17 @@ impl Workspace {
             "OrderFrontSubstitutionsPanel" => {
                 self.show_settings_pane(crate::settings::SettingsPane::Edit, cx)
             }
-            "ToggleGrammarChecking" | "ToggleAutomaticSpellingCorrection" => self.notice(
-                localization::t("System spelling and speech services are macOS-only"),
+            // The switch itself is a mode option; the correction runs from the
+            // change notification (see `correct_spelling_automatically`).
+            "ToggleAutomaticSpellingCorrection" => self.toggle_substitution(
+                crate::workspace::SubstitutionToggle::AutomaticSpellingCorrection,
+                window,
+                cx,
+            ),
+            "ToggleGrammarChecking" => self.notice(
+                localization::t(
+                    "Grammar checking needs a grammar panel, which GPUI's text system does not provide",
+                ),
                 cx,
             ),
             "StartSpeaking" => self.start_speaking(cx),

@@ -94,7 +94,7 @@
 | 显示拼写检查 / 立即检查 | ✅ *Check Spelling* 走系统词典（macOS `NSSpellChecker`），有选区查选区、否则查全文，结果用红色波浪下划线画在语法颜色之上；Windows/Linux 无系统词典，状态栏说明 |
 | 连续拼写检查 | ✅ *Check spelling while typing* 开关，编辑后重新检查；关掉时清除下划线（与 AppKit 一致） |
 | 语法检查 | ⚠️ `NSSpellChecker.checkGrammarOfString:` 存在，但语法结果是一组 `NSGrammarDetail`，需要单独的「语法与拼写」面板来呈现；面板尚未实现，命令保留并说明 |
-| 自动拼写纠正 | ⚠️ GPUI 的 `autocorrect` 只是构造期的平台提示（builder），没有运行期 setter，无法随命令切换；命令保留并说明 |
+| 自动拼写纠正 | ✅ 上游设 `NSTextView.isAutomaticSpellingCorrectionEnabled` 交给 AppKit；GPUI 的 `autocorrect` 只是构造期提示，不改变文本，所以这里从变更通知自己实现：`word_just_finished` 判定「词刚结束」（必须打了边界符），系统词典判拼错后替换为首个候选。正在输入中的词不纠正 |
 | 智能引号 / 破折号 / 双空格句号 | ✅ gpui-base 输入层实现：只在交互键入时转换，粘贴、IME 与程序化写入保持原样；引号按上下文配成弯引号对，破折号按 AppKit 规则区分 em/en dash |
 | 智能插入删除 | ✅ gpui-base 输入层实现：按词粒度复制带智能粘贴标记，粘贴按需补一个空格；删除整词选区时一并删除相邻一个空格 |
 | 开始朗读 / 停止朗读 | ✅ 交给系统语音命令（macOS `say`、Windows PowerShell `System.Speech`、Linux `spd-say`），文本经管道传入、不进命令行；有选区读选区、否则读全文，空文稿时 Start 禁用，朗读中 Stop 可用。Windows/Linux 未实测。 |
@@ -326,9 +326,9 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
-| ✅ 完整实现 | 155 | 86% |
+| ✅ 完整实现 | 156 | 86% |
 | 🔁 等价实现（委托或改写） | 18 | 10% |
-| ⚠️ 平台受限（菜单保留） | 8 | 4% |
+| ⚠️ 平台受限（菜单保留） | 7 | 4% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **181** | **100%** |
 

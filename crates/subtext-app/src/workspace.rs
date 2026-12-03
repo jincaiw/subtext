@@ -474,6 +474,8 @@ pub enum SubstitutionToggle {
     TextReplacement,
     /// *Smart Insert Delete*: a delete widens over the whitespace around a word.
     SmartInsertDelete,
+    /// *Correct Spelling Automatically*: a finished word is fixed on the spot.
+    AutomaticSpellingCorrection,
 }
 
 impl SubstitutionToggle {
@@ -484,6 +486,7 @@ impl SubstitutionToggle {
             Self::SmartDashes => localization::t("Smart Dashes"),
             Self::TextReplacement => localization::t("Text Replacement"),
             Self::SmartInsertDelete => localization::t("Smart Insert Delete"),
+            Self::AutomaticSpellingCorrection => localization::t("Correct Spelling Automatically"),
         }
     }
 }
@@ -2352,6 +2355,15 @@ impl Workspace {
                     .ok();
             });
         }
+        // *Correct spelling automatically*: a word the reader has just finished
+        // is replaced with the dictionary's first guess. Deferred for the same
+        // reason — the correction writes text, and this runs inside the update
+        // the edit itself started.
+        if self.settings.mode.automatic_spelling_correction {
+            cx.defer_in(window, |workspace, window, cx| {
+                workspace.correct_spelling_automatically(window, cx)
+            });
+        }
         cx.notify();
     }
 
@@ -3631,6 +3643,60 @@ impl Workspace {
         }
     }
 
+    /// *Edit ▸ Spelling ▸ Correct Spelling Automatically*: fix a word the moment
+    /// the reader finishes it.
+    ///
+    /// CotEditor sets `NSTextView.isAutomaticSpellingCorrectionEnabled` and lets
+    /// AppKit correct as the text changes. GPUI's text system has no such hook —
+    /// its `autocorrect` is a construction-time hint that changes no text — so
+    /// this does the same job from the change notification the editor already
+    /// sends: when the caret sits right after a word that the dictionary rejects,
+    /// the word is replaced with the dictionary's first guess.
+    ///
+    /// The "finished" part matters. Correcting on every keystroke would fight the
+    /// reader mid-word (`hel` → `help` → …), so
+    /// [`subtext_core::spelling::word_just_finished`] only answers once a
+    /// boundary has been typed. A word with no guesses is left alone rather than
+    /// deleted or replaced with something arbitrary.
+    fn correct_spelling_automatically(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !crate::spelling::available() {
+            return;
+        }
+        let Some(text) = self.active_text(cx) else {
+            return;
+        };
+        let caret = self.active_selection(cx).start;
+        let Some(range) = subtext_core::spelling::word_just_finished(&text, caret) else {
+            return;
+        };
+        let word = text[range.clone()].to_string();
+        let checker = crate::spelling::SystemSpellChecker::new();
+        // Only a word the dictionary rejects is a candidate; a correct word is
+        // left exactly as typed.
+        if !subtext_core::spelling::misspellings(&checker, &text, &(range.start..range.end))
+            .contains(&range)
+        {
+            return;
+        }
+        let Some(best) = checker.guesses(&word).into_iter().next() else {
+            return;
+        };
+        // The replacement is the whole buffer with one word swapped, because that
+        // is the shape `text_op` takes. The caret stays where it was relative to
+        // the end of the word, so typing continues after the correction.
+        let caret_after = range.start + best.len() + (caret - range.end);
+        self.text_op(window, cx, move |text, _, _| {
+            let mut replaced = String::with_capacity(text.len() + best.len());
+            replaced.push_str(&text[..range.start]);
+            replaced.push_str(&best);
+            replaced.push_str(&text[range.end..]);
+            textops::Edit {
+                text: replaced,
+                selection: caret_after..caret_after,
+            }
+        });
+    }
+
     /// *Edit ▸ Spelling ▸ Show Guess Panel*: offer the dictionary's suggestions
     /// for the misspelled word at the caret, and apply the best one.
     ///
@@ -3756,6 +3822,10 @@ impl Workspace {
             SubstitutionToggle::SmartInsertDelete => {
                 mode.smart_insert_delete = !mode.smart_insert_delete;
                 mode.smart_insert_delete
+            }
+            SubstitutionToggle::AutomaticSpellingCorrection => {
+                mode.automatic_spelling_correction = !mode.automatic_spelling_correction;
+                mode.automatic_spelling_correction
             }
         };
         let mode = self.settings.mode;

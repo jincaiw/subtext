@@ -6130,3 +6130,68 @@ fn the_writing_direction_commands_reach_the_editor(cx: &mut TestAppContext) {
         gpui_kit::base::input::BaseWritingDirection::LeftToRight
     );
 }
+
+/// *Edit ▸ Spelling ▸ Correct Spelling Automatically* fixes a finished word.
+///
+/// The trigger is the change notification, because GPUI's text system has no
+/// autocorrect hook: typing a word and then a boundary is what makes the word
+/// "finished", and the dictionary's first guess replaces it. A word still being
+/// typed must be left alone — correcting mid-word would fight the reader.
+#[gpui_kit::test]
+fn automatic_spelling_correction_fixes_a_finished_word(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::ToggleAutomaticSpellingCorrection;
+    if !subtext_app::spelling::available() {
+        return;
+    }
+    let (window, workspace) = open_workspace_with_document(cx, "autocorrect", "");
+    install_menu_handlers(cx, window, &workspace);
+    // Through the command, which is the path the menu takes.
+    cx.dispatch_action(window, ToggleAutomaticSpellingCorrection);
+
+    // Type a misspelled word followed by a space: the space finishes it.
+    cx.update_window(window, |_, window, cx| {
+        let editor = workspace
+            .read(cx)
+            .active_editor()
+            .expect("an editor")
+            .clone();
+        editor.update(cx, |state, cx| state.insert("teh ", window, cx));
+    })
+    .expect("type the word");
+    cx.run_until_parked();
+
+    let text = active_text(cx, &workspace).expect("the buffer");
+    assert_ne!(text, "teh ", "the word was not corrected: {text:?}");
+    assert!(text.starts_with("the"), "the correction is wrong: {text:?}");
+    assert!(text.ends_with(' '), "the boundary moved: {text:?}");
+}
+
+/// A word that is still being typed is not corrected: no boundary has arrived.
+#[gpui_kit::test]
+fn automatic_spelling_correction_leaves_a_word_being_typed_alone(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::ToggleAutomaticSpellingCorrection;
+    if !subtext_app::spelling::available() {
+        return;
+    }
+    let (window, workspace) = open_workspace_with_document(cx, "autocorrect-mid", "");
+    install_menu_handlers(cx, window, &workspace);
+    // Through the command, which is the path the menu takes.
+    cx.dispatch_action(window, ToggleAutomaticSpellingCorrection);
+
+    cx.update_window(window, |_, window, cx| {
+        let editor = workspace
+            .read(cx)
+            .active_editor()
+            .expect("an editor")
+            .clone();
+        editor.update(cx, |state, cx| state.insert("teh", window, cx));
+    })
+    .expect("type the word");
+    cx.run_until_parked();
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("teh"),
+        "a word with no boundary after it must not be corrected"
+    );
+}

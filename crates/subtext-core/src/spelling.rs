@@ -86,17 +86,16 @@ pub fn word_at(text: &str, caret: usize) -> Option<String> {
 /// The byte range of the word under `caret`.
 pub fn word_range_at(text: &str, caret: usize) -> Option<Range<usize>> {
     let caret = floor_char_boundary(text, caret.min(text.len()));
-    let is_word = |character: char| character.is_alphanumeric() || character == '_';
     let start = text[..caret]
         .char_indices()
         .rev()
-        .take_while(|(_, character)| is_word(*character))
+        .take_while(|(_, character)| is_word_character(*character))
         .last()
         .map(|(index, _)| index)
         .unwrap_or(caret);
     let end = text[caret..]
         .char_indices()
-        .take_while(|(_, character)| is_word(*character))
+        .take_while(|(_, character)| is_word_character(*character))
         .last()
         .map(|(index, character)| caret + index + character.len_utf8())
         .unwrap_or(caret);
@@ -104,6 +103,50 @@ pub fn word_range_at(text: &str, caret: usize) -> Option<Range<usize>> {
         return None;
     }
     Some(start..end)
+}
+
+/// The word that just finished, if the caret sits right after one.
+///
+/// This is the trigger for automatic spelling correction: a native text view
+/// corrects a word when the reader leaves it — by typing a space, punctuation, or
+/// by moving the caret — not while it is still being typed. So the caller passes
+/// the text as it now stands and the caret's offset, and this answers "the caret
+/// is immediately after a word, here it is" or nothing.
+///
+/// The character before the word must be a boundary rather than another word
+/// character, which is what makes this a *finished* word: typing `hel` then `lo`
+/// has not finished `hello`, and correcting it on every keystroke would fight the
+/// reader.
+pub fn word_just_finished(text: &str, caret: usize) -> Option<Range<usize>> {
+    let caret = floor_char_boundary(text, caret.min(text.len()));
+    // The character before the caret must end a word, so walk back over
+    // non-word characters first: `"hello "` finishes `hello`, `"hello"` (caret at
+    // the end of the buffer, still typing) does not.
+    let mut end = caret;
+    let mut saw_boundary = false;
+    for (index, character) in text[..caret].char_indices().rev() {
+        if is_word_character(character) {
+            end = index + character.len_utf8();
+            break;
+        }
+        saw_boundary = true;
+        end = index;
+    }
+    if !saw_boundary {
+        return None;
+    }
+    let range = word_range_at(text, end)?;
+    // A word with no letters is not a word to correct: `123` and `_` are not
+    // misspellings, and the dictionary has no opinion on them.
+    if !text[range.clone()].chars().any(char::is_alphabetic) {
+        return None;
+    }
+    Some(range)
+}
+
+/// Whether `character` counts as part of a word, as the dictionary sees it.
+fn is_word_character(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
 }
 
 pub fn words_at<'a>(text: &'a str, ranges: &[Range<usize>]) -> Vec<&'a str> {
@@ -195,6 +238,36 @@ mod tests {
         // one-element list of ranges, which is what this says.
         let checker = Fixed(std::iter::once(1..4).collect());
         assert!(misspellings(&checker, text, &(0..6)).is_empty());
+    }
+
+    #[test]
+    fn a_word_counts_as_finished_only_after_a_boundary() {
+        // A space finishes the word before it.
+        assert_eq!(
+            word_just_finished("the mispeled ", 13).map(|r| &"the mispeled "[r]),
+            Some("mispeled")
+        );
+        // Punctuation does too.
+        assert_eq!(
+            word_just_finished("mispeled.", 9).map(|r| &"mispeled."[r]),
+            Some("mispeled")
+        );
+        // Still typing the word: no boundary yet, so nothing to correct.
+        assert_eq!(word_just_finished("mispeled", 8), None);
+        // Nothing typed at all.
+        assert_eq!(word_just_finished("", 0), None);
+        assert_eq!(word_just_finished("   ", 3), None);
+        // A number is not a word the dictionary corrects.
+        assert_eq!(word_just_finished("123 ", 4), None);
+        assert_eq!(word_just_finished("__ ", 3), None);
+    }
+
+    /// The range must be the word alone, not the boundary that finished it.
+    #[test]
+    fn the_finished_word_range_excludes_the_boundary() {
+        let text = "a mispeled, more";
+        let range = word_just_finished(text, 11).expect("the finished word");
+        assert_eq!(&text[range], "mispeled");
     }
 
     #[test]

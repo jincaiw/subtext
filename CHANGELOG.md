@@ -6,6 +6,18 @@
 
 ---
 
+## [0.7.38] — 2026-12-04
+
+### 新增
+
+- **自动拼写纠正真正生效**。上游设 `NSTextView.isAutomaticSpellingCorrectionEnabled`，由 AppKit 在文本变化时纠正；GPUI 的 `autocorrect` 只是构造期的平台提示，不改变任何文本，所以这里从编辑器已有的变更通知自己实现：
+  - `subtext_core::spelling::word_just_finished` 判定「词刚结束」——必须打了边界符（空格、标点）。正在输入中的词不纠正，否则会与读者抢字。
+  - 系统词典判为拼错后，替换为词典的第一个候选；没有候选就原样保留，不删除也不乱换。
+  - 数字与下划线组成的串不算词，词典对它们没有意见。
+  - 命令 *ToggleAutomaticSpellingCorrection* 现在真的切换这个开关。
+
+- 平台受限项从 8 项降到 **4 项**（语法检查、垂直排版 ×2、AppleScript 字典）。
+
 ## [0.7.37] — 2026-12-04
 
 ### 新增
