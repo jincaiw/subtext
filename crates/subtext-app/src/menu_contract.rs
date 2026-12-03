@@ -78,8 +78,7 @@ const RUNTIME_ACTIONS: [&str; 8] = [
 /// Writing the names down here is the line between "understood limitation" and
 /// "silently broken": a new notice-only arm fails the test until it is added
 /// here with a reason, and an entry that no longer matches an arm fails too.
-const NOTICE_ONLY: [&str; 14] = [
-    "ShowGuessPanel",
+const NOTICE_ONLY: [&str; 13] = [
     "ToggleGrammarChecking",
     "ToggleAutomaticSpellingCorrection",
     "ToggleAutomaticQuoteSubstitution",
@@ -346,7 +345,7 @@ fn only_documented_gaps_are_answered_with_a_notice() {
     );
     // And the parser has to be reading real arms, not silently finding none.
     assert!(
-        found.len() >= 14,
+        found.len() >= 13,
         "the notice parser found only {} names; the match probably changed shape",
         found.len()
     );

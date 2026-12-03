@@ -6006,3 +6006,33 @@ fn printing_writes_the_document_to_a_pdf_on_this_system(cx: &mut TestAppContext)
     assert!(subtext_app::printing::page_geometry(14.0, 8.0).is_none());
     let _ = cx;
 }
+
+/// *Edit ▸ Spelling ▸ Show Guess Panel* reads the dictionary's suggestions for the
+/// word at the caret and applies the best one.
+#[gpui_kit::test]
+fn show_guess_panel_replaces_the_word_with_the_best_guess(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::ShowGuessPanel;
+
+    let (window, workspace) = open_workspace_with_document(cx, "guess-panel", "a mispeled word");
+    install_menu_handlers(cx, window, &workspace);
+    // Put the caret inside the misspelled word.
+    select(cx, &workspace, 4..4);
+
+    cx.dispatch_action(window, ShowGuessPanel);
+
+    if !subtext_app::spelling::available() {
+        // No dictionary: the text is untouched and the command said why.
+        assert_eq!(
+            active_text(cx, &workspace).as_deref(),
+            Some("a mispeled word")
+        );
+        return;
+    }
+    let text = active_text(cx, &workspace).expect("the buffer");
+    assert_ne!(text, "a mispeled word", "the guess was not applied: {text}");
+    assert!(text.starts_with("a "), "the rest of the line moved: {text}");
+    assert!(
+        text.ends_with(" word"),
+        "the rest of the line moved: {text}"
+    );
+}

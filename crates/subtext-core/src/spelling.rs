@@ -72,6 +72,40 @@ pub fn misspellings(
 }
 
 /// The words at `ranges`, in order, for a suggestions list.
+/// The word under `caret`, or `None` when the caret is not in one.
+///
+/// A word here is the run of letters, digits and underscores around the caret,
+/// which is what `NSSpellChecker` treats as a word for its guess panel. The
+/// caret may sit at either end of the run — clicking just past a word should
+/// still offer guesses for it — and inside a multi-byte character resolves to
+/// that character's start rather than panicking on a bad boundary.
+pub fn word_at(text: &str, caret: usize) -> Option<String> {
+    word_range_at(text, caret).map(|range| text[range].to_string())
+}
+
+/// The byte range of the word under `caret`.
+pub fn word_range_at(text: &str, caret: usize) -> Option<Range<usize>> {
+    let caret = floor_char_boundary(text, caret.min(text.len()));
+    let is_word = |character: char| character.is_alphanumeric() || character == '_';
+    let start = text[..caret]
+        .char_indices()
+        .rev()
+        .take_while(|(_, character)| is_word(*character))
+        .last()
+        .map(|(index, _)| index)
+        .unwrap_or(caret);
+    let end = text[caret..]
+        .char_indices()
+        .take_while(|(_, character)| is_word(*character))
+        .last()
+        .map(|(index, character)| caret + index + character.len_utf8())
+        .unwrap_or(caret);
+    if start == end {
+        return None;
+    }
+    Some(start..end)
+}
+
 pub fn words_at<'a>(text: &'a str, ranges: &[Range<usize>]) -> Vec<&'a str> {
     ranges
         .iter()
@@ -161,6 +195,44 @@ mod tests {
         // one-element list of ranges, which is what this says.
         let checker = Fixed(std::iter::once(1..4).collect());
         assert!(misspellings(&checker, text, &(0..6)).is_empty());
+    }
+
+    #[test]
+    fn a_caret_in_a_word_finds_that_word() {
+        let text = "the mispeled wrod here";
+        // Inside "mispeled".
+        assert_eq!(word_at(text, 6).as_deref(), Some("mispeled"));
+        // At the start of the word and at its end both count: clicking just
+        // past a word should still offer guesses for it.
+        assert_eq!(word_at(text, 4).as_deref(), Some("mispeled"));
+        assert_eq!(word_at(text, 12).as_deref(), Some("mispeled"));
+        // A caret on the space after a word belongs to the word before it, which
+        // is what makes clicking past a word offer guesses for it.
+        assert_eq!(word_at(text, 12).as_deref(), Some("mispeled"));
+        // Text with no word characters at all has no word.
+        assert_eq!(word_at("   ", 1), None);
+        assert_eq!(word_at("...!", 2), None);
+        // The word after the space.
+        assert_eq!(word_at(text, 13).as_deref(), Some("wrod"));
+        // Underscores and digits are part of a word, as in the dictionary.
+        assert_eq!(word_at("a foo_bar2 b", 5).as_deref(), Some("foo_bar2"));
+    }
+
+    /// A caret inside a multi-byte character must not panic, and it belongs to
+    /// that character's word.
+    #[test]
+    fn a_caret_inside_a_multibyte_character_still_finds_its_word() {
+        let text = "中文词 and more";
+        let range = word_range_at(text, 1).expect("the CJK word");
+        assert_eq!(&text[range], "中文词");
+    }
+
+    #[test]
+    fn an_empty_document_has_no_word() {
+        assert_eq!(word_at("", 0), None);
+        assert_eq!(word_range_at("", 0), None);
+        // A caret past the end is clamped rather than panicking.
+        assert_eq!(word_at("word", 99).as_deref(), Some("word"));
     }
 
     #[test]

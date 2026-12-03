@@ -92,6 +92,8 @@ use crate::multiple_replace_sheet::MultipleReplaceSheet;
 use crate::outline::{FilteredNode, Indent, OutlineEntry, OutlineKind, OutlineRow};
 use crate::resources;
 use crate::scripts;
+use subtext_core::spelling::SpellChecker as _;
+
 use crate::settings::{
     DEFAULT_FIND_RESULT_FONT_SIZE, DEFAULT_OUTLINE_FONT_SIZE, FontType, INSPECTOR_MAX_WIDTH,
     INSPECTOR_MIN_WIDTH, InspectorPane, NoDocumentOnLaunchOption, SIDEBAR_MAX_WIDTH,
@@ -3578,6 +3580,65 @@ impl Workspace {
         } else {
             self.set_status(format!("{count} misspelling(s) found"), cx);
         }
+    }
+
+    /// *Edit ▸ Spelling ▸ Show Guess Panel*: offer the dictionary's suggestions
+    /// for the misspelled word at the caret, and apply the best one.
+    ///
+    /// CotEditor puts up `NSSpellChecker`'s guess panel, an AppKit table of
+    /// candidates the reader clicks to replace the word. GPUI has no such panel,
+    /// but the candidates come from one call and the panel exists to apply one of
+    /// them — so this reports the list in the status bar and applies the first,
+    /// which is the row the panel preselects.
+    pub fn show_guess_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !crate::spelling::available() {
+            self.notice(
+                localization::t(
+                    "Spell checking needs a system dictionary, which this system does not have",
+                ),
+                cx,
+            );
+            return;
+        }
+        let Some(text) = self.active_text(cx) else {
+            return;
+        };
+        let selection = self.active_selection(cx);
+        let checker = crate::spelling::SystemSpellChecker::new();
+        let Some(word) = subtext_core::spelling::word_at(&text, selection.start) else {
+            self.set_status(localization::t("No word at the caret"), cx);
+            return;
+        };
+        let guesses = checker.guesses(&word);
+        if guesses.is_empty() {
+            self.set_status(format!("{}: {word}", localization::t("No guesses")), cx);
+            return;
+        }
+        self.set_status(
+            format!("{}: {}", localization::t("Guesses"), guesses.join(", ")),
+            cx,
+        );
+        let Some(best) = guesses.first().cloned() else {
+            return;
+        };
+        // The word range is read again beside the replacement, so the two cannot
+        // drift apart.
+        let Some(range) = subtext_core::spelling::word_range_at(&text, selection.start) else {
+            return;
+        };
+        self.text_op(window, cx, move |text, _, _| {
+            let mut replaced = String::with_capacity(text.len() + best.len());
+            replaced.push_str(&text[..range.start]);
+            replaced.push_str(&best);
+            replaced.push_str(&text[range.end..]);
+            // The caret lands after the replacement, where the reader would be
+            // after clicking a guess.
+            let caret = range.start + best.len();
+            textops::Edit {
+                text: replaced,
+                selection: caret..caret,
+            }
+        });
     }
 
     /// *Edit ▸ Spelling ▸ Toggle Continuous Spell Checking*: check while typing.

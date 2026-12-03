@@ -90,6 +90,7 @@
 
 | 功能 | 状态 |
 | --- | --- |
+| 建议面板 | ✅ *Show Guess Panel* 取光标处单词，向系统词典要候选，在状态栏列出并把最佳候选写回（面板预选的那一行）；无单词/无候选时说明原因 |
 | 显示拼写检查 / 立即检查 | ✅ *Check Spelling* 走系统词典（macOS `NSSpellChecker`），有选区查选区、否则查全文，结果用红色波浪下划线画在语法颜色之上；Windows/Linux 无系统词典，状态栏说明 |
 | 连续拼写检查 | ✅ *Check spelling while typing* 开关，编辑后重新检查；关掉时清除下划线（与 AppKit 一致） |
 | 语法检查 | ⚠️ `NSSpellChecker.checkGrammarOfString:` 存在，但语法结果是一组 `NSGrammarDetail`，需要单独的「语法与拼写」面板来呈现；面板尚未实现，命令保留并说明 |

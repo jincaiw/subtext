@@ -161,8 +161,8 @@ impl Workspace {
             // ---- spelling and substitutions ---------------------------
             "CheckSpelling" => self.check_spelling(cx),
             "ToggleContinuousSpellChecking" => self.toggle_continuous_spell_checking(cx),
-            "ShowGuessPanel"
-            | "ToggleGrammarChecking"
+            "ShowGuessPanel" => self.show_guess_panel(window, cx),
+            "ToggleGrammarChecking"
             | "ToggleAutomaticSpellingCorrection"
             | "ToggleAutomaticQuoteSubstitution"
             | "ToggleAutomaticDashSubstitution"
