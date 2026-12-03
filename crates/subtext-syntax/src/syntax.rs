@@ -597,6 +597,12 @@ mod tests {
         let manager = manager();
         assert_eq!(manager.syntax_for_path(Path::new("main.rs")).name, "Rust");
         assert_eq!(manager.syntax_for_path(Path::new("app.py")).name, "Python");
+        for path in ["guide.adoc", "guide.asciidoc"] {
+            let syntax = manager.syntax_for_path(Path::new(path));
+            assert_eq!(syntax.name, "AsciiDoc");
+            assert!(syntax.has_highlight_file);
+            assert!(!syntax.outlines.is_empty());
+        }
         assert_eq!(
             manager.syntax_for_path(Path::new("index.html")).name,
             "HTML"

@@ -4,7 +4,7 @@
 >
 > 状态图例：**✅ 完整** · **🔁 等价实现** · **⚠️ 平台受限** · **⏳ 未实现**
 >
-> 对比基线：**CotEditor 7.2.0 + `origin/main` 截至 `c57f1c3`（2026-12-01）**。菜单栏/快捷键与当前上游逐项核对；14 个主题与 241 个上游语法资源文件逐字节一致，另含 SRT/WebVTT 两种额外语法；设置面板 9/9 齐备。逐项基线与待办见 [7.2.0 对比基线](analysis/coteditor-720-delta.md)。
+> 对比基线为 **CotEditor 7.2.0 + `origin/main` 的 `3af9feb`（2026-12-03）**。语法资源与该提交的 73 个语法包、251 个文件逐字节一致。逐项基线与待办见 [7.2.0 对比基线](analysis/coteditor-720-delta.md)。
 
 ---
 
@@ -17,8 +17,8 @@
 | 命令项 | 168 | 170 | ✅ |
 | 快捷键 | 75 条 | 76 条 | ✅ 上游 75 条键位一致（storyboard 里三条 base64 键位在 §8.20 补上）；第 76 条是列编辑器的 ⌥⌘C |
 | 动作类型 | 155 个 `@objc` selector（storyboard 实测：170 个 `<action>` 元素、去重 155 个） | 178 个类型化动作（`actions.rs`：170 个单元动作 + 8 个带载荷的动作） | 🔁 拆分更细 |
-| 语法定义 | 70 个 `.cotsyntax` | 上游 70 个全部逐字节一致 + SRT/WebVTT 两种额外语法 | ✅ 直接复用
-| 语法着色 | `Highlighter` | ✅ 两条来源：47 个语法用 `Highlights.json` 的正则规则；**21 个用 tree-sitter 查询**（`queries/<Name>/highlights.scm`，全部生效；Shell Script 借用 `queries/Bash`，§22.64），Plain Text 与 Git Ignore 本来就没有颜色。颜色经 `highlight::project_theme` 投影进组件主题 —— 面板渲染的 `Editor` 每帧都从那里取样式，在编辑器状态上设的样式会被覆盖（§22.6）。内嵌语言（injections）已接：按各语法 `injections.scm` 叠加子语言高亮（HTML script/style、Makefile 配方、Rust 宏体），子语言颜色覆盖父语言 |
+| 语法定义 | 73 个 `.cotsyntax`，含 AsciiDoc、SRT、WebVTT | 251 个资源文件与上游逐字节一致。AsciiDoc 部分规则用到 Rust `regex` 无法执行的 ICU 语法，运行效果仍有差异。 | ⚠️ |
+| 语法着色 | `Highlighter` | 50 个语法带有 `Highlights.json` 正则规则；**21 个用 tree-sitter 查询**（`queries/<Name>/highlights.scm`，全部生效；Shell Script 借用 `queries/Bash`，§22.64），Plain Text 与 Git Ignore 本来就没有颜色。颜色经 `highlight::project_theme` 投影进组件主题 —— 面板渲染的 `Editor` 每帧都从那里取样式，在编辑器状态上设的样式会被覆盖（§22.6）。内嵌语言（injections）已接：按各语法 `injections.scm` 叠加子语言高亮（HTML script/style、Makefile 配方、Rust 宏体），子语言颜色覆盖父语言 |
 | 主题 | 14 个 `.cottheme` | 同一批文件 | ✅ 直接复用 |
 | 代码行数 | 约 72,128（Swift） | 43,493（Rust，`find crates -name '*.rs'` 去掉生成的 `menu.rs` / `keymap.rs`；含生成的 `unicode_tables.rs`） | — |
 

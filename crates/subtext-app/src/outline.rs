@@ -1199,6 +1199,13 @@ mod tests {
     }
 
     #[test]
+    fn asciidoc_outline_reads_single_line_headings() {
+        let entries = entries("= Guide\n\n== First section ==\n", &syntax("AsciiDoc"));
+        assert_eq!(titles(&entries), ["Guide", "First section"]);
+        assert_eq!(levels(&entries), [0, 1]);
+    }
+
+    #[test]
     fn skipped_heading_levels_are_compacted() {
         let rules = [
             rule("heading.1", r"^# (.+)$", "$1"),
