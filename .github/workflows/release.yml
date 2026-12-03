@@ -116,24 +116,18 @@ jobs:
   # duplicate check plus the x86_64 build sat queued until GitHub cancelled them
   # after fifteen minutes, which failed the run and blocked the release.
   macos:
-    name: macOS (${{ matrix.arch }})
+    name: macOS (universal)
     needs: prepare
     runs-on: macos-latest
-    # One architecture at a time. This account's `macos-latest` concurrency is a
-    # single runner: with `max-parallel` unset the two matrix jobs start together,
-    # one takes the runner, and the other sits queued until GitHub cancels it
-    # after fifteen minutes — which failed the whole run and skipped the release
-    # on v0.7.32, v0.7.33 and v0.7.34. Building arm64 and then x86_64 costs a few
-    # minutes more and actually finishes.
-    strategy:
-      fail-fast: true
-      max-parallel: 1
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            arch: arm64
-          - target: x86_64-apple-darwin
-            arch: x86_64
+    # Both architectures in one job, one after the other.
+    #
+    # This account has a single `macos-latest` runner. A matrix with two entries
+    # starts both jobs at once; whichever loses the race sits queued until GitHub
+    # cancels it after fifteen minutes, which failed the whole run and skipped the
+    # release on v0.7.32, v0.7.33 and v0.7.34. `max-parallel: 1` did not settle it
+    # either — on v0.7.35 arm64 still lost the runner and was cancelled while
+    # x86_64 built. One job cannot race itself, so the two architectures are two
+    # steps here.
     steps:
       - uses: actions/checkout@v4
         with:
@@ -144,21 +138,30 @@ jobs:
       # active toolchain to 1.99.1 inside the checkout — and that is the one
       # cargo builds with. Run without `--toolchain` so rustup resolves the
       # override and adds the target where the build will look for it.
-      - name: Install the target for the pinned toolchain
-        run: rustup target add "${{ matrix.target }}"
+      - name: Install the targets for the pinned toolchain
+        run: |
+          rustup target add aarch64-apple-darwin
+          rustup target add x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
-          key: macos-${{ matrix.arch }}
-      - name: Build, sign, package
+          key: macos-universal
+      - name: Build, sign, package (arm64)
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-        run: tools/package-macos.sh --target "${{ matrix.target }}"
+        run: tools/package-macos.sh --target aarch64-apple-darwin
+      - name: Build, sign, package (x86_64)
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: tools/package-macos.sh --target x86_64-apple-darwin
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-${{ matrix.arch }}
+          name: macos
           path: |
             dist/SubText-*.zip
             dist/SubText-*.dmg
