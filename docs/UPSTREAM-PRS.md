@@ -54,8 +54,9 @@ commits, all included in the current pin:
 | `9132a01b` | Add `DeleteToEndOfParagraph`, distinct from visual-line deletion and kill-aware |
 | `4e678b82` | `EditorState::toggle_selection` and un-dragged platform-modifier click adds/removes a cursor; preserves normal drag behavior |
 | `4f5572e1` | Restrict modifier behavior to Command on macOS / Control elsewhere; fix an ambiguous empty vector in a fork unit test |
+| `a1832df4` (`feat/text-substitutions-smart-insert-delete`) | AppKit-style automatic quote/dash/period substitution on the interactive typing path only, and smart insert/delete for word-granularity copy/paste and deletion |
 
-`Cargo.toml` pins `gpui-base` to `4f5572e1`. These local behavior changes
+`Cargo.toml` pins `gpui-base` to `a1832df4`. These local behavior changes
 should be proposed upstream with their regression tests after the integration
 branch's five PRs are resolved.
 

@@ -7,10 +7,10 @@
 //! preference the user knows by position should not move.
 //!
 //! Everything here round-trips through a JSON file in the user's config
-//! directory. A few of CotEditor's switches control behaviour that only
-//! AppKit has (`Smart quotes`, `Check spelling while typing`). Those are
-//! modelled anyway so the pane reads the same, and the ones SubText cannot
-//! honour are rendered disabled with a note rather than quietly faked.
+//! directory. A few of CotEditor's switches control behaviour that only the
+//! system text engine has (`Text replacement`, `Check spelling while typing`).
+//! Those are modelled anyway so the pane reads the same, and the ones SubText
+//! cannot honour are rendered disabled with a note rather than quietly faked.
 //!
 //! Field names follow CotEditor's `@AppStorage` keys, lower-cased and
 //! snake-cased, so that a value can be traced back to its upstream origin

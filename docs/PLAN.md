@@ -5111,13 +5111,14 @@ SubText 的 `crates/subtext-app/src/find_panel.rs` 有同样的错位：
 
 | 缺口 | 说明 |
 | --- | --- |
-| ~~文本编辑命令缺 5 条~~ | **已关闭（0.7.13；0.7.14 修正段落尾删除）**：上游 `TextKeyBindingCommand` 全 50 条已全部实现。原先缺的 paragraph/page 系列、段落首尾删除、`transpose`、`yank` 与 6 条滚动命令，分别由 gpui-base fork 动作或 SubText `textops::transpose`/滚动 API 实现。当前 gpui-base pin 为 `4f5572e1`；`yank` 用 AppKit kill buffer（⌃K/⌃U/段落删除写入，⌃Y 取回，不动剪贴板）。默认键位逐条照抄上游 `shortcuts` 属性——多数方向键命令**没有**默认键（AppKit 自己绑的），面板键列因此留空。 |
+| ~~文本编辑命令缺 5 条~~ | **已关闭（0.7.13；0.7.14 修正段落尾删除）**：上游 `TextKeyBindingCommand` 全 50 条已全部实现。原先缺的 paragraph/page 系列、段落首尾删除、`transpose`、`yank` 与 6 条滚动命令，分别由 gpui-base fork 动作或 SubText `textops::transpose`/滚动 API 实现。当前 gpui-base pin 为 `a1832df4`；`yank` 用 AppKit kill buffer（⌃K/⌃U/段落删除写入，⌃Y 取回，不动剪贴板）。默认键位逐条照抄上游 `shortcuts` 属性——多数方向键命令**没有**默认键（AppKit 自己绑的），面板键列因此留空。 |
 | 文件浏览器侧栏 | ~~只是最近文件列表~~ **已重写为真浏览器**（0.7.6）：活动文档目录的树、过滤、新建/复制/废纸篓、右键菜单、方向键导航、展开状态与隐藏文件开关持久化。刻意不同：无内联重命名与 FSEvents 监视（GPUI 无内联编辑单元格、无文件监视 API，外部改动在下一次加载时出现）；Space 不开 Quick Look；搜索框无 recents；点击只选中、双击/回车才打开。详见 `file_browser.rs` 模块注释。
 | 文档窗口只还原尺寸，不还原位置 | 上游 `windowFrameAutosaveName = "Document"` 连位置一起还原。GPUI 的 `window_bounds()` 是翻转坐标（左上原点）的整窗 frame，`MacWindowState::open` 把它交给 `initWithContentRect:` 时没有换算 y，喂回去会整窗下移一个标题栏高；且没有 `set_position`。位置留给 `default_bounds` 的 25pt 级联（对应上游 `cascadeTopLeft`）。另：尺寸在拖拽停手 250 ms 后才落盘，拖完立刻退出会丢这一次（§22.55）。 |
 | 内嵌语言（injections） | ~~没有跟随~~ **已实现**：按 `injections.scm` 叠加 HTML `<script>/<style>`、PHP combined、Makefile 配方、Rust 宏体（CHANGELOG 0.7.0）。 |
 | 打印 / 页面设置没有实现 | 上游用 AppKit 的 `NSPrintOperation` 与 `PrintTextView`；GPUI 不暴露打印面板或页面布局模型，没有可交给系统的对象。菜单保留，触发时说明原因（§22.54）。 |
 | 抗锯齿开关只存不用 | `AppearanceOptions::standard_antialias` / `monospaced_antialias` 与菜单项 `toggle_antialias` 都会翻转并保存，但 GPUI 的文字渲染没有抗锯齿开关，开关不改变绘制。上游对应 `NSTextView.shouldAntialias`（§22.56）。 |
 | 外观模式 | ~~只存不用~~ **已实现**：System / Light / Dark 可设置、保存并影响界面。 |
+| Mode 面板的输入替换 | ~~只存不用~~ **已实现（0.7.18）**：智能引号、破折号、双空格句号与智能插入删除已在 gpui-base 输入层实现，只作用于交互键入（粘贴、IME、程序化写入不转换）；「文本替换」仍依赖系统文本替换词典，保持平台受限。 |
 | General 面板的启动/保存选项 | ~~只存不用~~ **已实现**：会话恢复、自动保存、冲突三选项、启动三选项都已接通并有 UI 测试。 |
 | 外部应用改动已打开文稿 | ~~只在保存时检查~~ **已实现（0.7.15）**：2 秒轮询本地文件修改时间/长度；Keep 忽略，Update 自动重载，Ask 弹 Keep/Update 决策框；保存前仍有一次竞态检查。系统文件观察者不可用时，内容准确度受文件系统时间戳/长度元数据分辨率限制。 |
 | rmate 远程编辑 | ~~没有监听器~~ **已实现**：127.0.0.1 监听、远程文件打开、`save`/`data` 回写（协议单测 + 端到端 UI 测试）。 |

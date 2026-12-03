@@ -1922,6 +1922,24 @@ impl Workspace {
         self.focus_pane(pane, window, cx);
     }
 
+    /// Push a mode's smart text settings onto one editor pane.
+    ///
+    /// The quote/dash/period substitutions and smart copy/paste are per-view
+    /// state in the text engine, exactly as `NSTextView` keeps them; the mode
+    /// pane and the Format menu both flow through here so a pane never runs a
+    /// different mode from the one beside it.
+    fn apply_mode_substitutions(
+        state: &mut gpui_kit::base::input::EditorState,
+        mode: &crate::settings::ModeOptions,
+        window: &mut Window,
+        cx: &mut gpui_kit::Context<gpui_kit::base::input::EditorState>,
+    ) {
+        state.set_automatic_quote_substitution(mode.automatic_quote_substitution, window, cx);
+        state.set_automatic_dash_substitution(mode.automatic_dash_substitution, window, cx);
+        state.set_automatic_period_substitution(mode.automatic_period_substitution, window, cx);
+        state.set_smart_insert_delete(mode.smart_insert_delete, window, cx);
+    }
+
     /// Build one editor pane showing `text`.
     ///
     /// Split panes differ only in their buffer, their caret and their scroll
@@ -1945,10 +1963,8 @@ impl Workspace {
         // instead; see the note on it.
         let language = syntax_name.to_string();
         let options = self.settings.editor;
-        let symbol_balancing = self
-            .settings
-            .mode_for(Some(&language))
-            .automatic_symbol_balancing;
+        let mode = *self.settings.mode_for(Some(&language));
+        let symbol_balancing = mode.automatic_symbol_balancing;
 
         cx.new(|cx| {
             let mut state = gpui_kit::base::input::EditorState::new(window, cx);
@@ -1964,6 +1980,7 @@ impl Workspace {
             state.set_wrapping_indent(Self::wrapping_indent_for(&self.settings), window, cx);
             state.set_tab_size(Self::tab_size(indent), cx);
             state.set_auto_close(symbol_balancing, window, cx);
+            Self::apply_mode_substitutions(&mut state, &mode, window, cx);
             // CotEditor's *Auto indent*: keep the previous line's indentation
             // when Return is pressed. gpui calls it *smart indent*.
             state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
@@ -6112,10 +6129,8 @@ impl Workspace {
             editor,
         } in panes
         {
-            let symbol_balancing = self
-                .settings
-                .mode_for(Some(&syntax))
-                .automatic_symbol_balancing;
+            let mode = *self.settings.mode_for(Some(&syntax));
+            let symbol_balancing = mode.automatic_symbol_balancing;
             editor.update(cx, |state, cx| {
                 state.set_line_number(options.show_line_numbers, window, cx);
                 state.set_soft_wrap(options.wrap_lines, window, cx);
@@ -6125,6 +6140,7 @@ impl Workspace {
                 state.set_tab_size(Self::tab_size(indent), cx);
                 state.set_indent_with_tab(self.settings.edit.indent_with_tab_key, cx);
                 state.set_auto_close(symbol_balancing, window, cx);
+                Self::apply_mode_substitutions(state, &mode, window, cx);
                 state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
                 // Per document: Format ▸ Prevent Editing flips one tab, and a
                 // settings change must not put it back.
@@ -6836,15 +6852,14 @@ impl Workspace {
         let document = &mut self.documents[index];
         document.base_indent = Some(self.settings.effective_indentation_for(Some(name)));
         document.indent_override = None;
-        let symbol_balancing = self
-            .settings
-            .mode_for(Some(name))
-            .automatic_symbol_balancing;
+        let mode = *self.settings.mode_for(Some(name));
+        let symbol_balancing = mode.automatic_symbol_balancing;
         for editor in document.editors() {
             editor.update(cx, |state, cx| {
                 state.set_highlighter(name.to_string(), cx);
                 state.set_tab_size(tab, cx);
                 state.set_auto_close(symbol_balancing, window, cx);
+                Self::apply_mode_substitutions(state, &mode, window, cx);
             });
         }
         // A snippet may be limited to one syntax, so the submenu's contents

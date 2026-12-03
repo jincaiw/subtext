@@ -5575,3 +5575,116 @@ fn symbol_balancing_switch_updates_the_selected_syntax_mode(cx: &mut TestAppCont
         "the selected syntax should store the new setting"
     );
 }
+
+/// The Mode pane's smart substitutions reach the editor and transform typed
+/// characters only; a paste stays verbatim.
+#[gpui_kit::test]
+fn mode_substitutions_transform_typed_characters_only(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "mode-substitutions", "");
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            let mode = &mut workspace.settings.mode;
+            mode.automatic_symbol_balancing = false;
+            mode.automatic_quote_substitution = true;
+            mode.automatic_dash_substitution = true;
+            mode.automatic_period_substitution = true;
+        })
+    });
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.apply_settings(window, cx));
+        window.render_frame(cx);
+        for ch in ["\"", "x", "\"", "a", "-", "-"] {
+            window.input(ch, cx);
+        }
+        for ch in ["w", "o", "r", "d", " ", " "] {
+            window.input(ch, cx);
+        }
+    })
+    .expect("type with the substitutions on");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("\u{201C}x\u{201D}a\u{2014}word. "),
+        "quotes, an em dash and a sentence period are substituted while typing"
+    );
+
+    let (paste_window, paste_workspace) =
+        open_workspace_with_document(cx, "mode-substitutions-paste", "");
+    install_menu_handlers(cx, paste_window, &paste_workspace);
+    cx.update(|cx| {
+        paste_workspace.update(cx, |workspace, _| {
+            let mode = &mut workspace.settings.mode;
+            mode.automatic_quote_substitution = true;
+            mode.automatic_dash_substitution = true;
+            mode.automatic_period_substitution = true;
+        });
+    });
+    cx.update_window(paste_window, |_, window, cx| {
+        paste_workspace.update(cx, |workspace, cx| workspace.apply_settings(window, cx));
+        window.render_frame(cx);
+    })
+    .expect("apply the substitutions");
+    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+        "a \"b\" -- c".to_owned(),
+    ));
+    cx.dispatch_action(paste_window, subtext_app::actions::edit::Paste);
+    cx.run_until_parked();
+    assert_eq!(
+        active_text(cx, &paste_workspace).as_deref(),
+        Some("a \"b\" -- c"),
+        "a paste must not be substituted"
+    );
+}
+
+/// The substitution switches edit the selected syntax mode, not the General one.
+#[gpui_kit::test]
+fn substitution_switch_updates_the_selected_syntax_mode(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "substitution-switch", "abc");
+    let syntax = cx.update(|cx| workspace.read(cx).syntax_names()[0].clone());
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.settings.mode.automatic_quote_substitution = false;
+            workspace.settings.syntax_modes.remove(&syntax);
+        })
+    });
+    let settings_window = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(760.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Mode), window, cx))
+            },
+        )
+        .expect("open the Mode pane")
+        .0
+    });
+    cx.update_window(settings_window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        window.click("mode-syntax-0", cx);
+        window.render_frame(cx);
+        window.click("smart-quotes", cx);
+        window.render_frame(cx);
+    })
+    .expect("toggle the syntax's smart quotes");
+
+    let (general, syntax_mode) = cx.update(|cx| {
+        workspace.read_with(cx, |workspace, _| {
+            (
+                workspace.settings.mode.automatic_quote_substitution,
+                workspace.settings.syntax_modes[&syntax].automatic_quote_substitution,
+            )
+        })
+    });
+    assert!(!general, "General must stay untouched");
+    assert!(syntax_mode, "the selected syntax should carry the switch");
+}

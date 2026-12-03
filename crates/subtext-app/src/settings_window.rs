@@ -2017,21 +2017,21 @@ impl SettingsWindow {
                         self.mode_selection.clone(),
                         |mode, checked| mode.smart_insert_delete = checked,
                     ))
-                    .child(mode_switch(
+                    .child(mode_switch_sel(
                         "smart-quotes",
                         localization::t("Smart quotes"),
                         mode.automatic_quote_substitution,
-                        true,
                         cx,
-                        |settings, checked| settings.mode.automatic_quote_substitution = checked,
+                        self.mode_selection.clone(),
+                        |mode, checked| mode.automatic_quote_substitution = checked,
                     ))
-                    .child(mode_switch(
+                    .child(mode_switch_sel(
                         "smart-dashes",
                         localization::t("Smart dashes"),
                         mode.automatic_dash_substitution,
-                        true,
                         cx,
-                        |settings, checked| settings.mode.automatic_dash_substitution = checked,
+                        self.mode_selection.clone(),
+                        |mode, checked| mode.automatic_dash_substitution = checked,
                     ))
                     .child(mode_switch(
                         "text-replacement",
@@ -2041,13 +2041,13 @@ impl SettingsWindow {
                         cx,
                         |settings, checked| settings.mode.automatic_text_replacement = checked,
                     ))
-                    .child(mode_switch(
+                    .child(mode_switch_sel(
                         "period-substitution",
                         localization::t("Add period with double-space"),
                         mode.automatic_period_substitution,
-                        true,
                         cx,
-                        |settings, checked| settings.mode.automatic_period_substitution = checked,
+                        self.mode_selection.clone(),
+                        |mode, checked| mode.automatic_period_substitution = checked,
                     ))
                     .child(mode_switch_sel(
                         "symbol-balancing",
