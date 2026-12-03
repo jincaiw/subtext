@@ -648,6 +648,7 @@ mod tests {
             gates: menus::MenuGates {
                 editable: true,
                 has_document: true,
+                can_share: true,
                 can_speak: true,
                 is_speaking: true,
                 selection_empty: false,

@@ -5927,3 +5927,18 @@ fn check_spelling_reports_the_systems_misspellings(cx: &mut TestAppContext) {
     assert!(subtext_app::highlighter::misspellings().is_empty());
     assert!(!subtext_app::highlighter::continuous_spell_checking());
 }
+
+/// *File ▸ Share* reads the system's sharing services; with none available the
+/// command explains itself instead of doing nothing.
+#[gpui_kit::test]
+fn share_document_lists_the_systems_services(cx: &mut TestAppContext) {
+    use subtext_app::actions::file::ShareDocument;
+
+    let (window, workspace) = open_workspace_with_document(cx, "share", "shared text");
+    install_menu_handlers(cx, window, &workspace);
+
+    cx.dispatch_action(window, ShareDocument);
+    // The command either lists services or reports why it cannot; both leave the
+    // document alone, and neither panics.
+    assert_eq!(active_text(cx, &workspace).as_deref(), Some("shared text"));
+}

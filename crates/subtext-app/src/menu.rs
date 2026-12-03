@@ -76,7 +76,8 @@ pub fn app_menus(state: &crate::menus::MenuGates) -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Show in Finder", actions::file::ShowInFinder),
                 MenuItem::action("Copy File Path", actions::file::CopyPath),
-                MenuItem::action("Share…", actions::file::ShareDocument),
+                MenuItem::action("Share…", actions::file::ShareDocument)
+                    .disabled(!state.has_document || !state.can_share),
                 MenuItem::separator(),
                 MenuItem::action("Page Setup…", actions::file::RunPageLayout),
                 MenuItem::action("Print…", actions::file::PrintDocument),

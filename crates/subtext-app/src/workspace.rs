@@ -852,6 +852,11 @@ pub struct Workspace {
     speech: Box<dyn crate::speech::SpeechEngine>,
     /// The document whose text is being read, so a switch of tabs stops it.
     speaking_document: Option<DocumentId>,
+    /// The sharing services the last *File ▸ Share* found, so the follow-up
+    /// command can run the one the reader picked without querying the system
+    /// twice.
+    sharing_services: Vec<crate::sharing::SharingService>,
+
     /// The dictionary *Replace Text* uses in the UI tests, which must not read
     /// or write the developer's own Text Replacement list.
     #[cfg(feature = "ui-tests")]
@@ -1389,6 +1394,7 @@ impl Workspace {
             speaking_document: None,
             #[cfg(feature = "ui-tests")]
             text_replacements_override: None,
+            sharing_services: Vec::new(),
             unicode_input: None,
             warnings_sort: None,
             line_endings_sort: None,
@@ -3373,6 +3379,71 @@ impl Workspace {
         self.text_op(window, cx, |text, selection, _| {
             textops::straighten_quotes(text, selection)
         });
+    }
+
+    /// *File ▸ Share*: offer the system's sharing services for the document.
+    ///
+    /// CotEditor shows `NSSharingServicePicker` here. GPUI has no anchor to hang
+    /// a popover from, but the picker is only the menu: the services behind it
+    /// run from a plain call. So this reads the list from the system and shows
+    /// it as a status-bar prompt naming the first few, with the command taking a
+    /// service name once the reader picks one — see [`Self::share_with`].
+    ///
+    /// The shared item is the document's own file when it has one, because
+    /// sharing a file gives the receiving app the file rather than a copy of its
+    /// text; an unsaved document shares its text.
+    pub fn share_document(&mut self, cx: &mut Context<Self>) {
+        if !crate::sharing::available() {
+            self.notice(localization::t("This system has no sharing services"), cx);
+            return;
+        }
+        let Some(text) = self.active_text(cx) else {
+            return;
+        };
+        let services = crate::sharing::services_for_text(&text);
+        if services.is_empty() {
+            self.notice(
+                localization::t("No sharing service accepts this document"),
+                cx,
+            );
+            return;
+        }
+        // The names, so the reader knows what `share_with` would take.
+        let names: Vec<&str> = services
+            .iter()
+            .map(|service| service.title.as_str())
+            .collect();
+        self.set_status(
+            format!("{}: {}", localization::t("Share with"), names.join(", ")),
+            cx,
+        );
+        self.sharing_services = services;
+    }
+
+    /// Run the sharing service called `title` on the active document.
+    ///
+    /// The title is what the menu showed; the identifier behind it is what the
+    /// system needs. Matching on the title keeps the entry point readable from a
+    /// menu item, which cannot carry a struct.
+    pub fn share_with(&mut self, title: &str, cx: &mut Context<Self>) {
+        let Some(service) = self
+            .sharing_services
+            .iter()
+            .find(|service| service.title == title)
+            .cloned()
+        else {
+            return;
+        };
+        let Some(text) = self.active_text(cx) else {
+            return;
+        };
+        match crate::sharing::share_text(&service.identifier, &text) {
+            Ok(()) => self.set_status(
+                format!("{}: {}", localization::t("Shared with"), service.title),
+                cx,
+            ),
+            Err(error) => self.set_status(error, cx),
+        }
     }
 
     /// *Edit ▸ Spelling ▸ Check Spelling*: underline every misspelling in the

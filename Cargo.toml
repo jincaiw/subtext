@@ -9,7 +9,7 @@ members = [
 default-members = ["crates/subtext-app"]
 
 [workspace.package]
-version = "0.7.25"
+version = "0.7.26"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/jincaiw/subtext"
@@ -37,7 +37,7 @@ gpui-kit = { version = "0.11.0", default-features = true }
 # mix.
 objc2 = "0.6"
 objc2-foundation = "0.3"
-objc2-app-kit = { version = "0.3", features = ["NSSpellChecker"] }
+objc2-app-kit = { version = "0.3", features = ["NSSpellChecker", "NSSharingService"] }
 # The desktop half of the same family: Zed's reqwest-backed `HttpClient`.
 # `gpui_kit::application()` leaves a desktop app with `NullHttpClient`, which
 # fails every request, so the application has to install this one itself. The

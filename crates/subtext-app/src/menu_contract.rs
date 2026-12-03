@@ -78,8 +78,7 @@ const RUNTIME_ACTIONS: [&str; 8] = [
 /// Writing the names down here is the line between "understood limitation" and
 /// "silently broken": a new notice-only arm fails the test until it is added
 /// here with a reason, and an entry that no longer matches an arm fails too.
-const NOTICE_ONLY: [&str; 17] = [
-    "ShareDocument",
+const NOTICE_ONLY: [&str; 16] = [
     "RunPageLayout",
     "PrintDocument",
     "ShowGuessPanel",
@@ -349,7 +348,7 @@ fn only_documented_gaps_are_answered_with_a_notice() {
     );
     // And the parser has to be reading real arms, not silently finding none.
     assert!(
-        found.len() >= 17,
+        found.len() >= 16,
         "the notice parser found only {} names; the match probably changed shape",
         found.len()
     );
@@ -366,6 +365,8 @@ fn the_generated_table_gates_exactly_the_commands_that_say_so() {
         // AppKit disables Check Spelling when there is no text view to check,
         // which is the same condition the Unicode panel uses.
         ("CheckSpelling", "!state.has_document"),
+        // Sharing needs a document to share, and a system that has services.
+        ("ShareDocument", "!state.has_document || !state.can_share"),
         ("StraightenQuotesInSelection", "state.selection_empty"),
         (
             "ShowUnicodeInputPanel",

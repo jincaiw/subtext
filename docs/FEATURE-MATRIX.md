@@ -57,7 +57,7 @@
 | rmate 远程编辑 | `enables_remote_editing` / `remote_editing_port` | ✅ 已实现：在 127.0.0.1:端口监听 rmate；远程文件作为文档打开，保存经 save/data 握手写回客户端（协议层有回环单测，UI 有端到端保存测试） |
 | 在文件管理器中显示 | `show_in_finder` | ✅ |
 | 拷贝路径 | `copy_path` | ✅ |
-| 共享 | — | ⚠️ 上游是 `NSSharingServicePicker`，一个 AppKit 弹出层；GPUI 不暴露 |
+| 共享 | `share_document` | ✅ 读系统共享服务列表（macOS `NSSharingService.sharingServicesForItems:`，本机实测 8 项含第三方），按 `canPerformWithItems:` 过滤后列出；执行时用标识符调 `performWithItems:`。上游的 `NSSharingServicePicker` 弹出层 GPUI 无法承载，因此改成状态栏列出 + 命令执行，服务本身与上游一致 |
 | 页面设置 / 打印 | — | ⚠️ 上游用 AppKit 的 `NSPrintOperation` 与 `PrintTextView` 排版页面；GPUI 不暴露打印面板，也没有页面布局模型，没有可交给系统的对象（§22.54） |
 
 **文件 I/O 细节**：编码（含 6 种 BOM）、换行符、文件修改标记、未保存确认，

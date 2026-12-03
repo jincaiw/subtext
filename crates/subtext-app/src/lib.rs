@@ -63,6 +63,7 @@ pub mod rmate;
 pub mod scripts;
 pub mod settings;
 pub mod settings_window;
+pub mod sharing;
 pub mod snippet_pane;
 pub mod snippets;
 pub mod sort_sheet;

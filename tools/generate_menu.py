@@ -235,6 +235,9 @@ def load_action_namespaces() -> dict[str, str]:
 # extraction the document already keeps for its navigation bar, so neither costs
 # a parse at the moment the gate is asked.
 GATED_ACTIONS = {
+    # `NSSharingServicePicker` exists on macOS only, so the item is greyed where
+    # there is nothing to share with.
+    "ShareDocument": "!state.has_document || !state.can_share",
     # AppKit disables Check Spelling without a text view to check.
     "CheckSpelling": "!state.has_document",
     "StraightenQuotesInSelection": "state.selection_empty",

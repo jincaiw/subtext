@@ -100,7 +100,7 @@ impl Workspace {
             "RevertDocumentToSaved" => self.revert(window, cx),
             "ShowInFinder" => self.show_in_finder(cx),
             "CopyPath" => self.copy_path(cx),
-            "ShareDocument" => self.notice(localization::t("Share is not implemented yet"), cx),
+            "ShareDocument" => self.share_document(cx),
             // CotEditor prints through AppKit's `NSPrintOperation` and lays the
             // pages out in a `PrintTextView`. GPUI exposes neither a print
             // panel nor a page-layout model, so there is nothing to hand the

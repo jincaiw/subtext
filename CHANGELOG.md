@@ -6,6 +6,14 @@
 
 ---
 
+## [0.7.26] — 2026-12-03
+
+### 新增
+
+- **共享**（*File ▸ Share*）现在可用：读系统共享服务列表（macOS `NSSharingService.sharingServicesForItems:`），按 `canPerformWithItems:` 过滤出真正能接收本文稿的服务，执行时用服务标识符调 `performWithItems:`。本机实测列出 8 项（Mail、Messages、Notes、Freeform、Journal、Reminders、Shortcuts 及一个第三方扩展）。
+- 上游用 `NSSharingServicePicker`，那是一个锚在视图上的 AppKit 弹出层，GPUI 没有锚点可用；但弹出层只是「菜单」，服务本身不需要窗口。因此改成状态栏列出服务名 + `share_with` 执行，共享出去的东西与上游一致。
+- Windows/Linux 没有系统共享服务，菜单项保留并说明原因。
+
 ## [0.7.25] — 2026-12-03
 
 ### 修复

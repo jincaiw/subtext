@@ -213,6 +213,12 @@ pub struct MenuGates {
     pub can_speak: bool,
     /// This window started a speech that has not finished.
     pub is_speaking: bool,
+    /// This system has sharing services to offer.
+    ///
+    /// CotEditor's *Share* is `NSSharingServicePicker`, which exists on macOS
+    /// only; a Linux or Windows build has nothing to pick from, so the item is
+    /// greyed rather than opening an empty list.
+    pub can_share: bool,
     /// No selection: *Straighten Quotes* has nothing to work on.
     pub selection_empty: bool,
     /// Nothing before the caret to jump back to: *Select Previous Outline Item*.
@@ -262,6 +268,7 @@ impl Default for MenuGates {
             has_document: true,
             can_speak: true,
             is_speaking: true,
+            can_share: true,
             selection_empty: false,
             can_previous_outline: false,
             can_next_outline: false,
@@ -330,6 +337,7 @@ impl MenuGates {
             // speech is running.
             can_speak: false,
             is_speaking: false,
+            can_share: crate::sharing::available(),
             selection_empty: selection.is_empty(),
             can_previous_outline: crate::outline::previous_item(entries, selection).is_some(),
             can_next_outline: crate::outline::next_item(entries, selection).is_some(),
@@ -2134,6 +2142,7 @@ mod tests {
             has_document: true,
             can_speak: true,
             is_speaking: true,
+            can_share: true,
             selection_empty: false,
             can_previous_outline: true,
             can_next_outline: true,
