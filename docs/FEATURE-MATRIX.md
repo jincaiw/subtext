@@ -269,7 +269,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | 脚本扩展名快捷键 | `ScriptDescriptor` 解析扩展名 | `Shortcut::parse`（`Clean.@s.sh` → ⌘S） | ✅ |
 | 语法同名子菜单优先派键 | `applyShortcuts()` | `scripts::bindings(items, scope)` | ✅ |
 | 接口语言（General 面板） | 系统语言（AppleLanguages） | `Language` 枚举 + General 面板单选（简体中文/English/**Magyar**） | ✅（0.7.8 新增匈牙利语，471 条对译自上游目录；上游跟随系统无此行） |
-| 文本编辑命令快捷键（Shortcuts 面板） | `TextKeyBindingCommand` + `TextKeyBindingMap` | `text_commands::TEXT_BINDINGS`/`TEXT_SHORTCUTS`（独立手写模块，`keymap.rs` 仍为生成物）+ `text_editing_shortcuts` 设置；面板 Text Editing 区按 5 类分组；契约同上游（覆盖/停用/同默认不存/夺取者胜）。**50 条中已实现 45 条**（0.7.12）；余 5 条（yank、paragraph/page 的 extending-selection）因框架无动作缺席并注明 |
+| 文本编辑命令快捷键（Shortcuts 面板） | `TextKeyBindingCommand` + `TextKeyBindingMap` | `text_commands::TEXT_BINDINGS`/`TEXT_SHORTCUTS`（独立手写模块，`keymap.rs` 仍为生成物）+ `text_editing_shortcuts` 设置；面板 Text Editing 区按 5 类分组；契约同上游（覆盖/停用/同默认不存/夺取者胜）。**50 条全部实现**（0.7.13）；默认键位照抄上游 `shortcuts` 属性（上游多数方向键命令无默认键）。⌃A/⌃E 为段落命令、⌘←/⌘→ 为视觉行，与 AppKit 一致；⌃K/⌃Y 为 kill/yank 对 |
 | `%%%{CotEditorXInput=…}%%%` | `UnixScript.run()` | `Invocation::scan` | ✅ |
 | `%%%{CotEditorXOutput=…}%%%`（七种目标） | 同上 | `OutputType::range` + `apply_script_output` | ✅ |
 | AppleScript（`.applescript` / `.scpt` / `.scptd`） | `ScriptingFileType`，经 Apple event | macOS 交给 `osascript`；其他平台不进菜单 | 🔁 |

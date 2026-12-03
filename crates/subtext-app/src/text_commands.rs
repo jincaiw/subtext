@@ -46,24 +46,31 @@ use gpui_kit::base::input;
 /// `(path, glyph, modifiers, key, keystroke)` shape [`crate::keymap::SHORTCUTS`] has; the
 /// `path` is `Text Editing > <command>`, which is the heading upstream draws.
 ///
-/// Upstream's `TextKeyBindingCommand` lists 50 commands; 45 of them are here,
-/// across all five upstream categories (movement, selection, deletion,
-/// editing, scrolling). The fifteen that move by line end, by paragraph, by
-/// page, transpose, delete to a paragraph's start and scroll the view are
-/// carried either by a framework action (`MoveHome`/`MoveEnd`,
-/// `SelectToStartOfLine`/`SelectToEndOfLine`, `DeleteToBeginningOfLine`) or by
-/// a small SubText action (`Transpose` goes through `textops::transpose`; the
-/// six scrolling commands turn the editor's public scroll API, so the caret
-/// stays put as upstream's do).
+/// Upstream's `TextKeyBindingCommand` lists 50 commands and SubText carries
+/// **all 50**, across the five upstream categories (movement, selection,
+/// deletion, editing, scrolling), with upstream's own default chords — which
+/// are fewer than they look: AppKit leaves most of the arrow-key commands
+/// unbound, so *Move to Left End of Line*, the whole *scroll* group and the
+/// line-end selection pair show an empty key column here exactly as they do
+/// upstream. The labels are upstream 7.2's too: the selection commands are
+/// "… Extending Selection", not the older "… and Modify Selection".
 ///
-/// Five remain absent because gpui-base exposes no primitive and faking them
-/// would mean a wrong action — they are recorded in `docs/PLAN.md`'s gap table
-/// rather than guessed at: `Yank` (needs a kill ring), and the four
-/// *extending-selection* moves by paragraph and by page
-/// (`MoveParagraphBackward/ForwardExtendingSelection`,
-/// `MovePageUp/DownExtendingSelection`). The *labels* are upstream 7.2's: the
-/// selection commands are "… Extending Selection", not the older
-/// "… and Modify Selection".
+/// Two groups needed a framework action of their own, added to the gpui-base
+/// fork (`96aadf0f`, branch `feat/text-commands-paragraph-yank`) and pinned in
+/// the workspace `Cargo.toml`:
+///
+/// * the **paragraph** commands, which AppKit keeps distinct from the visual
+///   line — ⌃A/⌃E reach the logical line's ends while ⌘←/⌘→ walk the wrapped
+///   rows — plus their Extending-Selection variants and
+///   `deleteToBeginningOfParagraph`;
+/// * **page** selection, and AppKit's kill/yank pair: ⌃K (and ⌃U, and the
+///   paragraph delete) store what they removed in a kill buffer that ⌃Y puts
+///   back. The kill buffer is not the clipboard, so yank never disturbs what
+///   the user copied.
+///
+/// The six **scroll** commands move the view without moving the caret, so they
+/// go through SubText's own actions in `crate::actions::text` and the editor's
+/// public scroll API rather than a movement action.
 ///
 /// One upstream nuance is reproduced through the framework rather than here:
 /// CotEditor's `nextWord` treats `.` `,` `:` as extra word separators, so ⌥→
@@ -121,7 +128,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
     (
         "Text Editing > Move Word Forward",
         "⌃⌥F",
-        "control alt",
+        "control option",
         "f",
         if cfg!(target_os = "macos") {
             "ctrl-alt-f"
@@ -132,7 +139,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
     (
         "Text Editing > Move Word Backward",
         "⌃⌥B",
-        "control alt",
+        "control option",
         "b",
         if cfg!(target_os = "macos") {
             "ctrl-alt-b"
@@ -140,50 +147,10 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
             ""
         },
     ),
-    (
-        "Text Editing > Move Word Left",
-        "⌥←",
-        "alt",
-        "left",
-        if cfg!(target_os = "macos") {
-            "alt-left"
-        } else {
-            ""
-        },
-    ),
-    (
-        "Text Editing > Move Word Right",
-        "⌥→",
-        "alt",
-        "right",
-        if cfg!(target_os = "macos") {
-            "alt-right"
-        } else {
-            ""
-        },
-    ),
-    (
-        "Text Editing > Move to Left End of Line",
-        "⌘←",
-        "command",
-        "left",
-        if cfg!(target_os = "macos") {
-            "cmd-left"
-        } else {
-            ""
-        },
-    ),
-    (
-        "Text Editing > Move to Right End of Line",
-        "⌘→",
-        "command",
-        "right",
-        if cfg!(target_os = "macos") {
-            "cmd-right"
-        } else {
-            ""
-        },
-    ),
+    ("Text Editing > Move Word Left", "", "", "", ""),
+    ("Text Editing > Move Word Right", "", "", "", ""),
+    ("Text Editing > Move to Left End of Line", "", "", "", ""),
+    ("Text Editing > Move to Right End of Line", "", "", "", ""),
     (
         "Text Editing > Move to Beginning of Paragraph",
         "⌃A",
@@ -206,50 +173,26 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
             ""
         },
     ),
-    (
-        "Text Editing > Move Page Up",
-        "⌥⇞",
-        "alt",
-        "pageup",
-        if cfg!(target_os = "macos") {
-            "alt-pageup"
-        } else {
-            ""
-        },
-    ),
+    ("Text Editing > Move Page Up", "", "", "", ""),
     (
         "Text Editing > Move Page Down",
-        "⌥⇟",
-        "alt",
-        "pagedown",
+        "⌃V",
+        "control",
+        "v",
         if cfg!(target_os = "macos") {
-            "alt-pagedown"
+            "ctrl-v"
         } else {
             ""
         },
     ),
     (
         "Text Editing > Move to Beginning of Document",
-        "⌘↑",
-        "command",
-        "up",
-        if cfg!(target_os = "macos") {
-            "cmd-up"
-        } else {
-            ""
-        },
+        "",
+        "",
+        "",
+        "",
     ),
-    (
-        "Text Editing > Move to End of Document",
-        "⌘↓",
-        "command",
-        "down",
-        if cfg!(target_os = "macos") {
-            "cmd-down"
-        } else {
-            ""
-        },
-    ),
+    ("Text Editing > Move to End of Document", "", "", "", ""),
     // -- selection -------------------------------------------------
     (
         "Text Editing > Move Forward Extending Selection",
@@ -275,22 +218,36 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "Text Editing > Move Left Extending Selection",
-        "⇧←",
-        "shift",
-        "left",
+        "",
+        "",
+        "",
+        "",
+    ),
+    (
+        "Text Editing > Move Right Extending Selection",
+        "",
+        "",
+        "",
+        "",
+    ),
+    (
+        "Text Editing > Move Up Extending Selection",
+        "⌃⇧P",
+        "control shift",
+        "p",
         if cfg!(target_os = "macos") {
-            "shift-left"
+            "ctrl-shift-p"
         } else {
             ""
         },
     ),
     (
-        "Text Editing > Move Right Extending Selection",
-        "⇧→",
-        "shift",
-        "right",
+        "Text Editing > Move Down Extending Selection",
+        "⌃⇧N",
+        "control shift",
+        "n",
         if cfg!(target_os = "macos") {
-            "shift-right"
+            "ctrl-shift-n"
         } else {
             ""
         },
@@ -298,7 +255,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
     (
         "Text Editing > Move Word Forward Extending Selection",
         "⌃⌥⇧F",
-        "control alt shift",
+        "control option shift",
         "f",
         if cfg!(target_os = "macos") {
             "ctrl-alt-shift-f"
@@ -309,7 +266,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
     (
         "Text Editing > Move Word Backward Extending Selection",
         "⌃⌥⇧B",
-        "control alt shift",
+        "control option shift",
         "b",
         if cfg!(target_os = "macos") {
             "ctrl-alt-shift-b"
@@ -319,47 +276,31 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "Text Editing > Move Word Left Extending Selection",
-        "⌥⇧←",
-        "alt shift",
-        "left",
-        if cfg!(target_os = "macos") {
-            "alt-shift-left"
-        } else {
-            ""
-        },
+        "",
+        "",
+        "",
+        "",
     ),
     (
         "Text Editing > Move Word Right Extending Selection",
-        "⌥⇧→",
-        "alt shift",
-        "right",
-        if cfg!(target_os = "macos") {
-            "alt-shift-right"
-        } else {
-            ""
-        },
+        "",
+        "",
+        "",
+        "",
     ),
     (
         "Text Editing > Move to Left End of Line Extending Selection",
-        "⇧⌘←",
-        "shift command",
-        "left",
-        if cfg!(target_os = "macos") {
-            "shift-cmd-left"
-        } else {
-            ""
-        },
+        "",
+        "",
+        "",
+        "",
     ),
     (
         "Text Editing > Move to Right End of Line Extending Selection",
-        "⇧⌘→",
-        "shift command",
-        "right",
-        if cfg!(target_os = "macos") {
-            "shift-cmd-right"
-        } else {
-            ""
-        },
+        "",
+        "",
+        "",
+        "",
     ),
     (
         "Text Editing > Move to Beginning of Paragraph Extending Selection",
@@ -384,83 +325,55 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
         },
     ),
     (
-        "Text Editing > Move Up Extending Selection",
-        "⇧↑",
-        "shift",
-        "up",
-        if cfg!(target_os = "macos") {
-            "shift-up"
-        } else {
-            ""
-        },
+        "Text Editing > Move Paragraph Backward Extending Selection",
+        "",
+        "",
+        "",
+        "",
     ),
     (
-        "Text Editing > Move Down Extending Selection",
-        "⇧↓",
-        "shift",
-        "down",
+        "Text Editing > Move Paragraph Forward Extending Selection",
+        "",
+        "",
+        "",
+        "",
+    ),
+    (
+        "Text Editing > Move Page Up Extending Selection",
+        "",
+        "",
+        "",
+        "",
+    ),
+    (
+        "Text Editing > Move Page Down Extending Selection",
+        "⌃⇧V",
+        "control shift",
+        "v",
         if cfg!(target_os = "macos") {
-            "shift-down"
+            "ctrl-shift-v"
         } else {
             ""
         },
     ),
     (
         "Text Editing > Move to Beginning of Document Extending Selection",
-        "⇧⌘↑",
-        "shift command",
-        "up",
-        if cfg!(target_os = "macos") {
-            "shift-cmd-up"
-        } else {
-            ""
-        },
+        "",
+        "",
+        "",
+        "",
     ),
     (
         "Text Editing > Move to End of Document Extending Selection",
-        "⇧⌘↓",
-        "shift command",
-        "down",
-        if cfg!(target_os = "macos") {
-            "shift-cmd-down"
-        } else {
-            ""
-        },
+        "",
+        "",
+        "",
+        "",
     ),
     // -- deletion --------------------------------------------------
-    (
-        "Text Editing > Delete Word Backward",
-        "⌥⌫",
-        "alt",
-        "backspace",
-        if cfg!(target_os = "macos") {
-            "alt-backspace"
-        } else {
-            ""
-        },
-    ),
-    (
-        "Text Editing > Delete Word Forward",
-        "⌥⌦",
-        "alt",
-        "delete",
-        if cfg!(target_os = "macos") {
-            "alt-delete"
-        } else {
-            ""
-        },
-    ),
-    (
-        "Text Editing > Delete to Beginning of Line",
-        "⌘⌫",
-        "command",
-        "backspace",
-        if cfg!(target_os = "macos") {
-            "cmd-backspace"
-        } else {
-            ""
-        },
-    ),
+    ("Text Editing > Delete Word Backward", "", "", "", ""),
+    ("Text Editing > Delete Word Forward", "", "", "", ""),
+    ("Text Editing > Delete to Beginning of Line", "", "", "", ""),
     ("Text Editing > Delete to End of Line", "", "", "", ""),
     (
         "Text Editing > Delete to Beginning of Paragraph",
@@ -480,40 +393,7 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
             ""
         },
     ),
-    // -- scrolling ------------------------------------------------------
-    ("Text Editing > Scroll Line Up", "", "", "", ""),
-    ("Text Editing > Scroll Line Down", "", "", "", ""),
-    (
-        "Text Editing > Scroll Page Up",
-        "⌃↑",
-        "control",
-        "up",
-        if cfg!(target_os = "macos") {
-            "ctrl-up"
-        } else {
-            ""
-        },
-    ),
-    (
-        "Text Editing > Scroll Page Down",
-        "⌃↓",
-        "control",
-        "down",
-        if cfg!(target_os = "macos") {
-            "ctrl-down"
-        } else {
-            ""
-        },
-    ),
-    (
-        "Text Editing > Scroll to Beginning of Document",
-        "",
-        "",
-        "",
-        "",
-    ),
-    ("Text Editing > Scroll to End of Document", "", "", "", ""),
-    // -- editing --------------------------------------------------------
+    // -- editing ---------------------------------------------------
     (
         "Text Editing > Transpose",
         "⌃T",
@@ -525,6 +405,30 @@ pub const TEXT_SHORTCUTS: &[(&str, &str, &str, &str, &str)] = &[
             ""
         },
     ),
+    (
+        "Text Editing > Yank",
+        "⌃Y",
+        "control",
+        "y",
+        if cfg!(target_os = "macos") {
+            "ctrl-y"
+        } else {
+            ""
+        },
+    ),
+    // -- scrolling -------------------------------------------------
+    ("Text Editing > Scroll Line Up", "", "", "", ""),
+    ("Text Editing > Scroll Line Down", "", "", "", ""),
+    ("Text Editing > Scroll Page Up", "", "", "", ""),
+    ("Text Editing > Scroll Page Down", "", "", "", ""),
+    (
+        "Text Editing > Scroll to Beginning of Document",
+        "",
+        "",
+        "",
+        "",
+    ),
+    ("Text Editing > Scroll to End of Document", "", "", "", ""),
 ];
 
 /// One text-editing command: its leaf name, the framework action that carries
@@ -585,6 +489,7 @@ pub enum TextAction {
     DeleteToNextWordEnd,
     DeleteToBeginningOfLine,
     DeleteToEndOfLine,
+    DeleteToBeginningOfParagraph,
     ScrollLineUp,
     ScrollLineDown,
     ScrollPageUp,
@@ -592,6 +497,15 @@ pub enum TextAction {
     ScrollToBeginningOfDocument,
     ScrollToEndOfDocument,
     Transpose,
+    MoveToBeginningOfParagraph,
+    MoveToEndOfParagraph,
+    SelectToBeginningOfParagraph,
+    SelectToEndOfParagraph,
+    SelectParagraphBackward,
+    SelectParagraphForward,
+    SelectPageUp,
+    SelectPageDown,
+    Yank,
 }
 
 impl TextAction {
@@ -636,6 +550,9 @@ impl TextAction {
                 KeyBinding::new(keystroke, input::DeleteToBeginningOfLine, None)
             }
             Self::DeleteToEndOfLine => KeyBinding::new(keystroke, input::DeleteToEndOfLine, None),
+            Self::DeleteToBeginningOfParagraph => {
+                KeyBinding::new(keystroke, input::DeleteToBeginningOfParagraph, None)
+            }
             Self::ScrollLineUp => {
                 KeyBinding::new(keystroke, crate::actions::text::ScrollLineUp, None)
             }
@@ -657,6 +574,27 @@ impl TextAction {
                 KeyBinding::new(keystroke, crate::actions::text::ScrollToEndOfDocument, None)
             }
             Self::Transpose => KeyBinding::new(keystroke, crate::actions::text::Transpose, None),
+            Self::MoveToBeginningOfParagraph => {
+                KeyBinding::new(keystroke, input::MoveToBeginningOfParagraph, None)
+            }
+            Self::MoveToEndOfParagraph => {
+                KeyBinding::new(keystroke, input::MoveToEndOfParagraph, None)
+            }
+            Self::SelectToBeginningOfParagraph => {
+                KeyBinding::new(keystroke, input::SelectToBeginningOfParagraph, None)
+            }
+            Self::SelectToEndOfParagraph => {
+                KeyBinding::new(keystroke, input::SelectToEndOfParagraph, None)
+            }
+            Self::SelectParagraphBackward => {
+                KeyBinding::new(keystroke, input::SelectParagraphBackward, None)
+            }
+            Self::SelectParagraphForward => {
+                KeyBinding::new(keystroke, input::SelectParagraphForward, None)
+            }
+            Self::SelectPageUp => KeyBinding::new(keystroke, input::SelectPageUp, None),
+            Self::SelectPageDown => KeyBinding::new(keystroke, input::SelectPageDown, None),
+            Self::Yank => KeyBinding::new(keystroke, input::Yank, None),
         }
     }
 
@@ -689,6 +627,7 @@ impl TextAction {
             Self::DeleteToNextWordEnd => Box::new(input::DeleteToNextWordEnd),
             Self::DeleteToBeginningOfLine => Box::new(input::DeleteToBeginningOfLine),
             Self::DeleteToEndOfLine => Box::new(input::DeleteToEndOfLine),
+            Self::DeleteToBeginningOfParagraph => Box::new(input::DeleteToBeginningOfParagraph),
             Self::ScrollLineUp => Box::new(crate::actions::text::ScrollLineUp),
             Self::ScrollLineDown => Box::new(crate::actions::text::ScrollLineDown),
             Self::ScrollPageUp => Box::new(crate::actions::text::ScrollPageUp),
@@ -698,6 +637,15 @@ impl TextAction {
             }
             Self::ScrollToEndOfDocument => Box::new(crate::actions::text::ScrollToEndOfDocument),
             Self::Transpose => Box::new(crate::actions::text::Transpose),
+            Self::MoveToBeginningOfParagraph => Box::new(input::MoveToBeginningOfParagraph),
+            Self::MoveToEndOfParagraph => Box::new(input::MoveToEndOfParagraph),
+            Self::SelectToBeginningOfParagraph => Box::new(input::SelectToBeginningOfParagraph),
+            Self::SelectToEndOfParagraph => Box::new(input::SelectToEndOfParagraph),
+            Self::SelectParagraphBackward => Box::new(input::SelectParagraphBackward),
+            Self::SelectParagraphForward => Box::new(input::SelectParagraphForward),
+            Self::SelectPageUp => Box::new(input::SelectPageUp),
+            Self::SelectPageDown => Box::new(input::SelectPageDown),
+            Self::Yank => Box::new(input::Yank),
         }
     }
 }
@@ -737,52 +685,52 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
     TextBinding {
         command: "Move Word Left",
         action: TextAction::MoveToPreviousWord,
-        defaults: &["alt-left"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move Word Right",
         action: TextAction::MoveToNextWord,
-        defaults: &["alt-right"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move to Left End of Line",
         action: TextAction::MoveHome,
-        defaults: &["cmd-left"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move to Right End of Line",
         action: TextAction::MoveEnd,
-        defaults: &["cmd-right"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move to Beginning of Paragraph",
-        action: TextAction::MoveHome,
+        action: TextAction::MoveToBeginningOfParagraph,
         defaults: &["ctrl-a"],
     },
     TextBinding {
         command: "Move to End of Paragraph",
-        action: TextAction::MoveEnd,
+        action: TextAction::MoveToEndOfParagraph,
         defaults: &["ctrl-e"],
     },
     TextBinding {
         command: "Move Page Up",
         action: TextAction::MovePageUp,
-        defaults: &["alt-pageup"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move Page Down",
         action: TextAction::MovePageDown,
-        defaults: &["alt-pagedown"],
+        defaults: &["ctrl-v"],
     },
     TextBinding {
         command: "Move to Beginning of Document",
         action: TextAction::MoveToStart,
-        defaults: &["cmd-up"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move to End of Document",
         action: TextAction::MoveToEnd,
-        defaults: &["cmd-down"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move Forward Extending Selection",
@@ -797,12 +745,22 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
     TextBinding {
         command: "Move Left Extending Selection",
         action: TextAction::SelectLeft,
-        defaults: &["shift-left"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move Right Extending Selection",
         action: TextAction::SelectRight,
-        defaults: &["shift-right"],
+        defaults: &[],
+    },
+    TextBinding {
+        command: "Move Up Extending Selection",
+        action: TextAction::SelectUp,
+        defaults: &["ctrl-shift-p"],
+    },
+    TextBinding {
+        command: "Move Down Extending Selection",
+        action: TextAction::SelectDown,
+        defaults: &["ctrl-shift-n"],
     },
     TextBinding {
         command: "Move Word Forward Extending Selection",
@@ -817,67 +775,77 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
     TextBinding {
         command: "Move Word Left Extending Selection",
         action: TextAction::SelectToPreviousWordStart,
-        defaults: &["alt-shift-left"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move Word Right Extending Selection",
         action: TextAction::SelectToNextWordEnd,
-        defaults: &["alt-shift-right"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move to Left End of Line Extending Selection",
         action: TextAction::SelectToStartOfLine,
-        defaults: &["shift-cmd-left"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move to Right End of Line Extending Selection",
         action: TextAction::SelectToEndOfLine,
-        defaults: &["shift-cmd-right"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move to Beginning of Paragraph Extending Selection",
-        action: TextAction::SelectToStartOfLine,
+        action: TextAction::SelectToBeginningOfParagraph,
         defaults: &["ctrl-shift-a"],
     },
     TextBinding {
         command: "Move to End of Paragraph Extending Selection",
-        action: TextAction::SelectToEndOfLine,
+        action: TextAction::SelectToEndOfParagraph,
         defaults: &["ctrl-shift-e"],
     },
     TextBinding {
-        command: "Move Up Extending Selection",
-        action: TextAction::SelectUp,
-        defaults: &["shift-up"],
+        command: "Move Paragraph Backward Extending Selection",
+        action: TextAction::SelectParagraphBackward,
+        defaults: &[],
     },
     TextBinding {
-        command: "Move Down Extending Selection",
-        action: TextAction::SelectDown,
-        defaults: &["shift-down"],
+        command: "Move Paragraph Forward Extending Selection",
+        action: TextAction::SelectParagraphForward,
+        defaults: &[],
+    },
+    TextBinding {
+        command: "Move Page Up Extending Selection",
+        action: TextAction::SelectPageUp,
+        defaults: &[],
+    },
+    TextBinding {
+        command: "Move Page Down Extending Selection",
+        action: TextAction::SelectPageDown,
+        defaults: &["ctrl-shift-v"],
     },
     TextBinding {
         command: "Move to Beginning of Document Extending Selection",
         action: TextAction::SelectToStart,
-        defaults: &["shift-cmd-up"],
+        defaults: &[],
     },
     TextBinding {
         command: "Move to End of Document Extending Selection",
         action: TextAction::SelectToEnd,
-        defaults: &["shift-cmd-down"],
+        defaults: &[],
     },
     TextBinding {
         command: "Delete Word Backward",
         action: TextAction::DeleteToPreviousWordStart,
-        defaults: &["alt-backspace"],
+        defaults: &[],
     },
     TextBinding {
         command: "Delete Word Forward",
         action: TextAction::DeleteToNextWordEnd,
-        defaults: &["alt-delete"],
+        defaults: &[],
     },
     TextBinding {
         command: "Delete to Beginning of Line",
         action: TextAction::DeleteToBeginningOfLine,
-        defaults: &["cmd-backspace"],
+        defaults: &[],
     },
     TextBinding {
         command: "Delete to End of Line",
@@ -886,13 +854,23 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
     },
     TextBinding {
         command: "Delete to Beginning of Paragraph",
-        action: TextAction::DeleteToBeginningOfLine,
+        action: TextAction::DeleteToBeginningOfParagraph,
         defaults: &[],
     },
     TextBinding {
         command: "Delete to End of Paragraph",
         action: TextAction::DeleteToEndOfLine,
         defaults: &["ctrl-k"],
+    },
+    TextBinding {
+        command: "Transpose",
+        action: TextAction::Transpose,
+        defaults: &["ctrl-t"],
+    },
+    TextBinding {
+        command: "Yank",
+        action: TextAction::Yank,
+        defaults: &["ctrl-y"],
     },
     TextBinding {
         command: "Scroll Line Up",
@@ -907,12 +885,12 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
     TextBinding {
         command: "Scroll Page Up",
         action: TextAction::ScrollPageUp,
-        defaults: &["ctrl-up"],
+        defaults: &[],
     },
     TextBinding {
         command: "Scroll Page Down",
         action: TextAction::ScrollPageDown,
-        defaults: &["ctrl-down"],
+        defaults: &[],
     },
     TextBinding {
         command: "Scroll to Beginning of Document",
@@ -923,11 +901,6 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
         command: "Scroll to End of Document",
         action: TextAction::ScrollToEndOfDocument,
         defaults: &[],
-    },
-    TextBinding {
-        command: "Transpose",
-        action: TextAction::Transpose,
-        defaults: &["ctrl-t"],
     },
 ];
 

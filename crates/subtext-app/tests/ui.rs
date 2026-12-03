@@ -4960,3 +4960,89 @@ fn transpose_swaps_the_characters_around_the_caret(cx: &mut TestAppContext) {
     let text = cx.update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)));
     assert_eq!(text.as_deref(), Some("bac"), "⌃T swaps a and b");
 }
+
+/// ⌃A/⌃E are AppKit's *paragraph* commands (`moveToBeginningOfParagraph:` /
+/// `moveToEndOfParagraph:`), a different action from ⌘←/⌘→'s visual line.
+/// With one paragraph holding the caret they must reach its ends.
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn the_paragraph_commands_reach_the_paragraph_ends(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "paragraph", "aaa\nbbb");
+
+    let caret = |cx: &mut TestAppContext| -> Option<usize> {
+        cx.update(|cx| {
+            workspace.read_with(cx, |workspace, cx| {
+                workspace
+                    .active_editor()
+                    .map(|editor| editor.read(cx).selected_range().start)
+            })
+        })
+    };
+    let press = |cx: &mut TestAppContext, key: &str| {
+        cx.update_window(window, |_, window, cx| window.press(key, cx))
+            .expect("press");
+    };
+    let set_caret = |cx: &mut TestAppContext, offset: usize| {
+        cx.update_window(window, |_, _window, cx| {
+            workspace.update(cx, |workspace, cx| {
+                if let Some(editor) = workspace.active_editor().cloned() {
+                    editor.update(cx, |state, cx| state.set_selected_range(offset..offset, cx));
+                }
+            });
+        })
+        .expect("set caret");
+    };
+
+    // In the second paragraph: ⌃A goes to that paragraph's start (4), not to 0.
+    set_caret(cx, 6);
+    press(cx, "ctrl-a");
+    assert_eq!(caret(cx), Some(4), "⌃A stops at the paragraph start");
+    // ⌃E goes to its end (7), not to the document end.
+    set_caret(cx, 5);
+    press(cx, "ctrl-e");
+    assert_eq!(caret(cx), Some(7), "⌃E stops at the paragraph end");
+}
+
+/// ⌃K deletes to the end of the line *and* remembers what it removed; ⌃Y puts
+/// it back — AppKit's kill/yank pair, which CotEditor lists as text commands.
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn kill_then_yank_restores_the_killed_text(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "yank", "abc\ndef");
+
+    let text = |cx: &mut TestAppContext| -> Option<String> {
+        cx.update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)))
+    };
+    let caret = |cx: &mut TestAppContext| -> Option<usize> {
+        cx.update(|cx| {
+            workspace.read_with(cx, |workspace, cx| {
+                workspace
+                    .active_editor()
+                    .map(|editor| editor.read(cx).selected_range().start)
+            })
+        })
+    };
+    let press = |cx: &mut TestAppContext, key: &str| {
+        cx.update_window(window, |_, window, cx| window.press(key, cx))
+            .expect("press");
+    };
+
+    cx.update_window(window, |_, _window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            if let Some(editor) = workspace.active_editor().cloned() {
+                editor.update(cx, |state, cx| state.set_selected_range(1..1, cx));
+            }
+        });
+    })
+    .expect("set caret");
+
+    press(cx, "ctrl-k");
+    assert_eq!(text(cx).as_deref(), Some("a\ndef"), "⌃K kills to line end");
+    press(cx, "ctrl-y");
+    assert_eq!(
+        text(cx).as_deref(),
+        Some("abc\ndef"),
+        "⌃Y puts the killed text back"
+    );
+    assert_eq!(caret(cx), Some(3), "the caret follows the yanked text");
+}

@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.13] — 2026-12-03
+
+### 新增
+
+- **文本编辑命令 50/50 全部实现**（上游 `TextKeyBindingCommand` 全 50 条）：
+  补齐 *Move Paragraph Backward/Forward Extending Selection*、
+  *Move Page Up/Down Extending Selection*、*Delete to Beginning of Paragraph*、
+  *Yank*。默认键位逐条照抄上游 `shortcuts` 属性——上游大部分方向键命令
+  （*Move to Left/Right End of Line*、词选择、行选择、全部滚动命令等）**没有**
+  默认键，面板键列因此与上游一样留空；有默认键的是 ⌃F/B/P/N、⌃⌥F/B、⌃A/E、
+  ⌃V、⌃⇧F/B/P/N/V、⌃⌥⇧F/B、⌃⇧A/E、⌃K、⌃T、⌃Y。
+
+### 修复
+
+- **⌃A/⌃E 现在是段落（逻辑行）命令，⌘←/⌘→ 才是视觉行**：此前两者都映射到
+  `MoveHome`/`MoveEnd`，在软换行下 ⌃A 会先停在视觉行首——与 AppKit
+  `moveToBeginningOfParagraph:` 的语义不符。已在 gpui-base fork 加
+  `MoveToBeginningOfParagraph`/`MoveToEndOfParagraph` 及其选择变体、段落删除、
+  页选择，并把默认绑定按 AppKit 重新对齐（⌃A/⌃E 段落、⌃Y yank、⌥⇞/⌥⇟ 翻页）。
+- **⌃Y 取回上一次 kill 的文本**（AppKit kill/yank 语义）：⌃K、⌃U、
+  `deleteToBeginningOfParagraph` 会把删掉的文本存进 kill 缓冲，⌃Y 放回；
+  与剪贴板互不干扰。
+
+### 依赖
+
+- `gpui-base` 的 `[patch.crates-io]` 修订 `7d6aaa2d` → `96aadf0f`
+  （`jincaiw/gpui-kit` 分支 `feat/text-commands-paragraph-yank`）。
+
 ## [0.7.12] — 2026-12-03
 
 ### 新增
