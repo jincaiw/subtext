@@ -1355,10 +1355,9 @@ impl FindPanel {
 /// untitled pair (*Wrap search around*, *Search incrementally*), then the
 /// *Textual Search* and *Regular Expression Search* sections.
 ///
-/// Four switches whose behaviour SubText's engine cannot reproduce
-/// (strict equivalence, diacritics, width, TR#29 boundaries) are shown
-/// disabled with the reason in their tooltip, the way the settings panes
-/// handle unreachable toggles — none of them pretends to work.
+/// Textual searches support strict character matching, diacritic folding and
+/// width folding. Unicode TR#29 word-boundary matching remains disabled with
+/// its specific reason, rather than suggesting the regex engine supports it.
 fn advanced_find_options(workspace: &WeakEntity<Workspace>, cx: &App) -> gpui_kit::AnyElement {
     let Some(workspace_entity) = workspace.upgrade() else {
         return div().into_any_element();
@@ -1367,6 +1366,9 @@ fn advanced_find_options(workspace: &WeakEntity<Workspace>, cx: &App) -> gpui_ki
     let wrap = settings.find_wrap_around;
     let incremental = settings.find_searches_incrementally;
     let whole_word = settings.find_whole_word;
+    let strict = settings.find_distinguish_characters_strictly;
+    let ignore_diacritics = settings.find_ignore_diacritics;
+    let ignore_width = settings.find_ignore_width;
     let singleline = settings.find_regex_is_singleline;
     let multiline = settings.find_regex_is_multiline;
     let unescape = settings.find_regex_unescapes_replacement;
@@ -1424,22 +1426,33 @@ fn advanced_find_options(workspace: &WeakEntity<Workspace>, cx: &App) -> gpui_ki
                     weak.clone(),
                         |workspace, on| workspace.settings.find_whole_word = on,
                 ))
-                .child(disabled_toggle(
+                .child(advanced_toggle(
                     "find-adv-strict",
                     localization::t("Distinguish characters strictly"),
-                    localization::t(
-                        "The regex engine has no strict character-equivalence mode.",
-                    ),
+                    strict,
+                    localization::t("Exact character-by-character equivalence."),
+                    weak.clone(),
+                    |workspace, on| {
+                        workspace.settings.find_distinguish_characters_strictly = on
+                    },
                 ))
-                .child(disabled_toggle(
+                .child(advanced_toggle(
                     "find-adv-diacritics",
                     localization::t("Ignore diacritical marks"),
-                    localization::t("The regex engine cannot ignore diacritical marks."),
+                    ignore_diacritics,
+                    localization::t("Search ignores diacritical marks (for example, ö = o)."),
+                    weak.clone(),
+                    |workspace, on| workspace.settings.find_ignore_diacritics = on,
                 ))
-                .child(disabled_toggle(
+                .child(advanced_toggle(
                     "find-adv-width",
                     localization::t("Ignore width differences"),
-                    localization::t("The regex engine cannot ignore character width."),
+                    ignore_width,
+                    localization::t(
+                        "Search ignores width differences in character forms (for example, ａ = a).",
+                    ),
+                    weak.clone(),
+                    |workspace, on| workspace.settings.find_ignore_width = on,
                 )),
         )
         .child(
@@ -1511,14 +1524,15 @@ fn advanced_toggle(
             .update(cx, |workspace, cx| {
                 field(workspace, checked);
                 let _ = workspace.settings.save();
+                workspace.refresh_matches(cx);
                 cx.notify();
             })
             .ok();
     })
 }
 
-/// One of the four switches SubText's engine cannot reproduce: shown with the
-/// upstream default and disabled, the reason in its tooltip.
+/// One switch whose full behavior still depends on Unicode word-boundary
+/// rules this engine does not implement.
 fn disabled_toggle(id: &'static str, label: &'static str, tooltip: &'static str) -> Checkbox {
     Checkbox::new(id)
         .checked(false)

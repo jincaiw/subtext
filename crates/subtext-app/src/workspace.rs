@@ -7261,12 +7261,16 @@ impl Workspace {
             let viewport = f32::from(state.input_bounds().size.height) as f64;
             let page = (viewport - line).max(line);
             match kind {
-                ScrollKind::LineUp => state.scroll_by_y_f64(-line, cx),
-                ScrollKind::LineDown => state.scroll_by_y_f64(line, cx),
-                ScrollKind::PageUp => state.scroll_by_y_f64(-page, cx),
-                ScrollKind::PageDown => state.scroll_by_y_f64(page, cx),
+                // Editor scroll offsets are non-positive: moving down makes
+                // them more negative, while moving up moves them toward zero.
+                ScrollKind::LineUp => state.scroll_by_y_f64(line, cx),
+                ScrollKind::LineDown => state.scroll_by_y_f64(-line, cx),
+                ScrollKind::PageUp => state.scroll_by_y_f64(page, cx),
+                ScrollKind::PageDown => state.scroll_by_y_f64(-page, cx),
                 ScrollKind::ToBeginning => state.set_scroll_y_f64(0.0, cx),
-                ScrollKind::ToEnd => state.set_scroll_y_f64(f64::MAX, cx),
+                ScrollKind::ToEnd => {
+                    state.set_scroll_y_f64((viewport - state.content_height_f64()).min(0.0), cx);
+                }
             }
         });
         cx.notify();

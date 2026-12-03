@@ -1039,3 +1039,6 @@ Scroll Page Down	向下滚动一页
 Scroll to Beginning of Document	滚动到文档开头
 Scroll to End of Document	滚动到文档末尾
 Editing	编辑
+Exact character-by-character equivalence.	逐字符精确匹配。
+Search ignores diacritical marks (for example, ö = o).	查找时忽略变音符号（例如 ö = o）。
+Search ignores width differences in character forms (for example, ａ = a).	查找时忽略字符宽度差异（例如 ａ = a）。

@@ -1789,7 +1789,14 @@ fn full_kana_to_half(c: char) -> String {
     c.to_string()
 }
 
-/// Percent-encode the selection (RFC 3986 unreserved characters are kept).
+/// Percent-encode the selection, avoiding double-encoding.
+///
+/// CotEditor's `urlPercentEncoded` (7.2): a run of well-formed `%XX` escapes is
+/// decoded first and then re-encoded, so encoding an already-encoded string
+/// leaves it alone (`a%20b` stays `a%20b`) and `%41` becomes `A`; a run that
+/// does not decode to UTF-8 is kept verbatim (`%FF` stays `%FF`) while its
+/// surroundings are still encoded. Everything outside such runs is encoded
+/// byte by byte, keeping only the RFC 3986 unreserved characters.
 pub fn url_encode(text: &str, selection: &Range<usize>) -> Edit {
     let (start, end) = (
         selection.start.min(text.len()),
@@ -1800,15 +1807,7 @@ pub fn url_encode(text: &str, selection: &Range<usize>) -> Edit {
     if start == end {
         return Edit::unchanged(text.to_string(), selection.clone());
     }
-    let mut replaced = String::with_capacity((end - start) * 3);
-    for byte in &text.as_bytes()[start..end] {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                replaced.push(*byte as char);
-            }
-            _ => replaced.push_str(&format!("%{byte:02X}")),
-        }
-    }
+    let replaced = encode_url_str(&text[start..end]);
     let mut out = String::with_capacity(text.len() + replaced.len());
     out.push_str(&text[..start]);
     out.push_str(&replaced);
@@ -1819,7 +1818,89 @@ pub fn url_encode(text: &str, selection: &Range<usize>) -> Edit {
     }
 }
 
+/// Percent-encode every byte but the RFC 3986 unreserved characters.
+fn encode_url_allowed(segment: &str) -> String {
+    let mut out = String::with_capacity(segment.len());
+    for byte in segment.as_bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(*byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// The `[start, end)` byte ranges of `s` that are runs of `%XX` escapes.
+fn percent_escape_runs(s: &str) -> Vec<(usize, usize)> {
+    let bytes = s.as_bytes();
+    let hex = |b: u8| b.is_ascii_hexdigit();
+    let mut runs = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() && hex(bytes[i + 1]) && hex(bytes[i + 2]) {
+            let start = i;
+            let mut j = i;
+            while j + 2 < bytes.len() && bytes[j] == b'%' && hex(bytes[j + 1]) && hex(bytes[j + 2])
+            {
+                j += 3;
+            }
+            runs.push((start, j));
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    runs
+}
+
+/// Decode `%XX` escapes, or `None` when the result is not valid UTF-8.
+fn percent_decode(s: &str) -> Option<String> {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let hi = (bytes[i + 1] as char).to_digit(16)?;
+            let lo = (bytes[i + 2] as char).to_digit(16)?;
+            out.push((hi * 16 + lo) as u8);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// The body of [`url_encode`], on a bare string.
+fn encode_url_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut index = 0;
+    for (start, end) in percent_escape_runs(s) {
+        out.push_str(&encode_url_allowed(&s[index..start]));
+        let run = &s[start..end];
+        match percent_decode(run) {
+            Some(decoded) => out.push_str(&encode_url_allowed(&decoded)),
+            None => out.push_str(run),
+        }
+        index = end;
+    }
+    out.push_str(&encode_url_allowed(&s[index..]));
+    out
+}
+
 /// Decode percent-escapes in the selection.
+///
+/// CotEditor's `decodeURL` is `removingPercentEncoding ?? substring`, and
+/// Foundation answers `nil` for a string holding a percent sign that does not
+/// start a valid escape as well as for escapes that do not decode to UTF-8.
+/// Both cases therefore leave the selection exactly as it was, rather than
+/// replacing it with something lossy.
 pub fn url_decode(text: &str, selection: &Range<usize>) -> Edit {
     let (start, end) = (
         selection.start.min(text.len()),
@@ -1830,22 +1911,9 @@ pub fn url_decode(text: &str, selection: &Range<usize>) -> Edit {
     if start == end {
         return Edit::unchanged(text.to_string(), selection.clone());
     }
-    let bytes = &text.as_bytes()[start..end];
-    let mut decoded: Vec<u8> = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok();
-            if let Some(value) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                decoded.push(value);
-                i += 3;
-                continue;
-            }
-        }
-        decoded.push(bytes[i]);
-        i += 1;
-    }
-    let replaced = String::from_utf8_lossy(&decoded).into_owned();
+    let Some(replaced) = percent_decode(&text[start..end]) else {
+        return Edit::unchanged(text.to_string(), selection.clone());
+    };
     let mut out = String::with_capacity(text.len() + replaced.len());
     out.push_str(&text[..start]);
     out.push_str(&replaced);
@@ -3705,10 +3773,45 @@ mod tests {
     }
 
     #[test]
+    fn url_encode_matches_coteditor() {
+        // CotEditor 7.2's `StringURLEncodeTests.encode`, verbatim.
+        let enc = |text: &str| url_encode(text, &(0..text.len())).text;
+        assert_eq!(enc("a%20b%"), "a%20b%25");
+        assert_eq!(enc("100%"), "100%25");
+        assert_eq!(enc("a%20%2G"), "a%20%252G");
+        assert_eq!(enc("%41"), "A");
+        assert_eq!(enc("あ%20%"), "%E3%81%82%20%25");
+        assert_eq!(enc("AZaz09-._~ /"), "AZaz09-._~%20%2F");
+        assert!(enc("").is_empty());
+        // A lone percent sign is encoded even beside a valid escape.
+        assert_eq!(enc("%41 %"), "A%20%25");
+        // A valid multibyte sequence is not double-encoded.
+        assert_eq!(enc("%E3%81%82"), "%E3%81%82");
+        // An undecodable but hex-formed run is kept while the rest is encoded.
+        assert_eq!(enc("%FF test"), "%FF%20test");
+        assert_eq!(enc("50% off %FF x"), "50%25%20off%20%FF%20x");
+    }
+
+    #[test]
+    fn url_decode_leaves_undecodable_text_alone() {
+        let dec = |text: &str| url_decode(text, &(0..text.len())).text;
+        assert_eq!(dec("a%20b"), "a b");
+        assert_eq!(dec("%E3%81%82"), "あ");
+        // Invalid UTF-8 after decoding: the selection is returned unchanged,
+        // as `removingPercentEncoding ?? substring` does.
+        assert_eq!(dec("%FF"), "%FF");
+        // A percent sign that does not start an escape makes the whole decode
+        // impossible, so nothing is decoded — not even the valid part.
+        assert_eq!(dec("100%"), "100%");
+        assert_eq!(dec("a%20b 100%"), "a%20b 100%");
+        assert_eq!(dec("a%2"), "a%2");
+    }
+
+    #[test]
     fn url_encode_decode_round_trip() {
-        let text = "a b&c";
+        let text = "a b/c?d=あ";
         let encoded = url_encode(text, &(0..text.len()));
-        assert_eq!(encoded.text, "a%20b%26c");
+        assert_eq!(encoded.text, "a%20b%2Fc%3Fd%3D%E3%81%82");
         let decoded = url_decode(&encoded.text, &(0..encoded.text.len()));
         assert_eq!(decoded.text, text);
     }

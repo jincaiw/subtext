@@ -42,18 +42,22 @@ that no non-macOS writer reads, and a `return` inside a `#[cfg]` block — both 
 still builds the artifacts; CI is the gate.
 
 
-## Extra fork commit: word delimiters
+## Local gpui-base commits
 
-Beyond the five PRs, the fork branch carries one local commit the release pin
-includes:
+Beyond the five upstream PRs, the fork branch carries these SubText behavior
+commits, all included in the current pin:
 
 | Commit | Purpose |
 | --- | --- |
-| `96aadf0f` (`feat/text-commands-paragraph-yank`) | Paragraph (logical-line) move/select/delete actions, page selection, and AppKit's kill buffer + `Yank`; AppKit default chords for ⌃A/⌃E/⌃Y/⌥⇞⌥⇟ |
-| `7d6aaa2d` (`feat/word-word-delimiters`) | `previous_start_of_word_at` / `next_end_of_word_at` treat `.` `,` `:` as word delimiters, matching CotEditor's `EditorTextView.wordRange`; multi-cursor preserved because the boundary functions are shared |
+| `7d6aaa2d` (`feat/word-word-delimiters`) | Word boundaries also split on `.` `,` `:`; shared boundary functions preserve multi-cursor movement/selection/deletion |
+| `96aadf0f` (`feat/text-commands-paragraph-yank`) | Logical paragraph movement/selection/deletion, page selection, and AppKit kill buffer + `Yank` |
+| `9132a01b` | Add `DeleteToEndOfParagraph`, distinct from visual-line deletion and kill-aware |
+| `4e678b82` | `EditorState::toggle_selection` and un-dragged platform-modifier click adds/removes a cursor; preserves normal drag behavior |
+| `4f5572e1` | Restrict modifier behavior to Command on macOS / Control elsewhere; fix an ambiguous empty vector in a fork unit test |
 
-`Cargo.toml` now pins `gpui-base` to `96aadf0f`. When the word-delimiter change
-is ready to upstream, open it as a PR alongside the five above.
+`Cargo.toml` pins `gpui-base` to `4f5572e1`. These local behavior changes
+should be proposed upstream with their regression tests after the integration
+branch's five PRs are resolved.
 
 ## Switch-back plan
 

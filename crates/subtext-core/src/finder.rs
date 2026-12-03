@@ -6,6 +6,10 @@
 
 use std::ops::Range;
 
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
+use unicode_segmentation::UnicodeSegmentation;
+
 use regex::{Regex, RegexBuilder};
 
 use crate::textops::CommentDelimiters;
@@ -15,6 +19,14 @@ pub struct FindOptions {
     /// Treat the query as a regular expression.
     pub regex: bool,
     pub case_sensitive: bool,
+    /// Match canonically equivalent characters only when false. The default is
+    /// false, matching Foundation's ordinary textual search; true is CotEditor's
+    /// *Distinguish characters strictly*.
+    pub distinguish_characters_strictly: bool,
+    /// Ignore combining diacritical marks in textual queries.
+    pub ignore_diacritics: bool,
+    /// Treat East Asian full-width and half-width forms as equivalent.
+    pub ignore_width: bool,
     /// Match only at word boundaries. Ignored for regex queries, where the
     /// pattern is expected to spell out its own boundaries.
     pub whole_word: bool,
@@ -37,6 +49,9 @@ impl Default for FindOptions {
         Self {
             regex: false,
             case_sensitive: false,
+            distinguish_characters_strictly: false,
+            ignore_diacritics: false,
+            ignore_width: false,
             whole_word: false,
             wrap_around: true,
             escape_sequences: false,
@@ -49,10 +64,154 @@ impl Default for FindOptions {
     }
 }
 
+/// The text-only equivalences requested by CotEditor's textual-search options.
+#[derive(Debug, Clone, Copy)]
+struct SearchTransform {
+    distinguish_characters_strictly: bool,
+    ignore_diacritics: bool,
+    ignore_width: bool,
+}
+
+impl SearchTransform {
+    fn from_options(options: &FindOptions) -> Option<Self> {
+        (!options.regex
+            && (!options.distinguish_characters_strictly
+                || options.ignore_diacritics
+                || options.ignore_width))
+            .then_some(Self {
+                distinguish_characters_strictly: options.distinguish_characters_strictly,
+                ignore_diacritics: options.ignore_diacritics,
+                ignore_width: options.ignore_width,
+            })
+    }
+
+    fn apply(self, source: &str) -> String {
+        let width_folded = if self.ignore_width {
+            width_fold(source)
+        } else {
+            source.to_owned()
+        };
+        if self.ignore_diacritics || !self.distinguish_characters_strictly {
+            width_folded
+                .nfd()
+                .filter(|ch| !self.ignore_diacritics || !is_combining_mark(*ch))
+                .collect()
+        } else {
+            width_folded
+        }
+    }
+}
+
+/// Map regex byte ranges in a normalized string back to its source text.
+#[derive(Debug)]
+struct MappedText {
+    text: String,
+    segments: Vec<MappedSegment>,
+    source_len: usize,
+}
+
+#[derive(Debug)]
+struct MappedSegment {
+    output: Range<usize>,
+    source: Range<usize>,
+}
+
+impl MappedText {
+    fn new(source: &str, transform: SearchTransform) -> Self {
+        let mut text = String::with_capacity(source.len());
+        let mut segments = Vec::new();
+        for (source_start, grapheme) in source.grapheme_indices(true) {
+            let output_start = text.len();
+            text.push_str(&transform.apply(grapheme));
+            if text.len() > output_start {
+                segments.push(MappedSegment {
+                    output: output_start..text.len(),
+                    source: source_start..source_start + grapheme.len(),
+                });
+            }
+        }
+        Self {
+            text,
+            segments,
+            source_len: source.len(),
+        }
+    }
+
+    fn output_start_for_source(&self, offset: usize) -> usize {
+        self.segments
+            .iter()
+            .find(|segment| segment.source.end > offset)
+            .map_or(self.text.len(), |segment| segment.output.start)
+    }
+
+    fn output_end_for_source(&self, offset: usize) -> usize {
+        self.segments
+            .iter()
+            .rev()
+            .find(|segment| segment.source.start < offset)
+            .map_or(0, |segment| segment.output.end)
+    }
+
+    fn source_range_for_output(&self, range: Range<usize>) -> Range<usize> {
+        if range.is_empty() {
+            let offset = self
+                .segments
+                .iter()
+                .find(|segment| segment.output.end > range.start)
+                .map_or(self.source_len, |segment| segment.source.start);
+            return offset..offset;
+        }
+        let first = self
+            .segments
+            .iter()
+            .find(|segment| segment.output.end > range.start)
+            .expect("nonempty output range has a source segment");
+        let last = self
+            .segments
+            .iter()
+            .rev()
+            .find(|segment| segment.output.start < range.end)
+            .expect("nonempty output range has a source segment");
+        first.source.start..last.source.end
+    }
+}
+
+/// Normalize only East Asian width forms. NFKC is applied to the Unicode
+/// Halfwidth and Fullwidth Forms block plus ideographic space, avoiding the
+/// unrelated compatibility folds (ligatures, circled letters, superscripts)
+/// that a whole-string NFKC pass would introduce.
+fn width_fold(source: &str) -> String {
+    fn is_width_variant(ch: char) -> bool {
+        ch == '\u{3000}'
+            || ('\u{ff01}'..='\u{ff9f}').contains(&ch)
+            || ('\u{ffe0}'..='\u{ffe6}').contains(&ch)
+    }
+
+    let mut out = String::with_capacity(source.len());
+    let mut run = String::new();
+    for ch in source.chars() {
+        if is_width_variant(ch) {
+            run.push(ch);
+        } else {
+            if !run.is_empty() {
+                out.extend(run.nfkc());
+                run.clear();
+            }
+            out.push(ch);
+        }
+    }
+    if !run.is_empty() {
+        out.extend(run.nfkc());
+    }
+    out
+}
+
 /// A compiled search that can be reused across keystrokes.
 #[derive(Debug)]
 pub struct Searcher {
     regex: Regex,
+    /// Textual-only normalization, with result ranges mapped back to source.
+    transform: Option<SearchTransform>,
     /// The pattern was empty, so nothing can ever match.
     empty: bool,
 }
@@ -61,9 +220,11 @@ impl Searcher {
     /// Compile `query` under `options`. A malformed regex is reported as an
     /// error so the find bar can show it instead of silently matching nothing.
     pub fn new(query: &str, options: &FindOptions) -> Result<Self, regex::Error> {
+        let transform = SearchTransform::from_options(options);
         if query.is_empty() {
             return Ok(Self {
                 regex: Regex::new("").expect("empty pattern is valid"),
+                transform,
                 empty: true,
             });
         }
@@ -75,6 +236,16 @@ impl Searcher {
             } else {
                 query.to_string()
             };
+            if let Some(transform) = transform {
+                literal = transform.apply(&literal);
+            }
+            if literal.is_empty() {
+                return Ok(Self {
+                    regex: Regex::new("").expect("empty pattern is valid"),
+                    transform,
+                    empty: true,
+                });
+            }
             literal = regex::escape(&literal);
             if options.whole_word {
                 literal = format!(r"\b{literal}\b");
@@ -88,6 +259,7 @@ impl Searcher {
             .build()?;
         Ok(Self {
             regex,
+            transform,
             empty: false,
         })
     }
@@ -121,6 +293,41 @@ impl Searcher {
         if start >= end {
             return Vec::new();
         }
+
+        if let Some(transform) = self.transform {
+            let mapped = MappedText::new(text, transform);
+            let output_start = mapped.output_start_for_source(start);
+            let output_end = mapped.output_end_for_source(end);
+            if output_start >= output_end {
+                return Vec::new();
+            }
+            let mut results: Vec<Vec<Option<Range<usize>>>> = Vec::new();
+            for captures in self
+                .regex
+                .captures_iter(&mapped.text[output_start..output_end])
+            {
+                let groups: Vec<Option<Range<usize>>> = captures
+                    .iter()
+                    .map(|group| {
+                        group.map(|matched| {
+                            mapped.source_range_for_output(
+                                output_start + matched.start()..output_start + matched.end(),
+                            )
+                        })
+                    })
+                    .collect();
+                let start_range = groups[0].as_ref().expect("group 0 always participates");
+                if results
+                    .last()
+                    .is_some_and(|previous| previous[0].as_ref() == Some(start_range))
+                {
+                    continue;
+                }
+                results.push(groups);
+            }
+            return results;
+        }
+
         let haystack = &text[start..end];
         self.regex
             .captures_iter(haystack)
@@ -149,6 +356,14 @@ impl Searcher {
         let start = scope.start.min(text.len());
         let end = scope.end.min(text.len());
         let from = from.clamp(start, end);
+        if self.transform.is_some() {
+            let matches = self.find_all(text, scope);
+            return matches
+                .iter()
+                .find(|range| range.start >= from)
+                .cloned()
+                .or_else(|| wrap_around.then(|| matches.first().cloned()).flatten());
+        }
 
         if let Some(found) = self.regex.find_at(text, from)
             && found.start() >= from
@@ -172,6 +387,13 @@ impl Searcher {
     /// match after all, which can only happen if the text changed underneath.
     pub fn expand(&self, text: &str, range: &Range<usize>, replacement: &str) -> Option<String> {
         let slice = text.get(range.clone())?;
+        let transformed;
+        let slice = if let Some(transform) = self.transform {
+            transformed = MappedText::new(slice, transform);
+            transformed.text.as_str()
+        } else {
+            slice
+        };
         let captures = self.regex.captures(slice)?;
         let mut out = String::with_capacity(replacement.len());
         captures.expand(replacement, &mut out);
@@ -192,6 +414,15 @@ impl Searcher {
         let start = scope.start.min(text.len());
         let end = scope.end.min(text.len());
         let limit = from.clamp(start, end);
+        if self.transform.is_some() {
+            let matches = self.find_all(text, scope);
+            return matches
+                .iter()
+                .rev()
+                .find(|range| range.end <= limit)
+                .cloned()
+                .or_else(|| wrap_around.then(|| matches.last().cloned()).flatten());
+        }
 
         let mut best: Option<Range<usize>> = None;
         for found in self.regex.find_iter(&text[start..limit]) {
@@ -337,6 +568,73 @@ mod tests {
         let searcher = Searcher::new("hello", &options).unwrap();
         let text = "Hello world, hello there";
         assert_eq!(searcher.find_all(text, &(0..text.len())).len(), 1);
+    }
+
+    #[test]
+    fn ordinary_text_search_matches_canonically_equivalent_characters() {
+        let text = "café cafe\u{301}";
+        let searcher = Searcher::new("café", &FindOptions::default()).unwrap();
+        assert_eq!(
+            searcher.find_all(text, &(0..text.len())),
+            vec![0.."café".len(), "café ".len()..text.len()]
+        );
+
+        let strict = FindOptions {
+            distinguish_characters_strictly: true,
+            ..Default::default()
+        };
+        let strict_searcher = Searcher::new("café", &strict).unwrap();
+        assert_eq!(
+            strict_searcher.find_all(text, &(0..text.len())),
+            vec![0.."café".len()]
+        );
+    }
+
+    #[test]
+    fn textual_search_can_ignore_diacritics_and_width_and_maps_original_ranges() {
+        let diacritic_options = FindOptions {
+            ignore_diacritics: true,
+            ..Default::default()
+        };
+        let text = "café CAFE";
+        let searcher = Searcher::new("cafe", &diacritic_options).unwrap();
+        assert_eq!(
+            searcher.find_all(text, &(0..text.len())),
+            vec![0.."café".len(), "café ".len()..text.len()]
+        );
+
+        let width_options = FindOptions {
+            ignore_width: true,
+            ..Default::default()
+        };
+        let text = "ａｂｃ abc";
+        let searcher = Searcher::new("abc", &width_options).unwrap();
+        let first_end = "ａｂｃ".len();
+        let second_start = "ａｂｃ ".len();
+        assert_eq!(
+            searcher.find_all(text, &(0..text.len())),
+            vec![0..first_end, second_start..text.len()]
+        );
+        let (replaced, count) = replace_all(
+            text,
+            &searcher,
+            "X",
+            ReplacementSyntax::Literal,
+            &(0..text.len()),
+        );
+        assert_eq!((replaced.as_str(), count), ("X X", 2));
+    }
+
+    #[test]
+    fn textual_equivalence_options_do_not_change_regular_expressions() {
+        let options = FindOptions {
+            regex: true,
+            ignore_diacritics: true,
+            ignore_width: true,
+            ..Default::default()
+        };
+        let searcher = Searcher::new("cafe", &options).unwrap();
+        assert!(searcher.find_all("café", &(0.."café".len())).is_empty());
     }
 
     #[test]

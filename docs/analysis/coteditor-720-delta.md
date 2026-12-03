@@ -76,14 +76,14 @@
 | 远程编辑 rmate over SSH（Integration 面板，端口） | 7.2.0 | 可移植但重 | 未见 | 待评估 |
 | iCloud 设置副本（General，「Keep a copy in iCloud」） | 7.2.0 | macOS 专属 | — | 不移植 |
 | Shortcuts 面板：菜单命令快捷键可自定义、单项恢复默认、恢复全部、撤销 | 7.2.0 | 可移植 | ✅ 已实现（对话框输入 + 冲突校验；生成表新增 bindings_with_overrides） | ✅ |
-| Shortcuts：`文本编辑命令`（移动光标/删除等）也可自定义 | 7.2.0 | 可移植 | ✅ 已实现（0.7.7，0.7.9 补齐 25 条并修字移动）：`keymap::TEXT_BINDINGS` 对照上游 `TextKeyBindingCommand`，`text_editing_shortcuts` 设置 + Shortcuts 面板 Text Editing 区，契约同 `TextKeyBindingMap`（覆盖替换默认、空串停用、同默认不存、夺取者胜；与菜单默认共享键的豁免同 `hasDefaultShortcut`）。上游 50 条命令中框架动作集装不下的（transpose/yank/scroll 系列、line-end/paragraph 移动、deleteToBeginningOfParagraph、paragraph 选择对）如实缺席并注明。0.7.9 修：`Move Word Forward/Backward` 曾误映射到字符移动，已改为真正的词移动。0.7.10 补齐到 29 条；**0.7.12 补齐到 45 条，0.7.13 补齐到 50/50 条（全部）**（新增 line-end 移动、paragraph/page 选择、deleteToBeginningOfParagraph、transpose、6 条滚动，命令表移入独立手写模块 `text_commands.rs`，`keymap.rs` 恢复为纯生成物）（新增 Move Page Up/Down、Move to Beginning/End of Paragraph），并把选择命令的标签改成上游 7.2 的「… Extending Selection」（原写法「… and Modify Selection」与上游不一致），面板按上游的 Movement / Selection / Deletion 分类分组。面板列出全部 50 条命令，默认键位照抄上游 `shortcuts`（上游多数方向键命令无默认键，键列同样留空）。`.,:` 额外分隔符已在 0.7.11 于 gpui-base fork 里对齐（`7d6aaa2d`，移植上游 `nextWord` 裁剪；改边界函数故多光标同样生效），见 PLAN 缺口表 | ✅ |
+| Shortcuts：`文本编辑命令`（移动光标/删除等）也可自定义 | 7.2.0 | 可移植 | ✅ 已实现 50/50：`text_commands::TEXT_BINDINGS` 与上游 `TextKeyBindingCommand` 同名、同分类、同默认键（不设默认的仍为空）；设置覆盖/停用/恢复契约同 `TextKeyBindingMap`。命令移入独立手写 `text_commands.rs`，生成物 `keymap.rs` 保持可重生成。0.7.14 修正 *Delete to End of Paragraph* 映射到逻辑段落尾（此前误用视觉行尾） | ✅ |
 | 设置导入/导出从 File 菜单移到 General 面板 | 7.2.0 | 可移植 | ✅ 已实现：General 面板 Export…/Import… 用系统文件对话框导出/导入可移植 JSON | ✅ |
 | Donation 移到独立窗口 | 7.2.0 | — | 已有 DonationView | ✅ |
-| 行为：Ctrl-Opt-F/B 把 . , : 当词分隔；Delete 只删自动插入的括号；文件夹搜索 ^$ 逐行 | 7.2.0 | 可移植 | 待核 | 待做 |
+| 行为：Ctrl-Opt-F/B 把 `.` `,` `:` 当词分隔；段落尾删除跨软换行；Mac ⌘单击添加/移除插入点 | 7.2.0 | 可移植 | ✅ 词分隔符 0.7.11；段落尾删除 0.7.14 走 gpui-base `DeleteToEndOfParagraph`；⌘单击 0.7.14 走 gpui-base `toggle_selection`，二次单击移除插入点 | ✅ |
 | 匈牙利语本地化 | 7.2.0 | 可移植 | ✅ 0.7.8：新语言 Magyar（`hu.tsv`，471 条按上游目录对译；未覆盖的串落回英文） | ✅ |
 | 20 种语法的定义更新（性能/准确性） | 7.2.0 | 资源 | 已随 26 包同步 | ✅ |
 | 「Highlight instances of selected text」高亮所选文本的全部实例（含 Delay） | 既有 | 可移植 | ✅ 已实现行为：默认开、0.5s 延迟，独立装饰集合，不干扰查找/警告标记 | ✅ |
-| 「Link URLs in document」文档内 URL 链接 | 既有 | 可移植但重 | 仅有开关，行为未接 | 待做 |
+| 「Link URLs in document」文档内 URL 链接 | 既有 | 可移植但重 | ✅ `auto_link_detection` 开时，高亮器识别 URL，平台修饰键单击从光标处解析 URL 并打开；workspace 的 `index_for_mouse_position` 与 GPUI 编辑器链接点击接线 | ✅ |
 | 「Automatically trim trailing whitespace」保存时去行尾空白（含仅空白行） | 既有 | 可移植 | ✅ 已实现（保存时按设置清理） | ✅ |
 | Appearance「System/Light/Dark」外观选择 | 既有 | 可移植 | ✅ 已实现（组件主题模式；原生窗口外观仍随系统） | ✅ |
 | General「Reopen windows from last session」 | 既有 | 可移植 | ✅ 已实现（记录会话文件，启动时重开） | ✅ |

@@ -4,7 +4,7 @@
 >
 > 状态图例：**✅ 完整** · **🔁 等价实现** · **⚠️ 平台受限** · **⏳ 未实现**
 >
-> 对比基线：**CotEditor 7.2.0**（2026-11-21）。菜单栏/快捷键已逐项核对一致，主题与 26+ 个语法定义已同步 7.2.0；设置面板 9/9 齐备。逐项基线与待办见 [7.2.0 对比基线](analysis/coteditor-720-delta.md)。
+> 对比基线：**CotEditor 7.2.0 + `origin/main` 截至 `c57f1c3`（2026-12-01）**。菜单栏/快捷键与当前上游逐项核对；14 个主题与 241 个上游语法资源文件逐字节一致，另含 SRT/WebVTT 两种额外语法；设置面板 9/9 齐备。逐项基线与待办见 [7.2.0 对比基线](analysis/coteditor-720-delta.md)。
 
 ---
 
@@ -17,7 +17,7 @@
 | 命令项 | 168 | 170 | ✅ |
 | 快捷键 | 75 条 | 76 条 | ✅ 上游 75 条键位一致（storyboard 里三条 base64 键位在 §8.20 补上）；第 76 条是列编辑器的 ⌥⌘C |
 | 动作类型 | 155 个 `@objc` selector（storyboard 实测：170 个 `<action>` 元素、去重 155 个） | 178 个类型化动作（`actions.rs`：170 个单元动作 + 8 个带载荷的动作） | 🔁 拆分更细 |
-| 语法定义 | 70 个 `.cotsyntax` | 同一批文件 | ✅ 直接复用 |
+| 语法定义 | 70 个 `.cotsyntax` | 上游 70 个全部逐字节一致 + SRT/WebVTT 两种额外语法 | ✅ 直接复用
 | 语法着色 | `Highlighter` | ✅ 两条来源：47 个语法用 `Highlights.json` 的正则规则；**21 个用 tree-sitter 查询**（`queries/<Name>/highlights.scm`，全部生效；Shell Script 借用 `queries/Bash`，§22.64），Plain Text 与 Git Ignore 本来就没有颜色。颜色经 `highlight::project_theme` 投影进组件主题 —— 面板渲染的 `Editor` 每帧都从那里取样式，在编辑器状态上设的样式会被覆盖（§22.6）。内嵌语言（injections）已接：按各语法 `injections.scm` 叠加子语言高亮（HTML script/style、Makefile 配方、Rust 宏体），子语言颜色覆盖父语言 |
 | 主题 | 14 个 `.cottheme` | 同一批文件 | ✅ 直接复用 |
 | 代码行数 | 约 72,128（Swift） | 43,493（Rust，`find crates -name '*.rs'` 去掉生成的 `menu.rs` / `keymap.rs`；含生成的 `unicode_tables.rs`） | — |
@@ -76,9 +76,9 @@
 | 选择单词 | `select_word` | ✅ |
 | 选择段落 | `select_line` | ✅ |
 | 选择包围符号 | `select_enclosing_symbols` | ✅ |
-| Option 拖拽矩形选择 | `gpui-base` 的 `EditorState`：⌥ 按下定位列、拖动扩展成块，键入落在块内每一行的同一列 | ✅ 与上游 `EditorTextView` 的 `.option` 分支一致（⌥⇧ 同效）；UI 测试 `option_dragging_selects_a_block_and_typing_fills_it`。⌥ 单击加插入点由同一状态机提供。上游的 ⌘+单击切换插入点**未做**：引擎没有公开的“位置 → 文本偏移”接口，见文末缺口 |
-| 向上/下扩展列选择 | `select_column(true/false)` | ✅ 真多光标：`EditorState::add_selection` 在上一行 / 下一行的同一列加一个插入点，键入落在每一行。列号是**显示列**（制表符展开到 Tab 停靠点、东亚宽字符记 2 列），与画出来的一致；上游按**视觉行**（软换行后的行片段）取列，GPUI 没有公开的视觉行接口，这里按**逻辑行**走；未折行时两者一致，见 §22.54 |
-| 列编辑器（Notepad++ 风格） | — | ✅ 上游没有这个功能，按 Notepad++ 的 *Column Editor* 做：在选区覆盖的每一行的同一**显示列**插入同一段文本，或一段按起始值/增量递增的数字（十进制 / 十六进制 / 八进制 / 二进制，可选前导零）；短行先用空格补齐，所以插入结果本身排成一列。Tab 按 Tab 停靠点展开、东亚宽字符记 2 列，与光标画出来的列一致；CRLF 与 CR 换行原样保留。*Edit ▸ Select ▸ Column Editor…*（⌥⌘C），UI 测试 `the_column_editor_inserts_at_the_caret_column_down_every_selected_line`、`the_column_editor_answers_enter_and_escape`。入口在选区上，不是矩形选区内部：gpui-base 0.8.1 没有公开枚举多个选区的接口，见文末缺口 |
+| Option 拖拽矩形选择 / Command 单击多光标 | `gpui-base` 的 `EditorState`：⌥ 拖拽列选择；⌘ 单击新增或移除插入点 | ✅ 与上游 `EditorTextView` 的 Option 矩形选择和 `modifyInsertionPoint(at:)` 一致；上游用 Command，Windows/Linux 用 Control；UI 测试分别覆盖矩形选择与 `command_click_adds_an_insertion_point`，gpui-base 单测覆盖再次单击移除插入点。
+| 向上/下扩展列选择 | `select_column(true/false)` | ✅ 真多光标：`EditorState::add_selection` 在上一视觉行 / 下一视觉行的同一显示列加一个插入点，键入落在每一行。列号是**显示列**（制表符展开到 Tab 停靠点、东亚宽字符记 2 列），与画出来的一致；`VisualRows` 按软换行和折叠后的显示行取范围，见 §22.67 |
+| 列编辑器（Notepad++ 风格） | — | ✅ 上游没有这个功能，按 Notepad++ 的 *Column Editor* 做：在选区覆盖的每一行的同一**显示列**插入同一段文本，或一段按起始值/增量递增的数字（十进制 / 十六进制 / 八进制 / 二进制，可选前导零）；短行先用空格补齐，所以插入结果本身排成一列。Tab 按 Tab 停靠点展开、东亚宽字符记 2 列，与光标画出来的列一致；CRLF 与 CR 换行原样保留。*Edit ▸ Select ▸ Column Editor…*（⌥⌘C），UI 测试 `the_column_editor_inserts_at_the_caret_column_down_every_selected_line`、`the_column_editor_answers_enter_and_escape`。入口在选区上，不是矩形选区内部：gpui-base 0.11.0 可添加/切换光标，但未公开枚举完整多选区集合，见文末缺口 |
 | 按行拆分选区 | `split_selection_by_lines` | ✅ |
 | 菜单校验 | `menu_contract` | ✅ 命令覆盖由 `cargo test` 常设把关（生成表 → bridge 绑定 → dispatch 分支）。**按状态置灰**：七项跟着状态走 —— *Straighten Quotes*（空选区）、*Select Previous/Next Outline Item*（前后有没有条目）、*Toggle Comment / Inline Comment / Block Comment / Uncomment*（是否可编辑、语法有没有对应分隔符、选区里有没有可去掉的注释 —— `textops::can_uncomment` 复刻上游 `canUncomment(partly: true)`）。生成器把条件烘进条目，工作区用 `cx.observe(editor)` 跟踪并在翻转时重建菜单栏；大纲那两项读的是文档缓存的抽取结果（§22.46），注释四项读 `Syntax::comment_delimiters` 与当前选区所在的整行。*Toggle Comment* 的**标题**也跟着变：整段都注释掉时显示 *Uncomment*、否则 *Comment Out*，照上游 `validateUserInterfaceItem`（标题不看 `isEditable`，见 §22.62） |
 | 括号配对 | `flash_matching_bracket` | ✅ 光标紧跟括号时闪出配对那一个（`matching_symbol_pair` 按对计数嵌套，`()` `{}` `[]`），**每次光标移动都判**，与上游一致：`cx.observe(editor)` 的回调里做，先比选区（一次 range 比较，光标闪烁时不扫配对）再比配对（同一不影响重闪）。见 §22.15；可由 Edit 的 *Highlight braces* 关闭 |
@@ -194,7 +194,7 @@
 | 合并行 | `join_lines` | ✅ |
 | 转大写 / 小写 / 首字母大写 | `transform_case` | ✅ |
 | 全角 / 半角 / 全角罗马字 / 半角罗马字 | `transform_width` | ✅ 4 种 |
-| URL 编码 / 解码 | `url_encode` / `url_decode` | ✅ |
+| URL 编码 / 解码 | `url_encode` / `url_decode` | ✅ 与 CotEditor `urlPercentEncoded` 一致：合法 `%XX` 不二次编码、无效 UTF-8 转义保留；URL 解码遇无效 `%` 或非 UTF-8 整段保持原文（0.7.14，上游测试向量逐条对照） |
 | Unicode 规范化 | `normalize_unicode` | ✅ 经 Text ▸ Unicode Normalizations 菜单（5 项 + 分隔符 + 2 项），**七种全部可用**：四种 Unicode 形态、**NFKC Case-Fold**（case fold 表与 Default_Ignorable 由 Foundation 生成，§16）、两个 HFS+ 形态（按 Apple 的实测行为实现） |
 | 显示选区信息 | `inspect_selection` | ✅ 上游的 **popover**（锚在选中字符上方、点外面或 Escape 关、选区不是一个字符就不弹），内容按 `CharacterInspectorView` 重排：大字形 · 名字 · Code Point（含代理对与 deprecated 徽标）· Block（可切换 `Blocks.txt` 的名字）· Category · Version；多标量改成每个标量一个可折叠行。大字形是系统衬线体（macOS New York / Windows Georgia / 其它 DejaVu Serif） |
 | 高级计数 | `advanced_counter` | ✅ 上游的三件：**Start sheet**（三个空白复选框 + *Unit* / *Encoding* / *Normalization* 选项）→ **正文里的胶囊**（默认右上角，可用指针拖到任意位置——§13.7；有选区数选区，否则数整篇；随打字更新）→ 齿轮 **popover** 里的同一份选项面板；右键 *Copy* / *Stop Count*。算法照上游 `String.count(options:)`：忽略换行去 `\R`、忽略空白去 `[\t\p{Zs}]`、连续空白折成一个、规范化、再按字形簇 / 标量 / UTF-16 / 字节数。规范化菜单七项齐全（§16），胶囊可拖动（§13.7） |
@@ -211,7 +211,7 @@
 
 | 功能 | SubText 方法 | 状态 |
 | --- | --- | --- |
-| 查找 / 替换 | `show_find` | ✅ 上游的**独立浮动窗口**（标题 *Find & Replace*，520×190 居中）：两个 44pt 圆角字段、三个复选框（Regular Expression / Ignore Case / In Selection）、结果消息在**查找字段的尾随边缘**上（`1/4` 或 `4 matches`，字段为空时不画，旁边是清空按钮）、**`Find All` 的结果列表**（`[⌃]` + `Found N matches in "文件名."` + `Find text: 查询` + `Line`/`Matched Text` 两列表格，默认收起、打开时窗口长高 200 点；行可多选（⌘ 切换 / ⇧ 范围）、⌘C 复制选中行、`Line` 表头排序（`range.location` 键）、捕获组按上游 decompose 算法着色、只选一行时编辑器选区跟随；标准 Bigger/Smaller/Reset Font 与 Copy 在表格聚焦时作用于表格）、`[Find All ▾] [Replace All] … [Replace] [◀] [▶]`（Find All 是分体下拉：caret 菜单给 *Highlight All* 与 *Select All*——后者把每个匹配放进编辑器的多重选择）、正则速查 ？ 弹层、高级选项 ⋯ 弹层、Recent Searches / Recent Replacements 历史菜单、记住面板帧。**增量搜索**在停止输入 200 ms 后跑一遍、把光标移到匹配上并闪一下、并把**所有匹配涂成灰底**（面板关闭或清空查询时消失）。捕获着色不跟随系统强调色，见缺口表 |
+| 查找 / 替换 | `show_find` | ✅ 上游的**独立浮动窗口**（标题 *Find & Replace*，520×190 居中）：两个 44pt 圆角字段、三个复选框（Regular Expression / Ignore Case / In Selection）、结果消息在**查找字段的尾随边缘**上（`1/4` 或 `4 matches`，字段为空时不画，旁边是清空按钮）、**`Find All` 的结果列表**（`[⌃]` + `Found N matches in "文件名."` + `Find text: 查询` + `Line`/`Matched Text` 两列表格，默认收起、打开时窗口长高 200 点；行可多选（⌘ 切换 / ⇧ 范围）、⌘C 复制选中行、`Line` 表头排序（`range.location` 键）、捕获组按上游 decompose 算法着色、只选一行时编辑器选区跟随；标准 Bigger/Smaller/Reset Font 与 Copy 在表格聚焦时作用于表格）、`[Find All ▾] [Replace All] … [Replace] [◀] [▶]`（Find All 是分体下拉：caret 菜单给 *Highlight All* 与 *Select All*——后者把每个匹配放进编辑器的多重选择）、正则速查 ？ 弹层、高级选项 ⋯ 弹层（严格字符匹配、忽略变音符号、忽略全半角宽度均生效；仅 Unicode TR#29 词边界仍受限）、Recent Searches / Recent Replacements 历史菜单、记住面板帧。**增量搜索**在停止输入 200 ms 后跑一遍、把光标移到匹配上并闪一下、并把**所有匹配涂成灰底**（面板关闭或清空查询时消失）。捕获着色不跟随系统强调色，见缺口表 |
 | 替换 | `show_find(true)` | ✅ |
 | 查找下一个 / 上一个 | `find_step(±)` | ✅ 命中后编辑器选区移到该匹配，并在匹配上闪一下黄色标记（上游 `showFindIndicator`；标记分五档淡出，总时长 700 ms） |
 | 查找全部 | `find_all` | ✅ |
@@ -269,7 +269,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | 脚本扩展名快捷键 | `ScriptDescriptor` 解析扩展名 | `Shortcut::parse`（`Clean.@s.sh` → ⌘S） | ✅ |
 | 语法同名子菜单优先派键 | `applyShortcuts()` | `scripts::bindings(items, scope)` | ✅ |
 | 接口语言（General 面板） | 系统语言（AppleLanguages） | `Language` 枚举 + General 面板单选（简体中文/English/**Magyar**） | ✅（0.7.8 新增匈牙利语，471 条对译自上游目录；上游跟随系统无此行） |
-| 文本编辑命令快捷键（Shortcuts 面板） | `TextKeyBindingCommand` + `TextKeyBindingMap` | `text_commands::TEXT_BINDINGS`/`TEXT_SHORTCUTS`（独立手写模块，`keymap.rs` 仍为生成物）+ `text_editing_shortcuts` 设置；面板 Text Editing 区按 5 类分组；契约同上游（覆盖/停用/同默认不存/夺取者胜）。**50 条全部实现**（0.7.13）；默认键位照抄上游 `shortcuts` 属性（上游多数方向键命令无默认键）。⌃A/⌃E 为段落命令、⌘←/⌘→ 为视觉行，与 AppKit 一致；⌃K/⌃Y 为 kill/yank 对 |
+| 文本编辑命令快捷键（Shortcuts 面板） | `TextKeyBindingCommand` + `TextKeyBindingMap` | `text_commands::TEXT_BINDINGS`/`TEXT_SHORTCUTS`（独立手写模块，`keymap.rs` 仍为生成物）+ `text_editing_shortcuts` 设置；面板 Text Editing 区按 5 类分组；契约同上游（覆盖/停用/同默认不存/夺取者胜）。**50 条全部实现**（0.7.13）；默认键位逐条照抄上游 `shortcuts`（多数方向键命令无默认键）。⌃A/⌃E 段落、⌘←/⌘→ 视觉行、⌃K/⌃Y kill/yank；⌘单击加/删插入点；行尾/段落尾删除各自走对应逻辑位置；滚动命令不动光标 |
 | `%%%{CotEditorXInput=…}%%%` | `UnixScript.run()` | `Invocation::scan` | ✅ |
 | `%%%{CotEditorXOutput=…}%%%`（七种目标） | 同上 | `OutputType::range` + `apply_script_output` | ✅ |
 | AppleScript（`.applescript` / `.scpt` / `.scptd`） | `ScriptingFileType`，经 Apple event | macOS 交给 `osascript`；其他平台不进菜单 | 🔁 |
@@ -282,9 +282,9 @@ Windows / Linux 为 `config_directory()/Scripts`。
 
 ---
 
-## 11. 快捷键对照（72 条）
+## 11. 快捷键对照（76 条）
 
-全部 72 条与 CotEditor 一致。修饰键语义：
+CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编辑器 ⌥⌘C。修饰键语义：
 
 | CotEditor（Cocoa） | SubText（GPUI） | 显示 |
 | --- | --- | --- |

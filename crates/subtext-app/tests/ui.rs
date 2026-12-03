@@ -5046,3 +5046,277 @@ fn kill_then_yank_restores_the_killed_text(cx: &mut TestAppContext) {
     );
     assert_eq!(caret(cx), Some(3), "the caret follows the yanked text");
 }
+
+/// URL Encode/Decode are wired from the menu through `dispatch` to
+/// `textops::url_encode`/`url_decode`, and the encode matches CotEditor's
+/// no-double-encoding rule.
+#[gpui_kit::test]
+fn url_encode_and_decode_reach_the_selection(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "url", "a%20b x");
+
+    let select = |cx: &mut TestAppContext, range: std::ops::Range<usize>| {
+        cx.update_window(window, |_, _window, cx| {
+            workspace.update(cx, |workspace, cx| {
+                if let Some(editor) = workspace.active_editor().cloned() {
+                    editor.update(cx, |state, cx| state.set_selected_range(range.clone(), cx));
+                }
+            });
+        })
+        .expect("select");
+    };
+    let text = |cx: &mut TestAppContext| -> Option<String> {
+        cx.update(|cx| workspace.read_with(cx, |workspace, cx| workspace.active_text(cx)))
+    };
+
+    // "a%20b" is already encoded, so encoding it changes nothing.
+    select(cx, 0..5);
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            assert!(workspace.dispatch("EncodeUrl", window, cx));
+        });
+    })
+    .expect("dispatch EncodeUrl");
+    assert_eq!(text(cx).as_deref(), Some("a%20b x"));
+
+    // The trailing " x" encodes to "%20x".
+    select(cx, 5..7);
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            assert!(workspace.dispatch("EncodeUrl", window, cx));
+        });
+    })
+    .expect("dispatch EncodeUrl again");
+    assert_eq!(text(cx).as_deref(), Some("a%20b%20x"));
+
+    // And decoding the whole thing gives the original.
+    select(cx, 0..9);
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            assert!(workspace.dispatch("DecodeUrl", window, cx));
+        });
+    })
+    .expect("dispatch DecodeUrl");
+    assert_eq!(text(cx).as_deref(), Some("a b x"));
+}
+
+/// CotEditor's `deleteToEndOfParagraph:` reaches the logical line end even
+/// through soft wraps. This catches accidentally mapping it to `DeleteToEndOfLine`.
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn delete_to_end_of_paragraph_crosses_soft_wraps(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToEndOfParagraph;
+
+    let original = "word ".repeat(80);
+    let (window, workspace) = open_workspace_with_document_sized(
+        cx,
+        "paragraph-delete",
+        &original,
+        size(px(320.), px(600.)),
+    );
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            if let Some(editor) = workspace.active_editor().cloned() {
+                editor.update(cx, |state, cx| {
+                    state.set_soft_wrap(true, window, cx);
+                    state.set_selected_range(80..80, cx);
+                });
+            }
+        });
+        window.render_frame(cx);
+    })
+    .expect("enable wrap and set caret");
+
+    cx.dispatch_action(window, DeleteToEndOfParagraph);
+    cx.run_until_parked();
+
+    let actual = active_text(cx, &workspace).expect("document text");
+    assert_eq!(
+        actual,
+        original[..80],
+        "paragraph delete removes through the logical line end, past visual wraps"
+    );
+}
+
+/// Command-click adds an insertion point at the pointer while preserving the
+/// existing cursor, matching CotEditor's `modifyInsertionPoint(at:)`.
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn command_click_adds_an_insertion_point(cx: &mut TestAppContext) {
+    let original = "abcdefghij\nklmnopqrst";
+    let (window, workspace) = open_workspace_with_document(cx, "command-click", original);
+    let editor = workspace.read_with(cx, |workspace, _| {
+        workspace.active_editor().cloned().expect("active editor")
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| state.set_selected_range(0..0, cx));
+        window.render_frame(cx);
+    })
+    .expect("set initial caret");
+    let (position, offset) = cx.update(|cx| {
+        editor.read_with(cx, |state, _| {
+            let bounds = state.text_bounds().expect("editor text bounds");
+            let line_height = state.line_height().expect("editor line height");
+            let position = point(
+                bounds.origin.x + line_height * 3.0,
+                bounds.origin.y + line_height * 1.5,
+            );
+            (position, state.index_for_mouse_position(position).0)
+        })
+    });
+    assert!(offset > 0 && offset < original.len());
+
+    let command = Modifiers {
+        platform: true,
+        ..Modifiers::default()
+    };
+    cx.update_window(window, |_, window, cx| {
+        let _ = window.dispatch_event(
+            gpui_kit::PlatformInput::MouseDown(gpui_kit::MouseDownEvent {
+                position,
+                modifiers: command,
+                button: MouseButton::Left,
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+        let _ = window.dispatch_event(
+            gpui_kit::PlatformInput::MouseUp(gpui_kit::MouseUpEvent {
+                position,
+                modifiers: command,
+                button: MouseButton::Left,
+                click_count: 1,
+            }),
+            cx,
+        );
+        window.render_frame(cx);
+        window.input("X", cx);
+        window.render_frame(cx);
+    })
+    .expect("command-click and type");
+
+    let expected = format!("X{}X{}", &original[..offset], &original[offset..]);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some(expected.as_str())
+    );
+}
+
+/// CotEditor's scroll commands move the view in the documented direction and
+/// never move the insertion point.
+#[gpui_kit::test]
+fn text_scroll_commands_move_view_without_moving_caret(cx: &mut TestAppContext) {
+    let text = (0..120)
+        .map(|line| format!("line {line}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (window, workspace) = open_workspace_with_document(cx, "scroll-actions", &text);
+    let editor = workspace.read_with(cx, |workspace, _| {
+        workspace.active_editor().cloned().expect("active editor")
+    });
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx);
+            state.set_scroll_y_f64(-300.0, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("set initial state");
+
+    let view_state = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            editor.read_with(cx, |state, _| {
+                (state.scroll_y_f64(), state.selected_range().start)
+            })
+        })
+    };
+    let dispatch = |cx: &mut TestAppContext, name: &str| {
+        cx.update_window(window, |_, window, cx| {
+            workspace.update(cx, |workspace, cx| {
+                assert!(workspace.dispatch(name, window, cx), "{name} is handled");
+            });
+            window.render_frame(cx);
+        })
+        .expect("dispatch scroll command");
+    };
+
+    let (start, caret) = view_state(cx);
+    assert!(start < 0.0, "test must begin below the document top");
+
+    dispatch(cx, "ScrollLineUp");
+    let (line_up, after_line_up_caret) = view_state(cx);
+    assert!(line_up > start, "line up moves the offset toward zero");
+    assert_eq!(after_line_up_caret, caret);
+
+    dispatch(cx, "ScrollPageDown");
+    let (page_down, after_page_down_caret) = view_state(cx);
+    assert!(
+        page_down < line_up,
+        "page down moves deeper into the document"
+    );
+    assert_eq!(after_page_down_caret, caret);
+
+    dispatch(cx, "ScrollToEndOfDocument");
+    let (end, after_end_caret) = view_state(cx);
+    assert!(end < page_down, "scroll to end reaches the document bottom");
+    assert_eq!(after_end_caret, caret);
+
+    dispatch(cx, "ScrollToBeginningOfDocument");
+    let (beginning, after_beginning_caret) = view_state(cx);
+    assert_eq!(beginning, 0.0);
+    assert_eq!(after_beginning_caret, caret);
+}
+
+/// The textual-search equivalence options are live controls and persist their
+/// values into the searcher settings instead of appearing as disabled no-ops.
+#[gpui_kit::test]
+fn find_equivalence_options_update_the_search_settings(cx: &mut TestAppContext) {
+    let (document, workspace) = open_workspace_with_document(cx, "find-equivalence", "café cafe");
+    cx.update_window(document, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.show_find(false, window, cx));
+    })
+    .expect("open find panel");
+    cx.run_until_parked();
+    let panel = cx.update(|cx| {
+        cx.windows()
+            .into_iter()
+            .find(|handle| *handle != document)
+            .expect("find panel window")
+    });
+
+    cx.update_window(panel, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        window.click("find-advanced-trigger", cx);
+        window.render_frame(cx);
+        // The popover keeps its compact 9rem viewport, so scroll the options
+        // region to each control as a user would.
+        window.within("find-advanced").scroll(
+            "find-adv-whole-word",
+            gpui_kit::ScrollDelta::Lines(point(0., -2.)),
+            cx,
+        );
+        window.render_frame(cx);
+        window.click("find-adv-strict", cx);
+        window.within("find-advanced").scroll(
+            "find-adv-strict",
+            gpui_kit::ScrollDelta::Lines(point(0., -3.)),
+            cx,
+        );
+        window.render_frame(cx);
+        window.click("find-adv-diacritics", cx);
+        window.click("find-adv-width", cx);
+    })
+    .expect("toggle find equivalence options");
+    cx.run_until_parked();
+
+    let settings = workspace.read_with(cx, |workspace, _| workspace.settings.clone());
+    assert!(settings.find_distinguish_characters_strictly);
+    assert!(settings.find_ignore_diacritics);
+    assert!(settings.find_ignore_width);
+    assert_eq!(
+        settings.find_options().distinguish_characters_strictly,
+        settings.find_distinguish_characters_strictly
+    );
+}

@@ -6,6 +6,27 @@
 
 ---
 
+## [0.7.14] — 2026-12-03
+
+### 新增
+
+- **查找高级文本匹配选项生效**：严格区分字符、忽略变音符号、忽略全半角宽度；NFD/限定的 East Asian width fold 只用于文本查找，命中范围映射回原文 grapheme，替换范围保持准确。Unicode TR#29 词边界继续禁用。
+- **⌘单击添加/移除插入点**：保留现有光标，二次单击移除对应插入点；Windows/Linux 使用 Control 单击，拖动仍执行普通选择。
+
+### 修复
+
+- **URL 编码不再二次编码**：上游 7.2 的 `urlPercentEncoded` 会先把合法的
+  `%XX` 序列解码再重新编码，因此 `a%20b` 编码后仍是 `a%20b`、`%41` 变成 `A`、
+  `%E3%81%82` 保持原样；解不出 UTF-8 的合法序列（如 `%FF`）原样保留而周围照常
+  编码。SubText 此前对 `%` 一律编码（`a%20b` → `a%2520b`），现已对齐。
+- **URL 解码遇无效转义时整段不动**：上游是
+  `removingPercentEncoding ?? substring`，Foundation 对「`%` 后不是两位十六进制」
+  与「解出的字节不是 UTF-8」都返回 `nil`，因此整段保持原样。此前 SubText 会把
+  能解的部分解掉（`a%20b 100%` → `a b 100%`），现在与上游一致。
+- 用上游 `StringURLEncodeTests.encode` 的 11 条断言逐条钉住。
+- **Delete to End of Paragraph 不再误删到视觉行尾**：新增 gpui-base `DeleteToEndOfParagraph`，跨软换行删除到逻辑段落尾并写入 kill buffer；⌃K 对应上游的段落尾删除。
+- **滚动命令方向与编辑器负向滚动偏移一致**：Scroll Up 向 0、Scroll Down 更负，Scroll to End 到达文档底部；均不移动光标。
+
 ## [0.7.13] — 2026-12-03
 
 ### 新增

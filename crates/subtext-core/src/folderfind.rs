@@ -110,6 +110,9 @@ impl Query {
         let options = FindOptions {
             regex: self.mode.uses_regular_expression,
             case_sensitive: !self.mode.ignores_case,
+            distinguish_characters_strictly: false,
+            ignore_diacritics: false,
+            ignore_width: false,
             whole_word: false,
             wrap_around: false,
             escape_sequences: false,

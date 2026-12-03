@@ -58,7 +58,7 @@
 | --- | --- | --- |
 | 动作词表 | `actions.rs`，182 个类型化动作（10 个命名空间） | ✅ |
 | 菜单生成 | `tools/generate_menu.py` → `menu.rs` | ✅ |
-| 快捷键生成 | 同生成器 → `keymap.rs`（72 条 + 72 行显示表） | ✅ |
+| 快捷键生成 | 同生成器 → `keymap.rs`（76 条 + 76 行显示表） | ✅ |
 | 运行时接线 | `bridge.rs`，动作 → 命令名的单点映射 | ✅ |
 | 主窗口 | `workspace.rs`（标签栏、编辑器、侧栏、检查器、状态栏） | ✅ |
 | 高亮接入 | `highlighter.rs`，`.cotsyntax` 规则接到 GPUI 的 `InputHighlighter` | ✅ |
@@ -235,7 +235,7 @@ v0.1.0 的设置窗口是**照猜测写的**：上游有 9 个面板，SubText �
 | 8.24 | 结果表多选、高亮与标准字号命令 | DataTable 实体归 `FindPanel`（唯一有 `Context<TableState<_>>` 的地方），delegate 无状态地 live-read Workspace：行、选择集（match range 为稳定身份）、显示序都只有 Workspace 一份。修饰键选择在 cell `on_mouse_down` 读 `MouseDownEvent.modifiers`（组件在行点击处 stop_propagation，外层拿不到）；重叠捕获组按「最细参与组赢」逐字节归属（上游 addAttribute 后写覆盖）；⌘C 与 Copy 菜单、Bigger/Smaller/ResetFont 按 `find_results_focused` 先于编辑器 fallback 分流；Line 列可排序（`range.location` 键），排序原地重排 `find.results` 保持单一显示序。捕获序列基色实测 `controlAccentColor`（genericRGB HSB 0.6085/0.9591/0.9984）α0.4 色相均分 | 完成 |
 | 8.25 | 查找面板的历史菜单与替换结果消息 | 上游 `HistoryMenu`：两个字段左上角各一个 icon-only 菜单（放大镜 / 铅笔），读 `UserDefaults` 的 `findHistory` / `replaceHistory`（上限 20、去重后追加尾部、空串不记）；条目 >64 字符显示截断，点击只填字段不触发搜索；尾部 *Clear Recent …* 空历史时禁用。**文字内边距是关键**：上游 `FindPanelTextClipView` 写明 `leadingPadding = 32 // for history button`、`trailingPadding = 24 // for clear button`，SubText 用 `pl(32)/pr(24)` 还原。替换动作（Replace / Replace All）同时记两个历史并在替换字段尾随边缘显示 `"N replaced"`，替换文本一变即清（`onChange(of: replacementString)`）。数据在 `Settings.find_history` / `replace_history` + `FindState.replace_result`，规则抽纯函数 `append_unique_history` | 完成 |
 | 8.26 | 正则速查弹层 | 上游 `RegularExpressionReferenceView` 的五组定义（Characters 9 / Anchors 3 / Quantifiers 7 / Extended Groups 2 / Back Reference 1）逐条照搬为数据常量，两列布局 + 1px 分隔线 + ICU 外链说明（`base::Link`，外链用 Link 是设计规范的分界）。触发是选项行 *Regular Expression* 右侧的 ？ 按钮（组件 Popover 非受控：自带点击切换与点外关闭）。**形态差异**：上游是可拖出窗口的 `detachablePopover`，GPUI overlay 无法离开窗口 —— 弹层限高 9rem（窗口最小 150pt 内必完整）内容滚动，缺口表记账。上游尾部的 HelpLink（本地帮助锚点 `about_regex`）省略，SubText 无帮助系统 | 完成 |
-| 8.26b | 高级选项弹层 | 上游 `FindSettingsView` 的三节 10 开关照搬为 ？ 按钮旁的 ⋯ 弹层（`circle-ellipsis` 图标）：无标题节（Wrap search around / Search incrementally）、*Textual Search*（Match only whole words + 三个 SubText 无法兑现的）、*Regular Expression Search*（Dot matches line separators / Anchors match lines / Unescape replacement text + TR#29 边界）。**真实兑现 6 条**：wrap（已有）、incremental（新：find_query 订阅 `InputEvent::Change` → `incremental_search`，按上游 `shouldSearchIncrementally` 门控、不触碰 Find All 表；搜索重构出 `run_search` 共享）、whole word（已有）、singleline/multiline（`FindOptions` 新字段接 `RegexBuilder`，multiline 不再恒开）、unescape replacement（替换前对正则替换文本跑 `unescape`，消息记录原始输入）。**禁用 4 条**（strict equivalence / diacritics / width / TR#29）：引擎无此能力，开关照列、禁用 + tooltip 说明。`Incremental` 的一个上游细节被照搬：Find All 表不受增量搜索影响 | 完成 |
+| 8.26b | 高级选项弹层 | 上游 `FindSettingsView` 的三节 10 开关照搬为 ？ 按钮旁的 ⋯ 弹层（`circle-ellipsis` 图标）：无标题节（Wrap search around / Search incrementally）、*Textual Search*（Match only whole words / Strict character equivalence / Ignore diacritic marks / Ignore width）、*Regular Expression Search*（Dot matches line separators / Anchors match lines / Unicode word boundaries / Unescape replacement text）。**9 条真实生效**：wrap、incremental、whole word、strict canonical equivalence、diacritic folding、width folding、singleline/multiline、unescape replacement。三种文本匹配用 NFD 与限定的 East Asian width fold 搜索，并把匹配 byte range 映射回原文 grapheme range；替换仍准确落在原文。仅 TR#29 Unicode word boundaries 仍禁用并说明原因。增量搜索不触碰 Find All 表 | 完成 |
 
 **非目标（v0.2 仍不做）**：打印、AppleScript（`Help ▸ AppleScript Dictionary`，
 即让别的应用驱动 CotEditor 的 scripting dictionary）、书写方向 RTL、工具栏自定义。
@@ -5130,7 +5130,7 @@ SubText 的 `crates/subtext-app/src/find_panel.rs` 有同样的错位：
 | `Script` 菜单的四处偏差 | 无修饰键行为（上游 Option 打开 / Option+Shift 显示，GPUI 菜单项不带修饰键状态，点击恒为运行）；无 tooltip（上游的 `"Option-click to open script in editor."`）；`tell application "CotEditor"` 无处可去（SubText 不暴露 scripting dictionary）；事件脚本（`CotEditorHandlers` 的 `documentOpened` / `documentSaved`）未实现。目录变化由 2 秒轮询代替 `NSFilePresenter`。详见 §8.9d。 |
 | 捕获组着色不跟随系统强调色 | 上游 `textHighlighterColor` = 系统强调色（WFColorCode `NSColor.accent`）α0.4，用户改系统强调色时结果表与编辑器高亮一起变。GPUI 不暴露 macOS 系统强调色，SubText 固定用实测的默认强调蓝（§8.24），自定义强调色的用户会看到固定蓝。 |
 | 正则速查弹层在窗口内限高滚动 | 上游的 `detachablePopover` 可以拖出窗口自由悬浮，内容完整展开；GPUI 的 overlay 无法离开窗口，弹层限高 9rem 内容滚动（§8.26）。上游尾部还有指向本地帮助的 HelpLink（`about_regex` 锚点），SubText 没有帮助系统，省略。 |
-| 高级选项的四个开关在 SubText 里是禁用的 | 上游 *Distinguish characters strictly* / *Ignore diacritical marks* / *Ignore width differences* / *Use Unicode word boundaries*（TR#29）需要 ICU 的对应能力，regex 引擎没有；开关照列、禁用 + tooltip 说明（§8.26b）。 |
+| 高级选项的四个开关在 SubText 里是禁用的 | ~~strict/diacritics/width/TR#29 全部禁用~~ **0.7.14：strict character equivalence、diacritic folding、East Asian width folding 已实现**，按原文 grapheme range 映射命中与替换；仅 *Use Unicode word boundaries* 的 TR#29 规则仍禁用，regex 的 `\\b` 不等价于 TR#29。见 §8.26b。 |
 | 历史菜单的截断条目没有完整文本的 tooltip | 上游给每条历史加了 `.help(string)`，光标停留显示全文；`PopupMenuItem` 没有 tooltip 能力，截断条目只能显示前 64 字符。历史本身已完整存储（§8.25）。 |
 | 补全的候选列表没有虚拟化 | 上游是 AppKit 的弹出列表（本身虚拟化）。SubText 用一列普通行放进 `max_h` + 滚动。**§11.9 试过 `uniform_list` 并回退**：它按首个条目的测量高度布局，在弹窗里量到的是内边距高度（4px、内容高 0），行会重叠；显式行高与自然测量两版都一样。共享前缀的词数通常很小，暂不值得改造。 |
 | 高级计数的胶囊没有 macOS 26 的玻璃效果 | 上游 `.glassEffect(in: .capsule)`。用主题的 `popover` 底色 + 描边 + 阴影，读起来是同一颗胶囊。 |

@@ -55,14 +55,13 @@ use gpui_kit::base::input;
 /// upstream. The labels are upstream 7.2's too: the selection commands are
 /// "… Extending Selection", not the older "… and Modify Selection".
 ///
-/// Two groups needed a framework action of their own, added to the gpui-base
-/// fork (`96aadf0f`, branch `feat/text-commands-paragraph-yank`) and pinned in
-/// the workspace `Cargo.toml`:
+/// Framework actions added to the gpui-base fork (commits `96aadf0f` and
+/// `9132a01b` on `feat/text-commands-paragraph-yank`, current pin `4f5572e1`):
 ///
 /// * the **paragraph** commands, which AppKit keeps distinct from the visual
 ///   line — ⌃A/⌃E reach the logical line's ends while ⌘←/⌘→ walk the wrapped
 ///   rows — plus their Extending-Selection variants and
-///   `deleteToBeginningOfParagraph`;
+///   `deleteToBeginningOfParagraph` and `deleteToEndOfParagraph` (both kill-aware);
 /// * **page** selection, and AppKit's kill/yank pair: ⌃K (and ⌃U, and the
 ///   paragraph delete) store what they removed in a kill buffer that ⌃Y puts
 ///   back. The kill buffer is not the clipboard, so yank never disturbs what
@@ -490,6 +489,7 @@ pub enum TextAction {
     DeleteToBeginningOfLine,
     DeleteToEndOfLine,
     DeleteToBeginningOfParagraph,
+    DeleteToEndOfParagraph,
     ScrollLineUp,
     ScrollLineDown,
     ScrollPageUp,
@@ -552,6 +552,9 @@ impl TextAction {
             Self::DeleteToEndOfLine => KeyBinding::new(keystroke, input::DeleteToEndOfLine, None),
             Self::DeleteToBeginningOfParagraph => {
                 KeyBinding::new(keystroke, input::DeleteToBeginningOfParagraph, None)
+            }
+            Self::DeleteToEndOfParagraph => {
+                KeyBinding::new(keystroke, input::DeleteToEndOfParagraph, None)
             }
             Self::ScrollLineUp => {
                 KeyBinding::new(keystroke, crate::actions::text::ScrollLineUp, None)
@@ -628,6 +631,7 @@ impl TextAction {
             Self::DeleteToBeginningOfLine => Box::new(input::DeleteToBeginningOfLine),
             Self::DeleteToEndOfLine => Box::new(input::DeleteToEndOfLine),
             Self::DeleteToBeginningOfParagraph => Box::new(input::DeleteToBeginningOfParagraph),
+            Self::DeleteToEndOfParagraph => Box::new(input::DeleteToEndOfParagraph),
             Self::ScrollLineUp => Box::new(crate::actions::text::ScrollLineUp),
             Self::ScrollLineDown => Box::new(crate::actions::text::ScrollLineDown),
             Self::ScrollPageUp => Box::new(crate::actions::text::ScrollPageUp),
@@ -859,7 +863,7 @@ pub const TEXT_BINDINGS: &[TextBinding] = &[
     },
     TextBinding {
         command: "Delete to End of Paragraph",
-        action: TextAction::DeleteToEndOfLine,
+        action: TextAction::DeleteToEndOfParagraph,
         defaults: &["ctrl-k"],
     },
     TextBinding {

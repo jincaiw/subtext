@@ -810,6 +810,9 @@ pub struct Settings {
     pub find_escape_sequences: bool,
     pub find_regex: bool,
     pub find_case_sensitive: bool,
+    pub find_distinguish_characters_strictly: bool,
+    pub find_ignore_diacritics: bool,
+    pub find_ignore_width: bool,
     pub find_whole_word: bool,
     /// Search only inside the selection — upstream's *In Selection*.
     ///
@@ -1027,6 +1030,9 @@ impl Default for Settings {
             find_escape_sequences: false,
             find_regex: false,
             find_case_sensitive: false,
+            find_distinguish_characters_strictly: false,
+            find_ignore_diacritics: false,
+            find_ignore_width: false,
             find_whole_word: false,
             find_in_selection: false,
             find_result_font_size: DEFAULT_FIND_RESULT_FONT_SIZE,
@@ -1305,6 +1311,9 @@ impl Settings {
         subtext_core::FindOptions {
             regex: self.find_regex,
             case_sensitive: self.find_case_sensitive,
+            distinguish_characters_strictly: self.find_distinguish_characters_strictly,
+            ignore_diacritics: self.find_ignore_diacritics,
+            ignore_width: self.find_ignore_width,
             whole_word: self.find_whole_word,
             wrap_around: self.find_wrap_around,
             escape_sequences: self.find_escape_sequences,
