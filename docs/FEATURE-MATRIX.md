@@ -95,7 +95,6 @@
 | 语法检查 | ⚠️ |
 | 自动拼写纠正 | ⚠️ |
 | 智能引号 / 破折号 / 双空格句号 | ✅ gpui-base 输入层实现：只在交互键入时转换，粘贴、IME 与程序化写入保持原样；引号按上下文配成弯引号对，破折号按 AppKit 规则区分 em/en dash |
-| 文本替换 | ⚠️ 上游用系统「文本替换」词典（系统设置 ▸ 键盘 ▸ 文本），GPUI 无此数据源 |
 | 智能插入删除 | ✅ gpui-base 输入层实现：按词粒度复制带智能粘贴标记，粘贴按需补一个空格；删除整词选区时一并删除相邻一个空格 |
 | 开始朗读 / 停止朗读 | ✅ 交给系统语音命令（macOS `say`、Windows PowerShell `System.Speech`、Linux `spd-say`），文本经管道传入、不进命令行；有选区读选区、否则读全文，空文稿时 Start 禁用，朗读中 Stop 可用。Windows/Linux 未实测。 |
 | 引号拉直 | ✅ `textops::straighten_quotes`（`[‘’‚‛]`→`'`、`[“”„‟]`→`"`）；空选区时提示「Select something first」 |
@@ -103,11 +102,12 @@
 | 替换文本 | ✅ `textops::replace_text` + `substitutions::text_replacements`，读系统「文本替换」词典（macOS 全局偏好 `NSUserDictionaryReplacementItems`，经 `plutil` 取 JSON），按实测的词边界大小写不敏感整词替换；Windows/Linux 无系统级词典，状态栏说明 |
 
 > **保留策略**：这些菜单项**全部保留在菜单栏中**（保真度要求菜单一致），
-> 触发时在状态栏说明「系统拼写与语音服务仅 macOS 可用」。
+> 未实现的触发时在状态栏说明原因。
 >
-> **引号拉直是这一组里唯一的例外**：它是 CotEditor 自己的纯变换
-> （`EditorTextView+Transformation.swift` 的 `straightenQuotesInSelection:` →
-> `String.straighteningQuotes`），与平台无关，已实现（见 `docs/PLAN.md` §8.9h）。
+> **已经落地的不只是引号拉直**：引号替换、破折号替换与替换文本都是
+> `NSTextView` 的 responder action，规则对着真实 AppKit 实测后在本项目里
+> 重新实现，因此三平台都可用（见 `docs/PLAN.md` §8.9h 与 §22.55）。
+> 仍依赖系统服务的只有拼写检查、语法检查与自动拼写纠正。
 > 另外三条 `replaceQuotesInSelection:` / `replaceDashesInSelection:` /
 > `replaceTextInSelection:` 不在 AppKit 公开头文件里，实测「实例响应、类不响应」，
 > 即 `NSTextView` 的私有实现（替换面板的系统服务），GPUI 无对应能力。
@@ -325,14 +325,14 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
-| ✅ 完整实现 | 142 | 82% |
-| 🔁 等价实现（委托或改写） | 12 | 7% |
-| ⚠️ 平台受限（菜单保留） | 19 | 11% |
+| ✅ 完整实现 | 149 | 83% |
+| 🔁 等价实现（委托或改写） | 17 | 9% |
+| ⚠️ 平台受限（菜单保留） | 14 | 8% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
-| **合计** | **173** | **100%** |
+| **合计** | **180** | **100%** |
 
-数量按本表的行数计。⏳ 归零：每个缺口要么已经实现，要么确认是 GPUI 不提供的能力并改记为
-⚠️；两种情况下菜单项都保留。
+数量按本表的行数计（`python3 -c` 数最后一段以状态图标开头的表格行即可复现）。⏳ 归零：
+每个缺口要么已经实现，要么确认是 GPUI 不提供的能力并改记为 ⚠️；两种情况下菜单项都保留。
 
 **关键点**：**菜单栏 258 项一个不少**。
 未实现的功能不是「从菜单里删掉」，而是「保留 + 说明」——
