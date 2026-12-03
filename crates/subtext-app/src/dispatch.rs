@@ -162,15 +162,41 @@ impl Workspace {
             "CheckSpelling" => self.check_spelling(cx),
             "ToggleContinuousSpellChecking" => self.toggle_continuous_spell_checking(cx),
             "ShowGuessPanel" => self.show_guess_panel(window, cx),
-            "ToggleGrammarChecking"
-            | "ToggleAutomaticSpellingCorrection"
-            | "ToggleAutomaticQuoteSubstitution"
-            | "ToggleAutomaticDashSubstitution"
-            | "ToggleAutomaticTextReplacement"
-            | "ToggleSmartInsertDelete"
-            | "OrderFrontSubstitutionsPanel" => {
-                self.notice(localization::t("System spelling and speech services are macOS-only"), cx)
+            // The four *Substitutions* switches are `NSTextView` flags in AppKit;
+            // GPUI's editor has the same four, so these flip the mode option and
+            // push it into every pane.
+            "ToggleAutomaticQuoteSubstitution" => self.toggle_substitution(
+                crate::workspace::SubstitutionToggle::SmartQuotes,
+                window,
+                cx,
+            ),
+            "ToggleAutomaticDashSubstitution" => self.toggle_substitution(
+                crate::workspace::SubstitutionToggle::SmartDashes,
+                window,
+                cx,
+            ),
+            "ToggleAutomaticTextReplacement" => self.toggle_substitution(
+                crate::workspace::SubstitutionToggle::TextReplacement,
+                window,
+                cx,
+            ),
+            "ToggleSmartInsertDelete" => self.toggle_substitution(
+                crate::workspace::SubstitutionToggle::SmartInsertDelete,
+                window,
+                cx,
+            ),
+            // AppKit's *Show Substitutions* opens `NSTextView`'s own substitutions
+            // panel, which GPUI has no equivalent of — but the panel only holds
+            // the four switches, and this project's Edit settings pane holds the
+            // same four for the same mode options. Opening that pane is the same
+            // function through a different surface.
+            "OrderFrontSubstitutionsPanel" => {
+                self.show_settings_pane(crate::settings::SettingsPane::Edit, cx)
             }
+            "ToggleGrammarChecking" | "ToggleAutomaticSpellingCorrection" => self.notice(
+                localization::t("System spelling and speech services are macOS-only"),
+                cx,
+            ),
             "StartSpeaking" => self.start_speaking(cx),
             "StopSpeaking" => self.stop_speaking(cx),
             "StraightenQuotesInSelection" => self.straighten_quotes(window, cx),
@@ -204,7 +230,13 @@ impl Workspace {
             "BiggerFont" => self.scale_font(1.1, cx),
             "SmallerFont" => self.scale_font(1.0 / 1.1, cx),
             "ResetFont" => self.reset_font(cx),
-            "OrderFrontFontPanel" => self.notice(localization::t("Use Format ▸ Font to change the font"), cx),
+            // AppKit's *Show Fonts* opens `NSFontManager`'s font panel, which GPUI
+            // has no equivalent of. The panel's job is to choose a family and a
+            // size, and this project's Appearance settings pane does exactly that
+            // — the same two fields the panel would write — so this opens it.
+            "OrderFrontFontPanel" => {
+                self.show_settings_pane(crate::settings::SettingsPane::Appearance, cx)
+            }
             "ToggleAntialias" => self.toggle_antialias(cx),
             "ToggleLigatures" => self.toggle_ligatures(cx),
             "ChangeTabWidth" | "CustomizeTabWidth" => self.cycle_tab_width(cx),
@@ -222,21 +254,21 @@ impl Workspace {
                 options.wrap_lines = !options.wrap_lines
             }),
             "ToggleEditable" => self.toggle_editable(window, cx),
-            // NSTextView's `baseWritingDirection` and the layout manager's
-            // vertical orientation are the two text-engine settings GPUI does
-            // not expose: its shaping is per-character bidi with no paragraph
-            // base direction, and it lays text out horizontally only.
-            "MakeWritingDirectionLeftToRight" | "MakeWritingDirectionRightToLeft" => {
-                self.notice(
-                    localization::t(
-                        "GPUI's text engine has no paragraph writing direction; CotEditor gets it from NSTextView",
-                    ),
-                    cx,
-                )
+            // CotEditor sets `NSTextView.baseWritingDirection`. gpui-base carries
+            // the same idea as `BaseWritingDirection` (added in the fork for this
+            // project), so the direction is a real setting rather than a notice.
+            "MakeWritingDirectionLeftToRight" => {
+                self.set_writing_direction(crate::settings::WritingDirection::LeftToRight, cx)
             }
-            "MakeLayoutOrientationHorizontal" | "MakeLayoutOrientationVertical" => {
-                self.notice(localization::t("GPUI's text engine cannot lay out vertical text"), cx)
+            "MakeWritingDirectionRightToLeft" => {
+                self.set_writing_direction(crate::settings::WritingDirection::RightToLeft, cx)
             }
+            // Vertical layout is still out of reach: the editor shapes text
+            // horizontally and has no vertical orientation to switch to.
+            "MakeLayoutOrientationHorizontal" | "MakeLayoutOrientationVertical" => self.notice(
+                localization::t("GPUI's text engine cannot lay out vertical text"),
+                cx,
+            ),
 
             // ---- view --------------------------------------------------
             "ToggleTabBar" => {
@@ -453,9 +485,10 @@ impl Workspace {
             // documentation the project actually keeps, which is the `docs`
             // directory of the repository.
             "ShowHelp" | "OpenHelpAnchor" => cx.open_url(DOCS_URL),
-            "OpenAppleScriptDictionary" => {
-                self.notice(localization::t("AppleScript support does not exist on GPUI"), cx)
-            }
+            "OpenAppleScriptDictionary" => self.notice(
+                localization::t("AppleScript support does not exist on GPUI"),
+                cx,
+            ),
             "OpenWebSite" => cx.open_url(PROJECT_URL),
             "ReportBug" => cx.open_url(ISSUES_URL),
             // Not a link: upstream opens a *new untitled document* holding the

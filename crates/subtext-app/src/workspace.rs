@@ -459,6 +459,35 @@ impl OpenDocument {
     }
 }
 
+/// Which *Edit ▸ Substitutions* switch a command flips.
+///
+/// The four are one shape — flip a mode option and push it into every editor —
+/// so they share one implementation and differ only in which field they touch and
+/// what the status bar calls them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubstitutionToggle {
+    /// *Smart Quotes*: straight quotes become curly ones while typing.
+    SmartQuotes,
+    /// *Smart Dashes*: a run of hyphens becomes a dash while typing.
+    SmartDashes,
+    /// *Text Replacement*: the system's replacement list applies while typing.
+    TextReplacement,
+    /// *Smart Insert Delete*: a delete widens over the whitespace around a word.
+    SmartInsertDelete,
+}
+
+impl SubstitutionToggle {
+    /// What the status bar calls this switch.
+    fn label(self) -> &'static str {
+        match self {
+            Self::SmartQuotes => localization::t("Smart Quotes"),
+            Self::SmartDashes => localization::t("Smart Dashes"),
+            Self::TextReplacement => localization::t("Text Replacement"),
+            Self::SmartInsertDelete => localization::t("Smart Insert Delete"),
+        }
+    }
+}
+
 /// The find bar's state.
 ///
 /// The query and the replacement live in their `InputState`s rather than being
@@ -1958,6 +1987,25 @@ impl Workspace {
     /// state in the text engine, exactly as `NSTextView` keeps them; the mode
     /// pane and the Format menu both flow through here so a pane never runs a
     /// different mode from the one beside it.
+    /// Push the window's base writing direction into an editor.
+    ///
+    /// CotEditor's *Format ▸ Writing Direction* sets `NSTextView.baseWriting-
+    /// Direction`, which decides the edge each paragraph starts at regardless of
+    /// what its characters read as. gpui-base carries the same idea as
+    /// `BaseWritingDirection`; this maps the setting onto it.
+    fn apply_writing_direction(
+        state: &mut gpui_kit::base::input::EditorState,
+        direction: WritingDirection,
+        cx: &mut gpui_kit::Context<gpui_kit::base::input::EditorState>,
+    ) {
+        use gpui_kit::base::input::BaseWritingDirection;
+        let direction = match direction {
+            WritingDirection::LeftToRight => BaseWritingDirection::LeftToRight,
+            WritingDirection::RightToLeft => BaseWritingDirection::RightToLeft,
+        };
+        state.set_base_writing_direction(direction, cx);
+    }
+
     fn apply_mode_substitutions(
         state: &mut gpui_kit::base::input::EditorState,
         mode: &crate::settings::ModeOptions,
@@ -2011,6 +2059,7 @@ impl Workspace {
             state.set_tab_size(Self::tab_size(indent), cx);
             state.set_auto_close(symbol_balancing, window, cx);
             Self::apply_mode_substitutions(&mut state, &mode, window, cx);
+            Self::apply_writing_direction(&mut state, self.settings.window.writing_direction, cx);
             // CotEditor's *Auto indent*: keep the previous line's indentation
             // when Return is pressed. gpui calls it *smart indent*.
             state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
@@ -3669,6 +3718,104 @@ impl Workspace {
             },
             cx,
         );
+    }
+
+    /// *Edit ▸ Substitutions ▸ Smart Quotes* and its siblings: the four switches
+    /// that decide whether typing substitutes as it goes.
+    ///
+    /// CotEditor's four toggles are `NSTextView` flags — `isAutomaticQuote-
+    /// SubstitutionEnabled` and the rest — which AppKit reads from the text view
+    /// on every keystroke. GPUI's editor has the same four switches
+    /// (`set_automatic_quote_substitution` and friends), so these commands flip
+    /// the setting and push it into every pane, which is what the AppKit flags
+    /// do through the text system.
+    ///
+    /// `ToggleSmartInsertDelete` is the same shape: AppKit's
+    /// `smartInsertDeleteEnabled` decides whether a delete widens over the
+    /// whitespace around a word, and the editor has `set_smart_insert_delete`.
+    pub fn toggle_substitution(
+        &mut self,
+        which: SubstitutionToggle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mode = &mut self.settings.mode;
+        let enabled = match which {
+            SubstitutionToggle::SmartQuotes => {
+                mode.automatic_quote_substitution = !mode.automatic_quote_substitution;
+                mode.automatic_quote_substitution
+            }
+            SubstitutionToggle::SmartDashes => {
+                mode.automatic_dash_substitution = !mode.automatic_dash_substitution;
+                mode.automatic_dash_substitution
+            }
+            SubstitutionToggle::TextReplacement => {
+                mode.automatic_text_replacement = !mode.automatic_text_replacement;
+                mode.automatic_text_replacement
+            }
+            SubstitutionToggle::SmartInsertDelete => {
+                mode.smart_insert_delete = !mode.smart_insert_delete;
+                mode.smart_insert_delete
+            }
+        };
+        let mode = self.settings.mode;
+        let _ = self.settings.save();
+        // Every pane of every document, because the switch is a mode option: a
+        // split pane is the same document and must substitute the same way.
+        for document in &self.documents {
+            for editor in document.editors() {
+                editor.update(cx, |state, cx| {
+                    state.set_automatic_quote_substitution(
+                        mode.automatic_quote_substitution,
+                        window,
+                        cx,
+                    );
+                    state.set_automatic_dash_substitution(
+                        mode.automatic_dash_substitution,
+                        window,
+                        cx,
+                    );
+                    state.set_smart_insert_delete(mode.smart_insert_delete, window, cx);
+                });
+            }
+        }
+        self.sync_menu_gates(cx);
+        self.set_status(
+            format!(
+                "{}: {}",
+                which.label(),
+                if enabled {
+                    localization::t("on")
+                } else {
+                    localization::t("off")
+                }
+            ),
+            cx,
+        );
+    }
+
+    /// *Format ▸ Writing Direction ▸ Left to Right* / *Right to Left*.
+    ///
+    /// CotEditor sets `NSTextView.baseWritingDirection` on the text view, which
+    /// decides the edge every paragraph starts at. The setting is window-wide
+    /// here, like the toolbar's direction button, and this pushes it into every
+    /// open editor so the change is visible at once rather than on the next
+    /// document.
+    pub fn set_writing_direction(&mut self, direction: WritingDirection, cx: &mut Context<Self>) {
+        if self.settings.window.writing_direction == direction {
+            return;
+        }
+        self.settings.window.writing_direction = direction;
+        let _ = self.settings.save();
+        for document in &self.documents {
+            for editor in document.editors() {
+                editor.update(cx, |state, cx| {
+                    Self::apply_writing_direction(state, direction, cx);
+                });
+            }
+        }
+        self.sync_menu_gates(cx);
+        cx.notify();
     }
 
     /// *Edit ▸ Substitutions ▸ Replace Quotes*: straight quotes in the
@@ -6636,6 +6783,7 @@ impl Workspace {
                 state.set_indent_with_tab(self.settings.edit.indent_with_tab_key, cx);
                 state.set_auto_close(symbol_balancing, window, cx);
                 Self::apply_mode_substitutions(state, &mode, window, cx);
+                Self::apply_writing_direction(state, self.settings.window.writing_direction, cx);
                 state.set_smart_indent(self.settings.edit.auto_indent, window, cx);
                 // Per document: Format ▸ Prevent Editing flips one tab, and a
                 // settings change must not put it back.
@@ -7355,6 +7503,7 @@ impl Workspace {
                 state.set_tab_size(tab, cx);
                 state.set_auto_close(symbol_balancing, window, cx);
                 Self::apply_mode_substitutions(state, &mode, window, cx);
+                Self::apply_writing_direction(state, self.settings.window.writing_direction, cx);
             });
         }
         // A snippet may be limited to one syntax, so the submenu's contents

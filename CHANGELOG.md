@@ -6,6 +6,17 @@
 
 ---
 
+## [0.7.37] — 2026-12-04
+
+### 新增
+
+- **书写方向（LTR / RTL）真正生效**。上游设 `NSTextView.baseWritingDirection`，它决定每个段落从哪一边开始，即使段落里的字符读起来是另一个方向。gpui-base fork 新增 `BaseWritingDirection`（`Natural` / `LeftToRight` / `RightToLeft`）与 `set_base_writing_direction`，`LineLayout::start_align` 接受它；`Natural` 仍是默认，即按首个强字符推断（UAX #9 P2/P3），所以没设方向的调用方行为不变。pin 升到 `7d1af4a5`。
+- **四个替换开关与两个面板命令落地**（之前是「平台受限」提示）：
+  - *Smart Quotes* / *Smart Dashes* / *Text Replacement* / *Smart Insert Delete* 现在真的切换——GPUI 编辑器有对应的四个开关，命令写设置并推送到每个窗格。
+  - *Show Substitutions* 打开设置里的 Edit 面板（同一批开关的另一个入口）。
+  - *Show Fonts* 打开设置里的 Appearance 面板（AppKit 字体面板写的就是那两个字族/字号字段）。
+- 平台受限项从 13 项降到 5 项。
+
 ## [0.7.36] — 2026-12-04
 
 ### 修复

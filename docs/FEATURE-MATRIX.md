@@ -94,7 +94,7 @@
 | 显示拼写检查 / 立即检查 | ✅ *Check Spelling* 走系统词典（macOS `NSSpellChecker`），有选区查选区、否则查全文，结果用红色波浪下划线画在语法颜色之上；Windows/Linux 无系统词典，状态栏说明 |
 | 连续拼写检查 | ✅ *Check spelling while typing* 开关，编辑后重新检查；关掉时清除下划线（与 AppKit 一致） |
 | 语法检查 | ⚠️ `NSSpellChecker.checkGrammarOfString:` 存在，但语法结果是一组 `NSGrammarDetail`，需要单独的「语法与拼写」面板来呈现；面板尚未实现，命令保留并说明 |
-| 自动拼写纠正 | ⚠️ 依赖系统自动纠正的行为，GPUI 输入层没有该钩子 |
+| 自动拼写纠正 | ⚠️ GPUI 的 `autocorrect` 只是构造期的平台提示（builder），没有运行期 setter，无法随命令切换；命令保留并说明 |
 | 智能引号 / 破折号 / 双空格句号 | ✅ gpui-base 输入层实现：只在交互键入时转换，粘贴、IME 与程序化写入保持原样；引号按上下文配成弯引号对，破折号按 AppKit 规则区分 em/en dash |
 | 智能插入删除 | ✅ gpui-base 输入层实现：按词粒度复制带智能粘贴标记，粘贴按需补一个空格；删除整词选区时一并删除相邻一个空格 |
 | 开始朗读 / 停止朗读 | ✅ 交给系统语音命令（macOS `say`、Windows PowerShell `System.Speech`、Linux `spd-say`），文本经管道传入、不进命令行；有选区读选区、否则读全文，空文稿时 Start 禁用，朗读中 Stop 可用。Windows/Linux 未实测。 |
@@ -145,7 +145,7 @@
 | 页面参考线 | `update_editor_options` | ✅ |
 | 自动折行 | `update_editor_options` | ✅ |
 | 可编辑 | `update_editor_options` | ✅ |
-| 书写方向 LTR / RTL | — | ⚠️ 上游设 `NSTextView.baseWritingDirection`；GPUI 的 bidi shaping 只按字符做双向排列，没有段落基准方向接口（§22.54） |
+| 书写方向 LTR / RTL | — | ✅ 上游设 `NSTextView.baseWritingDirection`；gpui-base fork 新增 `BaseWritingDirection` + `set_base_writing_direction`（`7d1af4a5`），`LineLayout::start_align` 接受它。`Natural` 仍是默认（按首个强字符推断，UAX #9 P2/P3），显式方向覆盖内容推断。两个菜单命令、工具栏按钮与设置面板都写同一个 `writing_direction`，编辑器创建时应用 |
 | 布局方向 水平 / 垂直 | — | ⚠️ 上游设 `NSLayoutManager.TextLayoutOrientation.vertical`；GPUI 只做横向排版（§22.54） |
 
 ## 6. 显示菜单
@@ -326,9 +326,9 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
-| ✅ 完整实现 | 154 | 85% |
+| ✅ 完整实现 | 155 | 86% |
 | 🔁 等价实现（委托或改写） | 18 | 10% |
-| ⚠️ 平台受限（菜单保留） | 9 | 5% |
+| ⚠️ 平台受限（菜单保留） | 8 | 4% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **181** | **100%** |
 

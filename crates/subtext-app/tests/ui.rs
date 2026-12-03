@@ -6036,3 +6036,97 @@ fn show_guess_panel_replaces_the_word_with_the_best_guess(cx: &mut TestAppContex
         "the rest of the line moved: {text}"
     );
 }
+
+/// *Edit ▸ Substitutions*' four switches flip the mode option.
+///
+/// These are `NSTextView` flags in AppKit; GPUI's editor carries the same four,
+/// and the command persists the setting and pushes it into every pane. The
+/// editor exposes no getter for the flags, so what this asserts is the half that
+/// is observable from outside — the mode option the Settings pane and the next
+/// editor both read — plus that the command runs without a document and without
+/// panicking, which is the path a greyed-out menu item would take.
+#[gpui_kit::test]
+fn the_substitution_switches_flip_their_mode_option(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::{
+        ToggleAutomaticDashSubstitution, ToggleAutomaticQuoteSubstitution,
+        ToggleAutomaticTextReplacement, ToggleSmartInsertDelete,
+    };
+
+    let (window, workspace) = open_workspace_with_document(cx, "substitutions", "a test");
+    install_menu_handlers(cx, window, &workspace);
+
+    let quotes = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            workspace
+                .read(cx)
+                .settings
+                .mode
+                .automatic_quote_substitution
+        })
+    };
+    assert!(!quotes(cx));
+    cx.dispatch_action(window, ToggleAutomaticQuoteSubstitution);
+    assert!(quotes(cx), "the switch did not turn on");
+    cx.dispatch_action(window, ToggleAutomaticQuoteSubstitution);
+    assert!(!quotes(cx), "the switch did not turn off");
+
+    cx.dispatch_action(window, ToggleAutomaticDashSubstitution);
+    assert!(cx.update(|cx| workspace.read(cx).settings.mode.automatic_dash_substitution));
+    cx.dispatch_action(window, ToggleAutomaticTextReplacement);
+    assert!(cx.update(|cx| workspace.read(cx).settings.mode.automatic_text_replacement));
+    cx.dispatch_action(window, ToggleSmartInsertDelete);
+    assert!(cx.update(|cx| workspace.read(cx).settings.mode.smart_insert_delete));
+
+    // Turning one off again leaves the others alone.
+    cx.dispatch_action(window, ToggleAutomaticDashSubstitution);
+    assert!(!cx.update(|cx| workspace.read(cx).settings.mode.automatic_dash_substitution));
+    assert!(cx.update(|cx| workspace.read(cx).settings.mode.automatic_text_replacement));
+}
+
+/// *Format ▸ Writing Direction* sets the window's direction and reaches the editor.
+///
+/// The direction decides which edge each paragraph starts at, whatever its
+/// characters read as — the job `NSTextView.baseWritingDirection` does. gpui-base
+/// carries it as `BaseWritingDirection`, added in the fork for this project, so
+/// this asserts the setting and that the editor reports what the command set.
+#[gpui_kit::test]
+fn the_writing_direction_commands_reach_the_editor(cx: &mut TestAppContext) {
+    use subtext_app::actions::format::{
+        MakeWritingDirectionLeftToRight, MakeWritingDirectionRightToLeft,
+    };
+
+    let (window, workspace) = open_workspace_with_document(cx, "direction", "hello مرحبا");
+    install_menu_handlers(cx, window, &workspace);
+
+    cx.dispatch_action(window, MakeWritingDirectionRightToLeft);
+    assert_eq!(
+        cx.update(|cx| workspace.read(cx).settings.window.writing_direction),
+        subtext_app::settings::WritingDirection::RightToLeft,
+        "the setting did not change"
+    );
+    assert_eq!(
+        cx.update(|cx| workspace
+            .read(cx)
+            .active_editor()
+            .expect("an editor")
+            .read(cx)
+            .base_writing_direction()),
+        gpui_kit::base::input::BaseWritingDirection::RightToLeft,
+        "the direction did not reach the editor"
+    );
+
+    cx.dispatch_action(window, MakeWritingDirectionLeftToRight);
+    assert_eq!(
+        cx.update(|cx| workspace.read(cx).settings.window.writing_direction),
+        subtext_app::settings::WritingDirection::LeftToRight
+    );
+    assert_eq!(
+        cx.update(|cx| workspace
+            .read(cx)
+            .active_editor()
+            .expect("an editor")
+            .read(cx)
+            .base_writing_direction()),
+        gpui_kit::base::input::BaseWritingDirection::LeftToRight
+    );
+}
