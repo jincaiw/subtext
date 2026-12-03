@@ -5,9 +5,15 @@ name: CI
 # platforms. Windows and Linux run the same test and UI-test suites as macOS,
 # so a `cfg` branch that only breaks off-Mac is caught here rather than in a
 # release build.
+# A tag push does not start CI. The tag is what the Release workflow builds, and
+# that workflow runs the same build on every platform — a second copy on the same
+# commit only competes for the same scarce `macos-latest` runners. On v0.7.32 the
+# CI macOS job and the Release arm64 job queued against each other until GitHub
+# cancelled both after fifteen minutes, which failed the release.
 on:
   push:
     branches: [main]
+    tags-ignore: ["v*.*.*"]
     # Documentation-only pushes do not rebuild the app: the gates are about code,
     # and a green tick per typo fix trains people to ignore the badge.
     paths-ignore: ["docs/**", "*.md", "LICENSE"]
