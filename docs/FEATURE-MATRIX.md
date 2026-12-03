@@ -90,10 +90,10 @@
 
 | 功能 | 状态 |
 | --- | --- |
-| 显示拼写检查 / 立即检查 | ⚠️ macOS-only |
-| 连续拼写检查 | ⚠️ |
-| 语法检查 | ⚠️ |
-| 自动拼写纠正 | ⚠️ |
+| 显示拼写检查 / 立即检查 | ✅ *Check Spelling* 走系统词典（macOS `NSSpellChecker`），有选区查选区、否则查全文，结果用红色波浪下划线画在语法颜色之上；Windows/Linux 无系统词典，状态栏说明 |
+| 连续拼写检查 | ✅ *Check spelling while typing* 开关，编辑后重新检查；关掉时清除下划线（与 AppKit 一致） |
+| 语法检查 | ⚠️ `NSSpellChecker.checkGrammarOfString:` 存在，但语法结果是一组 `NSGrammarDetail`，需要单独的「语法与拼写」面板来呈现；面板尚未实现，命令保留并说明 |
+| 自动拼写纠正 | ⚠️ 依赖系统自动纠正的行为，GPUI 输入层没有该钩子 |
 | 智能引号 / 破折号 / 双空格句号 | ✅ gpui-base 输入层实现：只在交互键入时转换，粘贴、IME 与程序化写入保持原样；引号按上下文配成弯引号对，破折号按 AppKit 规则区分 em/en dash |
 | 智能插入删除 | ✅ gpui-base 输入层实现：按词粒度复制带智能粘贴标记，粘贴按需补一个空格；删除整词选区时一并删除相邻一个空格 |
 | 开始朗读 / 停止朗读 | ✅ 交给系统语音命令（macOS `say`、Windows PowerShell `System.Speech`、Linux `spd-say`），文本经管道传入、不进命令行；有选区读选区、否则读全文，空文稿时 Start 禁用，朗读中 Stop 可用。Windows/Linux 未实测。 |

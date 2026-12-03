@@ -5892,3 +5892,38 @@ fn replace_text_applies_the_system_dictionary_to_the_selection(cx: &mut TestAppC
         "a whole word is replaced and a word fragment is not"
     );
 }
+
+/// *Edit ▸ Spelling ▸ Check Spelling* asks the system dictionary and draws the
+/// result as squiggles; *Toggle Continuous Spell Checking* keeps them up to date
+/// as the text changes.
+#[gpui_kit::test]
+fn check_spelling_reports_the_systems_misspellings(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::{CheckSpelling, ToggleContinuousSpellChecking};
+
+    if !subtext_app::spelling::available() {
+        // The command explains itself where there is no dictionary; that path is
+        // covered by the notice list rather than here.
+        return;
+    }
+
+    let (window, workspace) =
+        open_workspace_with_document(cx, "check-spelling", "This is a mispeled wrod.");
+    install_menu_handlers(cx, window, &workspace);
+
+    cx.dispatch_action(window, CheckSpelling);
+    let found = subtext_app::highlighter::misspellings();
+    assert_eq!(found.len(), 2, "the system dictionary finds both words");
+
+    // The switch is reflected in the settings the Edit pane writes.
+    cx.dispatch_action(window, ToggleContinuousSpellChecking);
+    assert!(
+        cx.update(|cx| workspace.read(cx).settings.mode.continuous_spell_checking),
+        "the switch is on"
+    );
+    assert!(subtext_app::highlighter::continuous_spell_checking());
+
+    // Turning it off clears what it drew.
+    cx.dispatch_action(window, ToggleContinuousSpellChecking);
+    assert!(subtext_app::highlighter::misspellings().is_empty());
+    assert!(!subtext_app::highlighter::continuous_spell_checking());
+}

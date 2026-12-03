@@ -2283,6 +2283,18 @@ impl Workspace {
         self.matching_bracket_selection = None;
         self.flash_matching_bracket(cx);
         self.schedule_autosave(index, cx);
+        // *Check spelling while typing*: the check runs on the text that just
+        // arrived, which is what `NSTextView.isContinuousSpellCheckingEnabled`
+        // does from `didChangeText`. Deferred so the work lands after this
+        // update rather than inside it — the same reason the completion list is
+        // deferred.
+        if self.settings.mode.continuous_spell_checking {
+            let weak = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                weak.update(cx, |workspace, cx| workspace.check_spelling(cx))
+                    .ok();
+            });
+        }
         cx.notify();
     }
 
@@ -3361,6 +3373,79 @@ impl Workspace {
         self.text_op(window, cx, |text, selection, _| {
             textops::straighten_quotes(text, selection)
         });
+    }
+
+    /// *Edit ▸ Spelling ▸ Check Spelling*: underline every misspelling in the
+    /// selection, or in the whole document when nothing is selected.
+    ///
+    /// CotEditor hands this to `NSTextView.checkSpelling(_:)`, which checks the
+    /// selection and leaves the squiggles up. The words come from the system
+    /// dictionary; what this decides is *which* text is read and how the result
+    /// is kept usable by the renderer, both of which live in
+    /// `subtext_core::spelling`.
+    pub fn check_spelling(&mut self, cx: &mut Context<Self>) {
+        if self.documents.get(self.active).is_none() {
+            return;
+        }
+        if !crate::spelling::available() {
+            self.notice(
+                localization::t(
+                    "Spell checking needs a system dictionary, which this system does not have",
+                ),
+                cx,
+            );
+            return;
+        }
+        let Some(text) = self.active_text(cx) else {
+            return;
+        };
+        let selection = self.active_selection(cx);
+        let region = subtext_core::spelling::checked_region(&text, &selection);
+        let found = subtext_core::spelling::misspellings(
+            &crate::spelling::SystemSpellChecker::new(),
+            &text,
+            &region,
+        );
+        let count = found.len();
+        crate::highlighter::set_misspellings(found);
+        // The runs are rebuilt from the cached snapshot, so a repaint is enough
+        // to show the squiggles without re-running the syntax rules.
+        cx.notify();
+        if count == 0 {
+            self.set_status(localization::t("No misspellings found"), cx);
+        } else {
+            self.set_status(format!("{count} misspelling(s) found"), cx);
+        }
+    }
+
+    /// *Edit ▸ Spelling ▸ Toggle Continuous Spell Checking*: check while typing.
+    ///
+    /// CotEditor flips `NSTextView.isContinuousSpellCheckingEnabled`; the check
+    /// itself then runs as the text changes. Here the switch decides whether
+    /// [`Self::check_spelling`] runs after each edit, which is the same
+    /// behaviour without a text-system hook.
+    pub fn toggle_continuous_spell_checking(&mut self, cx: &mut Context<Self>) {
+        self.settings.mode.continuous_spell_checking =
+            !self.settings.mode.continuous_spell_checking;
+        let enabled = self.settings.mode.continuous_spell_checking;
+        crate::highlighter::set_continuous_spell_checking(enabled);
+        let _ = self.settings.save();
+        if enabled {
+            self.check_spelling(cx);
+        } else {
+            // Turning it off clears what it drew, which is what AppKit does.
+            crate::highlighter::set_misspellings(Vec::new());
+            cx.notify();
+        }
+        self.sync_menu_gates(cx);
+        self.set_status(
+            if enabled {
+                localization::t("Check spelling while typing is on")
+            } else {
+                localization::t("Check spelling while typing is off")
+            },
+            cx,
+        );
     }
 
     /// *Edit ▸ Substitutions ▸ Replace Quotes*: straight quotes in the

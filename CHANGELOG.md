@@ -6,6 +6,19 @@
 
 ---
 
+## [0.7.24] — 2026-12-03
+
+### 新增
+
+- **拼写检查**（*Edit ▸ Spelling ▸ Check Spelling*）现在真的会检查：走系统词典（macOS `NSSpellChecker`，经 `objc2-app-kit` 调用，GPUI 本身已依赖同一套绑定），有选区查选区、否则查全文，结果用红色波浪下划线画在语法颜色之上。`subtext_core::spelling` 负责可复现的部分（查哪段文本、报告范围如何清洗与排序、字符边界与选区边缘如何处理），因此这部分能在没有词典的环境里单测。
+- **连续拼写检查**（*Check spelling while typing*）：编辑后重新检查；关掉时清除下划线，与 AppKit 的行为一致。
+- Windows/Linux 没有系统词典，命令保留并在状态栏说明原因。
+
+### 说明
+
+- 语法检查（*Grammar Checking*）仍为平台受限：`NSSpellChecker.checkGrammarOfString:` 存在，但结果是一组 `NSGrammarDetail`，需要一个「语法与拼写」面板来呈现，该面板尚未实现。
+- 自动拼写纠正仍为平台受限：它依赖系统在输入时改写，GPUI 输入层没有该钩子。
+
 ## [0.7.23] — 2026-12-03
 
 ### 修复

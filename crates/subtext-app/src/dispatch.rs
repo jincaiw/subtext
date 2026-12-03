@@ -162,9 +162,9 @@ impl Workspace {
             "ShowUnicodeInputPanel" => self.show_unicode_input(window, cx),
 
             // ---- spelling and substitutions ---------------------------
+            "CheckSpelling" => self.check_spelling(cx),
+            "ToggleContinuousSpellChecking" => self.toggle_continuous_spell_checking(cx),
             "ShowGuessPanel"
-            | "CheckSpelling"
-            | "ToggleContinuousSpellChecking"
             | "ToggleGrammarChecking"
             | "ToggleAutomaticSpellingCorrection"
             | "ToggleAutomaticQuoteSubstitution"

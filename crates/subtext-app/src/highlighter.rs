@@ -28,6 +28,86 @@ pub fn set_auto_link_detection(enabled: bool) {
     AUTO_LINK_DETECTION.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Misspelled byte ranges in the buffer the highlighter last saw.
+///
+/// Spell checking is not part of highlighting: it is a separate system service
+/// that runs when the user asks for it, and CotEditor draws its result as a
+/// red squiggle *over* the syntax colours rather than as another token type.
+/// Keeping the ranges here lets `styled_runs` paint them without either module
+/// knowing about the other.
+static MISSPELLINGS: std::sync::Mutex<Vec<Range<usize>>> = std::sync::Mutex::new(Vec::new());
+
+/// Replace the ranges drawn as misspellings.
+pub fn set_misspellings(ranges: Vec<Range<usize>>) {
+    *MISSPELLINGS.lock().expect("the misspelling list") = ranges;
+}
+
+/// The ranges currently drawn as misspellings.
+pub fn misspellings() -> Vec<Range<usize>> {
+    MISSPELLINGS.lock().expect("the misspelling list").clone()
+}
+
+/// Whether *Continuous Spell Checking* is on, mirroring the Edit pane switch.
+static CONTINUOUS_SPELL_CHECKING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Mirror the Edit pane's *Check spelling while typing* switch.
+pub fn set_continuous_spell_checking(enabled: bool) {
+    CONTINUOUS_SPELL_CHECKING.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether continuous spell checking is on.
+pub fn continuous_spell_checking() -> bool {
+    CONTINUOUS_SPELL_CHECKING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Underline `ranges` with a red squiggle, the way AppKit draws a misspelling.
+///
+/// A misspelling is painted *over* the syntax colours, so this reuses each run's
+/// own style and adds only the underline — the same approach `underline_urls`
+/// takes, but wavy and in the system's error colour.
+fn underline_misspellings(
+    runs: &mut Vec<(Range<usize>, HighlightStyle)>,
+    ranges: &[Range<usize>],
+    start: usize,
+    end: usize,
+) {
+    if ranges.is_empty() {
+        return;
+    }
+    for range in ranges {
+        let hit_start = range.start.max(start);
+        let hit_end = range.end.min(end);
+        if hit_start >= hit_end {
+            continue;
+        }
+        let mut next: Vec<(Range<usize>, HighlightStyle)> = Vec::with_capacity(runs.len() + 2);
+        for (piece, piece_style) in runs.drain(..) {
+            if piece.end <= hit_start || piece.start >= hit_end {
+                next.push((piece, piece_style));
+                continue;
+            }
+            if piece.start < hit_start {
+                next.push((piece.start..hit_start, piece_style));
+            }
+            let mut squiggled = piece_style;
+            squiggled.underline = Some(UnderlineStyle {
+                thickness: gpui_kit::px(1.0),
+                // AppKit's spelling underline is the system's red; the theme
+                // carries no error colour of its own, so this is the same red
+                // GPUI uses for a diagnostic.
+                color: Some(Hsla::red()),
+                wavy: true,
+            });
+            next.push((hit_start..hit_end, squiggled));
+            if hit_end < piece.end {
+                next.push((hit_end..piece.end, piece_style));
+            }
+        }
+        *runs = next;
+    }
+}
+
 /// The byte ranges of URLs found in `text`.
 ///
 /// Deliberately small: schemes CotEditor detects (`http`, `https`, `ftp`) plus
@@ -496,6 +576,7 @@ impl CotHighlighter {
             runs.push((cursor..end, HighlightStyle::default()));
         }
         underline_urls(&mut runs, &self.urls, start, end);
+        underline_misspellings(&mut runs, &misspellings(), start, end);
         runs
     }
 }

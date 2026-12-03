@@ -235,6 +235,8 @@ def load_action_namespaces() -> dict[str, str]:
 # extraction the document already keeps for its navigation bar, so neither costs
 # a parse at the moment the gate is asked.
 GATED_ACTIONS = {
+    # AppKit disables Check Spelling without a text view to check.
+    "CheckSpelling": "!state.has_document",
     "StraightenQuotesInSelection": "state.selection_empty",
     "ShowUnicodeInputPanel": "!state.has_document || !state.editable",
     # AppKit enables Start Speaking only for a non-empty text view, and Stop

@@ -9,7 +9,7 @@ members = [
 default-members = ["crates/subtext-app"]
 
 [workspace.package]
-version = "0.7.23"
+version = "0.7.24"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/jincaiw/subtext"
@@ -28,6 +28,16 @@ subtext-theme = { path = "crates/subtext-theme" }
 # exactly. GPUI Kit supplies the editor widget and the `InputHighlighter`
 # seam we plug into.
 gpui-kit = { version = "0.11.0", default-features = true }
+
+# AppKit bindings for the two things GPUI does not wrap but macOS owns: the
+# system spell checker (`NSSpellChecker`) and the sharing services. GPUI already
+# depends on these exact crates for its own AppKit work, so this adds no second
+# FFI layer — just direct access to the same one. Pinned to the 0.3 line GPUI
+# uses; a 0.5 `objc2` in the graph would mean two `Retained` types that do not
+# mix.
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = { version = "0.3", features = ["NSSpellChecker"] }
 # The desktop half of the same family: Zed's reqwest-backed `HttpClient`.
 # `gpui_kit::application()` leaves a desktop app with `NullHttpClient`, which
 # fails every request, so the application has to install this one itself. The

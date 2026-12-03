@@ -25,6 +25,7 @@ pub mod multireplace;
 pub mod richtext;
 pub mod scripts;
 pub mod snippets;
+pub mod spelling;
 pub mod textops;
 pub mod unicode_tables;
 pub mod warnings;

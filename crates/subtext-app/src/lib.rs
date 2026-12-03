@@ -67,6 +67,7 @@ pub mod snippet_pane;
 pub mod snippets;
 pub mod sort_sheet;
 pub mod speech;
+pub mod spelling;
 pub mod startup;
 pub mod substitutions;
 pub mod surround_sheet;

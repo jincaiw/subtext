@@ -136,7 +136,8 @@ pub fn app_menus(state: &crate::menus::MenuGates) -> Vec<Menu> {
                             "Show Spelling and Grammar",
                             actions::spelling::ShowGuessPanel,
                         ),
-                        MenuItem::action("Check Document Now", actions::spelling::CheckSpelling),
+                        MenuItem::action("Check Document Now", actions::spelling::CheckSpelling)
+                            .disabled(!state.has_document),
                         MenuItem::separator(),
                         MenuItem::action(
                             "Check Spelling While Typing",

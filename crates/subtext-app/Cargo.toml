@@ -37,6 +37,14 @@ jiff.workspace = true
 # `subtext --diagnose` reads the glibc version with `gnu_get_libc_version`:
 # "the window does not open" is, on Linux, often a loader problem older than
 # the first line of our code, and the version is the first thing to rule out.
+# The system spell checker and the sharing services are AppKit calls. GPUI
+# already pulls `objc2-app-kit` in for its own AppKit work, so using the same
+# crate keeps one set of bindings in the graph rather than a second FFI layer.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-app-kit = { version = "0.3", features = ["NSSpellChecker"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true
 

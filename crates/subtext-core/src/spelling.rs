@@ -1,0 +1,176 @@
+//! Spell checking, as far as it can be described without a window system.
+//!
+//! CotEditor does not spell-check itself: it turns on `NSTextView`'s checking
+//! and lets AppKit underline the words. The words come from the system's spell
+//! checker, the dictionary and the language list are the user's, and there is
+//! no way to reproduce that from text alone — so this module holds the part
+//! that *is* reproducible (which text to read, how to keep the reported ranges
+//! usable by a renderer) and leaves the words to a [`SpellChecker`].
+//!
+//! Splitting it this way means the interesting decisions are tested without a
+//! dictionary: a check of a selection must not report a word outside it, a
+//! word split across the selection edge must not be reported as two halves, and
+//! ranges must stay on character boundaries.
+
+use std::ops::Range;
+
+/// Whatever can say which words are misspelled.
+///
+/// The macOS implementation asks `NSSpellChecker`; the other platforms have no
+/// system dictionary, so they report nothing and the command says why.
+pub trait SpellChecker {
+    /// Misspelled ranges in `text`, in bytes, in ascending order.
+    ///
+    /// Implementations are allowed to return ranges outside `text`'s length or
+    /// on a non-character boundary — [`misspellings`] cleans that up rather
+    /// than trusting every backend to be careful.
+    fn misspellings(&self, text: &str) -> Vec<Range<usize>>;
+
+    /// What the checker suggests for a misspelled word, best first.
+    fn guesses(&self, word: &str) -> Vec<String>;
+}
+
+/// The part of `text` a spell check reads.
+///
+/// CotEditor checks the selection when there is one and the whole document
+/// otherwise, which is what *Edit ▸ Spelling ▸ Check Spelling* does.
+pub fn checked_region(text: &str, selection: &Range<usize>) -> Range<usize> {
+    if selection.is_empty() {
+        return 0..text.len();
+    }
+    let start = floor_char_boundary(text, selection.start.min(text.len()));
+    let end = floor_char_boundary(text, selection.end.min(text.len()));
+    start..end.max(start)
+}
+
+/// The misspelled ranges inside `region`, as byte ranges into `text`.
+///
+/// A backend reports what it likes; this keeps only what a renderer can paint:
+/// ranges that fall inside `region`, sit on character boundaries, and are not
+/// empty. A word that the region cuts in half is dropped rather than underlined
+/// halfway — the same reason the selection transforms read their context from
+/// the whole document.
+pub fn misspellings(
+    checker: &dyn SpellChecker,
+    text: &str,
+    region: &Range<usize>,
+) -> Vec<Range<usize>> {
+    let mut found: Vec<Range<usize>> = checker
+        .misspellings(text)
+        .into_iter()
+        .filter(|range| {
+            range.start < range.end
+                && range.start >= region.start
+                && range.end <= region.end
+                && text.is_char_boundary(range.start)
+                && text.is_char_boundary(range.end)
+        })
+        .collect();
+    found.sort_by_key(|range| range.start);
+    found.dedup();
+    found
+}
+
+/// The words at `ranges`, in order, for a suggestions list.
+pub fn words_at<'a>(text: &'a str, ranges: &[Range<usize>]) -> Vec<&'a str> {
+    ranges
+        .iter()
+        .filter_map(|range| text.get(range.clone()))
+        .collect()
+}
+
+/// Whether `offset` starts a word — the caret positions a suggestion menu can
+/// usefully be opened at.
+///
+/// A misspelling is only actionable when the caret is inside it, which is what
+/// CotEditor's *Show Spelling and Grammar* panel and the context menu both key
+/// off.
+pub fn misspelling_at(ranges: &[Range<usize>], caret: usize) -> Option<Range<usize>> {
+    ranges
+        .iter()
+        .find(|range| range.start <= caret && caret <= range.end)
+        .cloned()
+}
+
+fn floor_char_boundary(text: &str, mut index: usize) -> usize {
+    if index >= text.len() {
+        return text.len();
+    }
+    while index > 0 && !text.is_char_boundary(index) {
+        index -= 1;
+    }
+    index
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A checker that reports fixed ranges, so the driver can be tested without
+    /// a dictionary.
+    struct Fixed(Vec<Range<usize>>);
+
+    impl SpellChecker for Fixed {
+        fn misspellings(&self, _: &str) -> Vec<Range<usize>> {
+            self.0.clone()
+        }
+
+        fn guesses(&self, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn a_check_reads_the_selection_or_the_whole_document() {
+        let text = "one two";
+        assert_eq!(checked_region(text, &(4..4)), 0..7);
+        assert_eq!(checked_region(text, &(4..7)), 4..7);
+        // Out-of-range and mid-character offsets are pulled back, not trusted.
+        assert_eq!(checked_region(text, &(99..99)), 0..7);
+        assert_eq!(checked_region("中文", &(1..2)), 0..0);
+    }
+
+    #[test]
+    fn only_ranges_inside_the_region_survive() {
+        let text = "teh cat iz happy";
+        // "teh" 0..3, "iz" 8..10.
+        let checker = Fixed(vec![0..3, 8..10]);
+        assert_eq!(misspellings(&checker, text, &(0..16)), vec![0..3, 8..10]);
+        assert_eq!(misspellings(&checker, text, &(4..16)), vec![8..10]);
+        assert_eq!(misspellings(&checker, text, &(0..3)), vec![0..3]);
+        // A range the region cuts is dropped, not clipped.
+        assert_eq!(misspellings(&checker, text, &(1..16)), vec![8..10]);
+    }
+
+    #[test]
+    fn ranges_are_cleaned_up_and_ordered() {
+        let text = "ab cd ef";
+        let checker = Fixed(vec![6..8, 0..2, 0..2, 2..2, 0..99]);
+        // The duplicate is removed, the empty range dropped, the out-of-range
+        // one dropped, and the rest sorted.
+        assert_eq!(misspellings(&checker, text, &(0..8)), vec![0..2, 6..8]);
+    }
+
+    #[test]
+    fn a_range_on_a_non_character_boundary_is_dropped() {
+        let text = "中文";
+        // Byte 1 is inside '中', so this range cannot be painted.
+        // One range, built through an iterator: `vec![1..4]` would be read by
+        // `clippy::single_range_in_vec_init` as a mistake for `vec![1; 4]`, and
+        // `Vec::new` + `push` trips `vec_init_then_push`. The test wants a
+        // one-element list of ranges, which is what this says.
+        let checker = Fixed(std::iter::once(1..4).collect());
+        assert!(misspellings(&checker, text, &(0..6)).is_empty());
+    }
+
+    #[test]
+    fn words_and_the_caret_look_up_what_was_reported() {
+        let text = "teh cat";
+        let ranges: Vec<Range<usize>> = std::iter::once(0..3).collect();
+        assert_eq!(words_at(text, &ranges), vec!["teh"]);
+        assert_eq!(misspelling_at(&ranges, 0), Some(0..3));
+        assert_eq!(misspelling_at(&ranges, 2), Some(0..3));
+        assert_eq!(misspelling_at(&ranges, 3), Some(0..3));
+        assert_eq!(misspelling_at(&ranges, 4), None);
+    }
+}

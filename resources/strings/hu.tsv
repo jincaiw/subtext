@@ -483,3 +483,7 @@ Speaking needs a system speech command, which this platform does not provide	A f
 Text replacement uses the system dictionary, which is not available here	A szövegcsere a rendszer szótárát használja, amely itt nem érhető el
 The system has no Text Replacement dictionary here	A rendszeren nincs szöveghelyettesítő szótár
 The system Text Replacement list is empty	A rendszer szöveghelyettesítő listája üres
+Spell checking needs a system dictionary, which this system does not have	A helyesírás-ellenőrzéshez rendszerszótár kell, amely ezen a rendszeren nincs
+No misspellings found	Nincs helyesírási hiba
+Check spelling while typing is on	A gépelés közbeni helyesírás-ellenőrzés be van kapcsolva
+Check spelling while typing is off	A gépelés közbeni helyesírás-ellenőrzés ki van kapcsolva
