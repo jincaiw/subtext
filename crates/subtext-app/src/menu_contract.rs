@@ -371,6 +371,10 @@ fn the_generated_table_gates_exactly_the_commands_that_say_so() {
     let gated = gated_items();
     let expected = [
         ("StraightenQuotesInSelection", "state.selection_empty"),
+        (
+            "ShowUnicodeInputPanel",
+            "!state.has_document || !state.editable",
+        ),
         ("SelectPrevItemOfOutlineMenu", "!state.can_previous_outline"),
         ("SelectNextItemOfOutlineMenu", "!state.can_next_outline"),
         // `EditorTextView.validateUserInterfaceItem`: the comment commands need

@@ -647,6 +647,7 @@ mod tests {
         menus::commands(&menus::MenuState {
             gates: menus::MenuGates {
                 editable: true,
+                has_document: true,
                 selection_empty: false,
                 can_previous_outline: true,
                 can_next_outline: true,

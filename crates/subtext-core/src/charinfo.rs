@@ -212,6 +212,20 @@ pub struct ScalarInfo {
     pub surrogate_code_points: Option<(String, String)>,
 }
 
+/// Decode the hexadecimal scalar entered in CotEditor's Unicode input panel.
+/// The field accepts one to six ASCII hex digits, optionally prefixed with
+/// `U+`, `0x`, or `\u`, regardless of case.
+pub fn parse_code_point(input: &str) -> Option<char> {
+    let digits = match input.as_bytes() {
+        [b'U' | b'u', b'+', ..] | [b'0', b'X' | b'x', ..] | [b'\\', b'U' | b'u', ..] => &input[2..],
+        _ => input,
+    };
+    if !(1..=6).contains(&digits.len()) || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    char::from_u32(u32::from_str_radix(digits, 16).ok()?)
+}
+
 impl ScalarInfo {
     pub fn of(c: char) -> Self {
         let value = c as u32;
@@ -1274,6 +1288,22 @@ impl CharacterCountOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unicode_code_point_parser_matches_the_upstream_input_formats() {
+        for input in ["41", "0041", "U+0041", "u+41", "0x41", "0X0041", "\\u0041"] {
+            assert_eq!(parse_code_point(input), Some('A'), "{input}");
+        }
+        for input in [
+            "", " ", "U+", "0x", "\\u", "1 2", "1234567", "-1", "0x1f600 ",
+        ] {
+            assert_eq!(parse_code_point(input), None, "{input:?}");
+        }
+        for input in ["D800", "DFFF", "110000", "FFFFFFFF"] {
+            assert_eq!(parse_code_point(input), None, "invalid scalar {input}");
+        }
+        assert_eq!(parse_code_point("1F600"), Some('😀'));
+    }
 
     #[test]
     fn ascii_character_info() {

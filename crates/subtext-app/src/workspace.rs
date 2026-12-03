@@ -664,6 +664,13 @@ struct Completion {
     selected: usize,
 }
 
+struct UnicodeInput {
+    editor: Entity<gpui_kit::base::input::EditorState>,
+    input: Entity<InputState>,
+    _preview_updates: Subscription,
+    _submit: Subscription,
+}
+
 /// What the Outline inspector's tree was last built from.///
 /// The inspector is a virtualized list, so its items have to be *pushed* into
 /// it rather than computed while rendering — and pushing them is a mutation,
@@ -840,6 +847,7 @@ pub struct Workspace {
     /// Held together so the surface cannot outlive its subject — the popover is
     /// only drawn while the selection is still the one it describes.
     inspect_character: Option<(Range<usize>, charinfo::CharacterReport)>,
+    unicode_input: Option<UnicodeInput>,
     /// Which column the *Incompatible Characters* table is sorted by.
     ///
     /// `None` is upstream's initial `sortOrder = []`: the list arrives in
@@ -1368,6 +1376,7 @@ impl Workspace {
             scripts: Vec::new(),
             inspector_sections: [true; INSPECTOR_SECTION_COUNT],
             inspect_character: None,
+            unicode_input: None,
             warnings_sort: None,
             line_endings_sort: None,
             warnings_selected: None,
@@ -1390,6 +1399,7 @@ impl Workspace {
             incompatible_cache: std::cell::RefCell::new(None),
             outline_generation: 0,
             menu_gates: menus::MenuGates {
+                has_document: false,
                 selection_empty: true,
                 ..Default::default()
             },
@@ -2202,7 +2212,6 @@ impl Workspace {
         // lines and offsets no longer describe anything.
         self.column_walk = None;
 
-        let current_line_ending = self.documents[index].document.line_ending();
         // Upstream opens the automatic list from `insertText`, so only a
         // buffer that *grew* counts as typing: an undo or a deletion is not,
         // and offering a completion over one would be the interruption the
@@ -2215,12 +2224,6 @@ impl Workspace {
         // and is recorded in the gap table.
         let grew = text.len() > self.documents[index].document.text().len();
         self.documents[index].document.set_text(text.clone(), true);
-        // A document whose buffer no longer uses its declared ending has been
-        // retyped; keep the model honest rather than lying in the status bar.
-        let detected = subtext_core::line_ending::detect(&text);
-        if detected != current_line_ending && !text.is_empty() {
-            self.documents[index].document.set_line_ending(detected);
-        }
         self.find.matches.clear();
         self.find.current = None;
         self.sync_panes(index, pane, text, window, cx);
@@ -3018,6 +3021,13 @@ impl Workspace {
         // Keep the selection on the same document where possible, and on the
         // neighbour that took its place when the closed one was selected.
         self.active = self.active.min(self.documents.len() - 1);
+        if self
+            .unicode_input
+            .as_ref()
+            .is_some_and(|panel| self.active_editor() != Some(&panel.editor))
+        {
+            self.focus_active_editor(window, cx);
+        }
         self.refresh_menus(cx);
         cx.notify();
     }
@@ -3044,7 +3054,8 @@ impl Workspace {
     /// tabs keep the state they were opened or left in. The editor state has to
     /// be told as well as the document, because the read-only flag lives on the
     /// text input, and the menu bar's item is retitled from the same flag.
-    pub fn toggle_editable(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_editable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss_unicode_input(window, cx);
         let Some(document) = self.documents.get_mut(self.active) else {
             return;
         };
@@ -3906,6 +3917,178 @@ impl Workspace {
         });
     }
 
+    pub fn show_unicode_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.active_editable() {
+            return;
+        }
+        let Some(editor) = self.active_editor().cloned() else {
+            return;
+        };
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("U+1F600"));
+        let preview_updates = cx.observe(&input, |_, _, cx| cx.notify());
+        let submit = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                this.submit_unicode_input(window, cx);
+            }
+        });
+        self.dismiss_unicode_input(window, cx);
+        self.cancel_completion(cx);
+        self.inspect_character = None;
+        self.center_selection_when_settled(window, cx);
+        let focus = input.focus_handle(cx);
+        editor.update(cx, |state, cx| {
+            state.set_selection_focus(Some(focus.clone()), cx)
+        });
+        focus.focus(window, cx);
+        self.unicode_input = Some(UnicodeInput {
+            editor,
+            input,
+            _preview_updates: preview_updates,
+            _submit: submit,
+        });
+        cx.notify();
+    }
+
+    fn dismiss_unicode_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(panel) = self.unicode_input.take() {
+            panel
+                .editor
+                .update(cx, |state, cx| state.set_selection_focus(None, cx));
+            if self.active_editor() == Some(&panel.editor) {
+                panel.editor.focus_handle(cx).focus(window, cx);
+            }
+            cx.notify();
+        }
+    }
+
+    fn submit_unicode_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(panel) = &self.unicode_input else {
+            return;
+        };
+        if !self.active_editable() || self.active_editor() != Some(&panel.editor) {
+            self.dismiss_unicode_input(window, cx);
+            return;
+        }
+        let Some(character) = charinfo::parse_code_point(&panel.input.read(cx).value()) else {
+            return;
+        };
+        let editor = panel.editor.clone();
+        panel
+            .input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        let history = &mut self.settings.unicode_history;
+        history.retain(|entry| *entry != character);
+        history.push(character);
+        history.drain(..history.len().saturating_sub(10));
+        let _ = self.settings.save();
+        window.defer(cx, move |window, cx| {
+            editor.update(cx, |state, cx| {
+                if state.is_editable() {
+                    state.set_selected_range(state.selected_range(), cx);
+                    state.replace(character.to_string(), window, cx);
+                }
+            });
+        });
+        cx.notify();
+    }
+
+    fn render_unicode_input(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let panel = self.unicode_input.as_ref()?;
+        if self.active_editor() != Some(&panel.editor) || !self.active_editable() {
+            return None;
+        }
+        let editor = panel.editor.read(cx);
+        let anchor = editor
+            .range_to_bounds(&editor.selected_range())
+            .or_else(|| editor.cursor_layout().map(|(bounds, _)| bounds))?;
+        let (glyph, label, valid) = match charinfo::parse_code_point(&panel.input.read(cx).value())
+        {
+            Some(character) => {
+                let scalar = charinfo::ScalarInfo::of(character);
+                let glyph = if subtext_core::line_ending::is_line_ending_char(character) {
+                    " ".to_owned()
+                } else {
+                    character.to_string()
+                };
+                (glyph, scalar.name.unwrap_or(scalar.code_point), true)
+            }
+            None => ("⬚".into(), localization::t("Invalid code").into(), false),
+        };
+        let recents = self.settings.unicode_history.clone();
+        let input = panel.input.clone();
+        let workspace = cx.entity().downgrade();
+        let menu = Button::new("unicode-input-recents")
+            .icon(IconName::ChevronDown)
+            .ghost()
+            .xsmall()
+            .accessibility_label(localization::t("Recents"))
+            .dropdown_menu(move |mut menu, _, _| {
+                menu = menu.item(PopupMenuItem::label(localization::t("Recents")));
+                for &character in &recents {
+                    let info = charinfo::ScalarInfo::of(character);
+                    let input = input.clone();
+                    let code = info.code_point.clone();
+                    menu = menu.item(
+                        PopupMenuItem::new(format!("{}  {}", code, info.display_name())).on_click(
+                            move |_, window, cx| {
+                                input.update(cx, |input, cx| {
+                                    input.set_value(code.clone(), window, cx);
+                                    input.focus_handle(cx).focus(window, cx);
+                                });
+                            },
+                        ),
+                    );
+                }
+                if recents.is_empty() {
+                    return menu;
+                }
+                let workspace = workspace.clone();
+                menu.separator().item(
+                    PopupMenuItem::new(localization::t("Clear Recents")).on_click(
+                        move |_, _, cx| {
+                            let _ = workspace.update(cx, |this, cx| {
+                                this.settings.unicode_history.clear();
+                                let _ = this.settings.save();
+                                cx.notify();
+                            });
+                        },
+                    ),
+                )
+            });
+        Some(
+            Positioner::side(anchor)
+                .placement(Placement::Top)
+                .offset(window.rem_size() * 0.5)
+                .margin(window.rem_size() * 0.5)
+                .occlude()
+                .child(
+                    v_flex()
+                        .id("unicode-input-panel")
+                        .w(rems(12.))
+                        .gap_2()
+                        .p_3()
+                        .popover_style(cx)
+                        .shadow_md()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .when(!valid, |row| row.text_color(cx.theme().muted_foreground))
+                                .child(div().min_w(rems(2.)).text_size(rems(1.625)).child(glyph))
+                                .child(div().min_w_0().text_sm().child(label)),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(menu)
+                                .child(div().flex_1().min_w_0().child(Input::new(&panel.input))),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
+
     // ---- snippets ---------------------------------------------------------
 
     /// Insert the snippet with this id over the selection.
@@ -4198,13 +4381,14 @@ impl Workspace {
         } else {
             String::new()
         };
-        let gates = menus::MenuGates::for_editor_contents(
+        let mut gates = menus::MenuGates::for_editor_contents(
             &contents,
             &selection,
             &entries,
             &delimiters,
             editable,
         );
+        gates.has_document = document.is_some();
         if gates == self.menu_gates {
             return;
         }
@@ -6168,12 +6352,7 @@ impl Workspace {
         }
 
         document.panes.remove(closing);
-        let successor = successor_pane(closing, count);
-        document.active_pane = successor;
-        let successor = document.panes[successor].editor.clone();
-
-        successor.update(cx, |state, cx| state.focus(window, cx));
-        cx.notify();
+        self.focus_pane(successor_pane(closing, count), window, cx);
     }
 
     /// Stack the split editors the other way round.
@@ -6201,6 +6380,7 @@ impl Workspace {
             return;
         };
         document.active_pane = pane;
+        self.dismiss_unicode_input(window, cx);
         editor.update(cx, |state, cx| state.focus(window, cx));
         cx.notify();
     }
@@ -9277,9 +9457,7 @@ impl Workspace {
                 cx,
             )
             .tooltip(localization::t("Show Emoji & Symbols"))
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.dispatch("ShowUnicodeInputPanel", window, cx);
-            }))
+            .on_click(|_, window, _| window.show_character_palette())
             .into_any_element(),
             ToolbarItemId::Fonts => {
                 let workspace = cx.entity().downgrade();
@@ -12392,6 +12570,16 @@ impl Render for Workspace {
             // a popover that stole the caret would end the edit it is meant to
             // describe — so the editor would otherwise be first in line.
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if let Some(panel) = &this.unicode_input
+                    && panel.input.focus_handle(cx).is_focused(window)
+                {
+                    if event.keystroke.key == "escape" {
+                        this.dismiss_unicode_input(window, cx);
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                    return;
+                }
                 // The completion popup takes the keys a list needs, and lets
                 // everything else through: typing another character has to
                 // reach the editor, because that is what re-filters the list.
@@ -12646,6 +12834,19 @@ impl Render for Workspace {
                         cx.listener(|this, _, _, cx| this.cancel_completion(cx)),
                     )
                     .child(completion),
+            );
+        }
+
+        if let Some(panel) = self.render_unicode_input(window, cx) {
+            root = root.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .child(div().absolute().inset_0().occlude().on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, window, cx| this.dismiss_unicode_input(window, cx)),
+                    ))
+                    .child(panel),
             );
         }
 

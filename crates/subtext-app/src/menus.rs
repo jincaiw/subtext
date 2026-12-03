@@ -201,6 +201,8 @@ pub struct MenuGates {
     /// `Document.isEditable`, which is the document's own flag — one tab can be
     /// read-only while the next is not.
     pub editable: bool,
+    /// A document editor is available to receive insertion commands.
+    pub has_document: bool,
     /// No selection: *Straighten Quotes* has nothing to work on.
     pub selection_empty: bool,
     /// Nothing before the caret to jump back to: *Select Previous Outline Item*.
@@ -247,6 +249,7 @@ impl Default for MenuGates {
             // A document opens editable, which is the state the menu bar is
             // built in before any document exists.
             editable: true,
+            has_document: true,
             selection_empty: false,
             can_previous_outline: false,
             can_next_outline: false,
@@ -310,6 +313,7 @@ impl MenuGates {
         let has_block = delimiters.block.is_some();
         Self {
             editable,
+            has_document: true,
             selection_empty: selection.is_empty(),
             can_previous_outline: crate::outline::previous_item(entries, selection).is_some(),
             can_next_outline: crate::outline::next_item(entries, selection).is_some(),
@@ -2111,6 +2115,7 @@ mod tests {
         // nothing to do with the table.
         state.gates = MenuGates {
             editable: true,
+            has_document: true,
             selection_empty: false,
             can_previous_outline: true,
             can_next_outline: true,

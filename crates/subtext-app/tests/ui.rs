@@ -2849,7 +2849,7 @@ fn prevent_editing_applies_to_one_document_at_a_time(cx: &mut TestAppContext) {
     );
 
     cx.update_window(window, |_, window, cx| {
-        workspace.update(cx, |workspace, cx| workspace.toggle_editable(cx));
+        workspace.update(cx, |workspace, cx| workspace.toggle_editable(window, cx));
         window.render_frame(cx);
     })
     .expect("prevent editing");
@@ -4201,6 +4201,68 @@ fn select(
         .read_with(cx, |workspace, _| workspace.active_editor().cloned())
         .expect("the opening document should have an editor");
     editor.update(cx, |state, cx| state.set_selected_range(range, cx));
+}
+
+#[gpui_kit::test]
+fn unicode_input_inserts_scalars_from_its_menu_and_preserves_literal_breaks(
+    cx: &mut TestAppContext,
+) {
+    use subtext_app::actions::edit::{ShowUnicodeInputPanel, Undo};
+
+    let (window, workspace) = open_workspace_with_document(cx, "unicode-input", "abc");
+    install_menu_handlers(cx, window, &workspace);
+    select(cx, &workspace, 1..2);
+    cx.dispatch_action(window, ShowUnicodeInputPanel);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        assert!(window.try_find("unicode-input-recents").is_some());
+        window.input("D800", cx);
+        window.press("enter", cx);
+        assert_eq!(workspace.read(cx).active_text(cx).as_deref(), Some("abc"));
+        for _ in 0..4 {
+            window.press("backspace", cx);
+        }
+        window.input("U+1F600", cx);
+        window.press("enter", cx);
+    })
+    .expect("submit the first code point");
+    cx.run_until_parked();
+    assert_eq!(active_text(cx, &workspace).as_deref(), Some("a😀c"));
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.input("0x0D", cx);
+        window.press("enter", cx);
+    })
+    .expect("insert a literal CR from the same panel");
+    cx.run_until_parked();
+    assert_eq!(active_text(cx, &workspace).as_deref(), Some("a😀\rc"));
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.press("escape", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("unicode-input-recents").is_none());
+        workspace.update(cx, |workspace, cx| workspace.save(false, window, cx));
+    })
+    .expect("dismiss and save the document");
+    let path = std::env::temp_dir().join("subtext-ui-tests-unicode-input/a.txt");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "a😀\rc");
+    cx.dispatch_action(window, Undo);
+    assert_eq!(active_text(cx, &workspace).as_deref(), Some("a😀c"));
+    let history = cx.update(|cx| workspace.read(cx).settings.unicode_history.clone());
+    assert_eq!(history, ['😀', '\r']);
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.toggle_editable(window, cx));
+    })
+    .expect("make the document read-only");
+    cx.dispatch_action(window, ShowUnicodeInputPanel);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("unicode-input-recents").is_none());
+    })
+    .expect("the read-only document does not open the panel");
 }
 
 /// *Edit ▸ Undo* undoes what was typed.

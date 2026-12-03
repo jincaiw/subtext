@@ -474,3 +474,6 @@ The file has been changed by another application. There are also unsaved changes
 Do you want to keep SubText's version or update it to the modified version?	Megtartja a SubText verzióját, vagy frissíti a módosított verzióra?
 Keep SubText's version	A SubText verziójának megtartása
 Update	Frissítés
+Invalid code	Érvénytelen kód
+Recents	Legutóbbiak
+Clear Recents	Legutóbbiak törlése

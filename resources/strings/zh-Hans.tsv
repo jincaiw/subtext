@@ -1046,3 +1046,6 @@ The file has been changed by another application.	文件已被其他应用更改
 The file has been changed by another application. There are also unsaved changes in SubText.	文件已被其他应用更改，并且 SubText 中还有未保存的改动。
 Do you want to keep SubText's version or update it to the modified version?	要保留 SubText 的版本，还是更新为已修改的版本？
 Update	更新
+Invalid code	无效的代码
+Recents	最近
+Clear Recents	清除最近项目

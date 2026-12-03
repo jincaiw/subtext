@@ -236,6 +236,7 @@ def load_action_namespaces() -> dict[str, str]:
 # a parse at the moment the gate is asked.
 GATED_ACTIONS = {
     "StraightenQuotesInSelection": "state.selection_empty",
+    "ShowUnicodeInputPanel": "!state.has_document || !state.editable",
     # `OutlineNavigator.canSelectPreviousItem` / `canSelectNextItem`, which are
     # not "is the outline empty": with the caret above the first heading there
     # is nothing to go back to, and below the last one nothing to go forward to.

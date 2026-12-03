@@ -125,7 +125,8 @@ pub fn app_menus(state: &crate::menus::MenuGates) -> Vec<Menu> {
                 MenuItem::action(
                     "Insert by Unicode Code Point…",
                     actions::edit::ShowUnicodeInputPanel,
-                ),
+                )
+                .disabled(!state.has_document || !state.editable),
                 MenuItem::action("Insert from iPhone or iPad", actions::app::NoOp).disabled(true),
                 MenuItem::separator(),
                 MenuItem::submenu(Menu {

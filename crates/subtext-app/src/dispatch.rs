@@ -159,10 +159,7 @@ impl Workspace {
             "SelectColumnDown" => self.select_column(false, cx),
             "ShowColumnEditor" => self.column_editor_dialog(window, cx),
             "Complete" => self.complete(window, cx),
-            // The macOS Character Viewer is the system's code-point picker;
-            // GPUI can ask for it, though not for a palette scoped to the
-            // current document as CotEditor's Unicode input panel is.
-            "ShowUnicodeInputPanel" => window.show_character_palette(),
+            "ShowUnicodeInputPanel" => self.show_unicode_input(window, cx),
 
             // ---- spelling and substitutions ---------------------------
             "ShowGuessPanel"
@@ -231,7 +228,7 @@ impl Workspace {
             "ToggleLineWrap" => self.update_editor_options(window, cx, |options| {
                 options.wrap_lines = !options.wrap_lines
             }),
-            "ToggleEditable" => self.toggle_editable(cx),
+            "ToggleEditable" => self.toggle_editable(window, cx),
             // NSTextView's `baseWritingDirection` and the layout manager's
             // vertical orientation are the two text-engine settings GPUI does
             // not expose: its shaping is per-character bidi with no paragraph

@@ -870,6 +870,8 @@ pub struct Settings {
     /// action appends to them (deduplicated, at most [`FIND_HISTORY_LIMIT`]
     /// entries) the same way upstream appends to `UserDefaults`.
     pub find_history: Vec<String>,
+    /// Recent scalars inserted from the Unicode code-point panel.
+    pub unicode_history: Vec<char>,
     /// The recent replacement strings, latest last — upstream's `replaceHistory`.
     pub replace_history: Vec<String>,
 
@@ -1044,6 +1046,7 @@ impl Default for Settings {
             find_panel_frame: None,
             document_window_size: None,
             find_history: Vec::new(),
+            unicode_history: Vec::new(),
             replace_history: Vec::new(),
             enables_remote_editing: false,
             remote_editing_port: 52698,

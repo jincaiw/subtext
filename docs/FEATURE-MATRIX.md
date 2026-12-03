@@ -84,7 +84,7 @@
 | 括号配对 | `flash_matching_bracket` | ✅ 光标紧跟括号时闪出配对那一个（`matching_symbol_pair` 按对计数嵌套，`()` `{}` `[]`），**每次光标移动都判**，与上游一致：`cx.observe(editor)` 的回调里做，先比选区（一次 range 比较，光标闪烁时不扫配对）再比配对（同一不影响重闪）。见 §22.15；可由 Edit 的 *Highlight braces* 关闭 |
 | 补全 | `complete` | ✅ 上游的候选规则（文档里的词 + 语法 `Completion.json` 的词），⌥⎋ 弹出、↑↓ 选、Enter/Tab 插入、Esc/左右取消、继续打字重新过滤；带括号的词插完光标停在括号中间。**自动补全**也做了：打字停顿 250ms 后按上游 `performCompletion` 的四条守卫（选区为空、词长 ≥ 3、光标前非空白、光标后非字母数字）弹列表，Mode 面板的 *Suggest completions while typing* 生效。列表未虚拟化、不判断 IME 合成态、*Standard words* 仍禁用，见缺口表 |
 | 输入反斜杠 / 日元符号 | `insert_text` | ✅ |
-| 显示 Unicode 输入面板 | `Window::show_character_palette` | ⚠️ macOS 打开系统字符检视器。CotEditor 的文档内面板支持十六进制码点、字符预览和最近输入记录。Windows/Linux 的文档内面板也待实现。 |
+| 按 Unicode 码点插入 | `ShowUnicodeInputPanel` | 文档内面板支持十六进制码点、字符预览、最近记录和字面换行符。多选区撤销目前只恢复主选区，无效提交保留输入和错误提示。工具栏 Emoji & Symbols 仍调用系统字符检视器。 |
 
 ## 4. 拼写与替换
 
