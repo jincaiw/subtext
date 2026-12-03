@@ -100,7 +100,7 @@
 | 开始朗读 / 停止朗读 | ✅ 交给系统语音命令（macOS `say`、Windows PowerShell `System.Speech`、Linux `spd-say`），文本经管道传入、不进命令行；有选区读选区、否则读全文，空文稿时 Start 禁用，朗读中 Stop 可用。Windows/Linux 未实测。 |
 | 引号拉直 | ✅ `textops::straighten_quotes`（`[‘’‚‛]`→`'`、`[“”„‟]`→`"`）；空选区时提示「Select something first」 |
 | 引号替换 / 破折号替换 | ✅ `textops::smart_quotes` / `textops::smart_dashes`，规则对着真实 `NSTextView` 逐条实测（引号按上下文开合、撇号缩约、破折号按连字符数与数字上下文区分 en/em dash、跨选区边界不转换），空选区时提示「Select something first」 |
-| 替换文本 | ⚠️ 依赖系统「文本替换」词典，GPUI 无此数据源 |
+| 替换文本 | ✅ `textops::replace_text` + `substitutions::text_replacements`，读系统「文本替换」词典（macOS 全局偏好 `NSUserDictionaryReplacementItems`，经 `plutil` 取 JSON），按实测的词边界大小写不敏感整词替换；Windows/Linux 无系统级词典，状态栏说明 |
 
 > **保留策略**：这些菜单项**全部保留在菜单栏中**（保真度要求菜单一致），
 > 触发时在状态栏说明「系统拼写与语音服务仅 macOS 可用」。

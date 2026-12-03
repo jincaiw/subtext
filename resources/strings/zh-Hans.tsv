@@ -1053,3 +1053,5 @@ There is no text to speak	没有可朗读的文本
 Could not start speaking	无法开始朗读
 Speaking needs a system speech command, which this platform does not provide	朗读需要系统语音命令，当前平台没有提供
 Text replacement uses the system dictionary, which is not available here	文本替换使用系统词典，此处不可用
+The system has no Text Replacement dictionary here	系统没有可用的文本替换词典
+The system Text Replacement list is empty	系统的文本替换列表是空的

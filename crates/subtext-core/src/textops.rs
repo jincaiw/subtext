@@ -1723,6 +1723,159 @@ pub fn smart_dashes(text: &str, selection: &Range<usize>) -> Edit {
     }
 }
 
+/// One entry of the system *Text Replacement* dictionary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextReplacement {
+    /// The text that is typed and matched.
+    pub replace: String,
+    /// What it turns into.
+    pub with: String,
+}
+
+/// *Edit ▸ Substitutions ▸ Replace Text*: apply the system dictionary to the
+/// selection.
+///
+/// AppKit's `replaceTextInSelection:` reads the user's Text Replacement list
+/// (System Settings ▸ Keyboard ▸ Text, `NSUserDictionaryReplacementItems`) and
+/// rewrites whole words in the selection. The matching rules below were
+/// measured against a live `NSTextView` with a dictionary holding `shi → ⑩`:
+///
+/// * matching is case-insensitive (`SHI`, `Shi`, `sHi` all match) and the
+///   replacement keeps the dictionary's own casing;
+/// * a match must sit on word boundaries: `xshi`, `shix`, `shishi` and `shi1`
+///   are left alone, while `(shi)`, `shi.`, `"shi"`, `shi。`, `shi_`, `-shi`
+///   and `中文shi中文` all match. `shi/`, `/shi`, `shi's` and `a\u{301}shi` do
+///   **not** — a slash and an apostrophe are treated as word characters, and a
+///   combining mark makes the neighbouring character part of the word. An
+///   underscore does not block (`shi_`, `_shi`);
+/// * every match in the selection is replaced, including several in one line;
+/// * a bare caret changes nothing.
+///
+/// An empty dictionary, or one with no match, leaves the text exactly as it is.
+pub fn replace_text(
+    text: &str,
+    selection: &Range<usize>,
+    replacements: &[TextReplacement],
+) -> Edit {
+    let (start, end) = (
+        selection.start.min(text.len()),
+        selection.end.min(text.len()),
+    );
+    let start = floor_char_boundary(text, start);
+    let end = floor_char_boundary(text, end);
+    if start == end || replacements.is_empty() {
+        return Edit::unchanged(text.to_string(), selection.clone());
+    }
+
+    let selected = &text[start..end];
+    let mut replaced = String::with_capacity(selected.len());
+    let mut caret = None;
+    let mut index = 0;
+    while index < selected.len() {
+        let rest = &selected[index..];
+        // Longest entry first, so `abc` wins over `ab` when both are listed —
+        // the system panel offers no ordering, and a shorter match would hide
+        // the longer one.
+        let mut matched = None;
+        for entry in replacements {
+            if entry.replace.is_empty() {
+                continue;
+            }
+            let candidate = rest.get(..entry.replace.len());
+            let Some(candidate) = candidate else {
+                continue;
+            };
+            if !candidate.eq_ignore_ascii_case(&entry.replace)
+                && candidate.to_lowercase() != entry.replace.to_lowercase()
+            {
+                continue;
+            }
+            // The boundaries are read from the whole document, not from the
+            // selection: the probe shows `shix` staying untouched even when
+            // the selection ends before the `x`.
+            if !at_word_boundary(text, start + index, entry.replace.len()) {
+                continue;
+            }
+            if matched
+                .as_ref()
+                .is_none_or(|(length, _): &(usize, &TextReplacement)| entry.replace.len() > *length)
+            {
+                matched = Some((entry.replace.len(), entry));
+            }
+        }
+        match matched {
+            Some((length, entry)) => {
+                if caret.is_none() {
+                    caret = Some(start + index + entry.with.len());
+                }
+                replaced.push_str(&entry.with);
+                index += length;
+            }
+            None => {
+                let character = rest.chars().next().expect("a character");
+                replaced.push(character);
+                index += character.len_utf8();
+            }
+        }
+    }
+
+    let Some(caret) = caret else {
+        return Edit::unchanged(text.to_string(), selection.clone());
+    };
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..start]);
+    out.push_str(&replaced);
+    out.push_str(&text[end..]);
+    Edit {
+        text: out,
+        selection: caret..caret,
+    }
+}
+
+/// Whether `text[start..start + length]` sits on the word boundaries AppKit
+/// uses for text replacement.
+///
+/// Measured: letters, digits, `/`, `'` and combining marks count as word
+/// characters on both sides; whitespace, punctuation (underscore included), CJK
+/// ideographs and the selection edges do not.
+fn at_word_boundary(text: &str, start: usize, length: usize) -> bool {
+    let before = text[..start].chars().next_back();
+    let after = text[start + length..].chars().next();
+    !before.is_some_and(is_word_character) && !after.is_some_and(is_word_character)
+}
+
+fn is_word_character(c: char) -> bool {
+    // Measured: `shi_` and `_shi` both match, so an underscore is not a word
+    // character here even though a regex `\b` would call it one.
+    if matches!(c, '/' | '\'' | '\u{2019}') {
+        return true;
+    }
+    // A combining mark belongs to the character before it, so `a\u{301}shi` must
+    // not match — the accent makes the `a` part of the word.
+    if matches!(c as u32, 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x20D0..=0x20FF) {
+        return true;
+    }
+    // CJK ideographs and kana do not block a match (`中文shi中文` → `中文⑩中文`),
+    // while Hangul, Latin, Greek and Cyrillic letters do (`한글shi한글` is left
+    // alone). That is the same split the system's word segmentation makes, and
+    // the reason this cannot be `is_alphanumeric` alone.
+    c.is_alphanumeric() && !is_cjk_ideograph_or_kana(c)
+}
+
+/// Whether `c` is a CJK ideograph or a kana, the scripts the system's text
+/// replacement treats as word *separators* rather than word characters.
+fn is_cjk_ideograph_or_kana(c: char) -> bool {
+    matches!(c as u32,
+        0x3040..=0x30FF      // Hiragana and Katakana
+        | 0x31F0..=0x31FF    // Katakana phonetic extensions
+        | 0x3400..=0x4DBF    // CJK Unified Ideographs Extension A
+        | 0x4E00..=0x9FFF    // CJK Unified Ideographs
+        | 0xF900..=0xFAFF    // CJK Compatibility Ideographs
+        | 0xFF66..=0xFF9F    // Halfwidth Katakana
+        | 0x20000..=0x3FFFF  // Extensions B and beyond
+    )
+}
+
 #[cfg(test)]
 mod substitution_tests {
     use super::*;
@@ -1848,6 +2001,97 @@ mod substitution_tests {
         assert_eq!(edit.text, "1\u{2013}2");
         let edit = smart_quotes("x\"y\"z", &(1..4));
         assert_eq!(edit.text, "x\u{201D}y\u{201D}z");
+    }
+
+    fn dictionary() -> Vec<TextReplacement> {
+        vec![
+            TextReplacement {
+                replace: "shi".into(),
+                with: "\u{2469}".into(),
+            },
+            TextReplacement {
+                replace: "qi".into(),
+                with: "\u{2466}".into(),
+            },
+            // A longer entry that starts with a shorter one, to check that the
+            // longest match wins.
+            TextReplacement {
+                replace: "shirt".into(),
+                with: "SHIRT".into(),
+            },
+        ]
+    }
+
+    fn replaced(text: &str) -> String {
+        replace_text(text, &(0..text.len()), &dictionary()).text
+    }
+
+    /// Every expectation is a measured `NSTextView` result; see the doc comment
+    /// on [`replace_text`].
+    #[test]
+    fn text_replacement_follows_the_measured_appkit_rules() {
+        for (input, expected) in [
+            ("shi", "\u{2469}"),
+            ("x shi y", "x \u{2469} y"),
+            ("(shi)", "(\u{2469})"),
+            ("shi.", "\u{2469}."),
+            ("\"shi\"", "\"\u{2469}\""),
+            ("shi\u{3002}", "\u{2469}\u{3002}"),
+            ("shi_", "\u{2469}_"),
+            ("_shi", "_\u{2469}"),
+            ("-shi", "-\u{2469}"),
+            ("shi-shI", "\u{2469}-\u{2469}"),
+            (
+                "\u{4E2D}\u{6587}shi\u{4E2D}\u{6587}",
+                "\u{4E2D}\u{6587}\u{2469}\u{4E2D}\u{6587}",
+            ),
+            ("SHI", "\u{2469}"),
+            ("Shi", "\u{2469}"),
+            // Word characters on either side stop the match.
+            ("xshi", "xshi"),
+            ("shix", "shix"),
+            ("shishi", "shishi"),
+            ("shi1", "shi1"),
+            ("1shi", "1shi"),
+            ("shi/", "shi/"),
+            ("/shi", "/shi"),
+            ("shi's", "shi's"),
+            // A combining mark makes the neighbour part of the word.
+            ("a\u{301}shi", "a\u{301}shi"),
+            // Several matches in one selection.
+            ("shi shi shi", "\u{2469} \u{2469} \u{2469}"),
+            ("a. shi b", "a. \u{2469} b"),
+            // The longest entry wins.
+            ("shirt", "SHIRT"),
+            // Nothing to do.
+            ("nothing here", "nothing here"),
+        ] {
+            assert_eq!(replaced(input), expected, "{input:?}");
+        }
+    }
+
+    /// An empty dictionary and an empty selection both leave the text alone.
+    #[test]
+    fn text_replacement_without_work_changes_nothing() {
+        let edit = replace_text("shi", &(0..3), &[]);
+        assert_eq!(edit.text, "shi");
+        assert_eq!(edit.selection, 0..3);
+        let edit = replace_text("shi", &(3..3), &dictionary());
+        assert_eq!(edit.text, "shi");
+        assert_eq!(edit.selection, 3..3);
+        // A selection with no match keeps its own range.
+        let edit = replace_text("x shi y", &(0..2), &dictionary());
+        assert_eq!(edit.text, "x shi y");
+        assert_eq!(edit.selection, 0..2);
+    }
+
+    /// The caret lands after the first replacement, the way AppKit leaves it
+    /// (`x shi y` selected whole ends with an empty caret at 3 in UTF-16).
+    #[test]
+    fn text_replacement_leaves_the_caret_after_the_first_match() {
+        let edit = replace_text("x shi y", &(0..7), &dictionary());
+        assert_eq!(edit.text, "x \u{2469} y");
+        assert_eq!(edit.selection, 5..5);
     }
 
     /// A run of hyphens only partly inside the selection is not converted at

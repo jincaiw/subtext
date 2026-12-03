@@ -68,6 +68,7 @@ pub mod snippets;
 pub mod sort_sheet;
 pub mod speech;
 pub mod startup;
+pub mod substitutions;
 pub mod surround_sheet;
 pub mod text_commands;
 pub mod toolbar;

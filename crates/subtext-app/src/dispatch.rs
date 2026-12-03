@@ -179,14 +179,7 @@ impl Workspace {
             "StraightenQuotesInSelection" => self.straighten_quotes(window, cx),
             "ReplaceQuotesInSelection" => self.replace_quotes(window, cx),
             "ReplaceDashesInSelection" => self.replace_dashes(window, cx),
-            // *Replace Text* uses the system's Text Replacement dictionary
-            // (System Settings ▸ Keyboard ▸ Text). A probe finds the selector on
-            // `NSTextView` but the class does not declare it, and there is no
-            // cross-platform source for the dictionary, so this one stays a
-            // notice.
-            "ReplaceTextInSelection" => {
-                self.notice(localization::t("Text replacement uses the system dictionary, which is not available here"), cx)
-            }
+            "ReplaceTextInSelection" => self.replace_text(window, cx),
 
             // ---- format ------------------------------------------------
             "RecolorAll" => {

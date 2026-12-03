@@ -852,6 +852,10 @@ pub struct Workspace {
     speech: Box<dyn crate::speech::SpeechEngine>,
     /// The document whose text is being read, so a switch of tabs stops it.
     speaking_document: Option<DocumentId>,
+    /// The dictionary *Replace Text* uses in the UI tests, which must not read
+    /// or write the developer's own Text Replacement list.
+    #[cfg(feature = "ui-tests")]
+    text_replacements_override: Option<Vec<textops::TextReplacement>>,
     unicode_input: Option<UnicodeInput>,
     /// Which column the *Incompatible Characters* table is sorted by.
     ///
@@ -1383,6 +1387,8 @@ impl Workspace {
             inspect_character: None,
             speech: Box::new(crate::speech::SystemSpeech::new()),
             speaking_document: None,
+            #[cfg(feature = "ui-tests")]
+            text_replacements_override: None,
             unicode_input: None,
             warnings_sort: None,
             line_endings_sort: None,
@@ -3367,6 +3373,55 @@ impl Workspace {
     /// selection become dashes.
     pub fn replace_dashes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.run_substitution(window, cx, textops::smart_dashes);
+    }
+
+    /// The replacement list *Replace Text* should use.
+    ///
+    /// Read from the system each time the command runs; the UI tests set it
+    /// here because a test must not depend on the developer's Text Replacement
+    /// list, and must not write to it either.
+    fn text_replacements(&self) -> Option<Vec<textops::TextReplacement>> {
+        #[cfg(feature = "ui-tests")]
+        if let Some(replacements) = &self.text_replacements_override {
+            return Some(replacements.clone());
+        }
+        crate::substitutions::text_replacements()
+    }
+
+    /// Supply the dictionary for the UI tests.
+    #[cfg(feature = "ui-tests")]
+    pub fn set_text_replacements(&mut self, replacements: Vec<textops::TextReplacement>) {
+        self.text_replacements_override = Some(replacements);
+    }
+
+    /// *Edit ▸ Substitutions ▸ Replace Text*: apply the system's Text
+    /// Replacement dictionary to the selection.
+    ///
+    /// The dictionary is read when the command runs rather than at launch, so
+    /// an entry added in System Settings is picked up without restarting, and a
+    /// machine without one reports that instead of silently doing nothing.
+    pub fn replace_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_selection(cx).is_empty() {
+            self.set_status(localization::t("Select something first"), cx);
+            return;
+        }
+        let Some(replacements) = self.text_replacements() else {
+            self.notice(
+                localization::t("The system has no Text Replacement dictionary here"),
+                cx,
+            );
+            return;
+        };
+        if replacements.is_empty() {
+            self.notice(
+                localization::t("The system Text Replacement list is empty"),
+                cx,
+            );
+            return;
+        }
+        self.text_op(window, cx, |text, selection, _| {
+            textops::replace_text(text, selection, &replacements)
+        });
     }
 
     /// Apply a selection transform, complaining like *Straighten Quotes* does

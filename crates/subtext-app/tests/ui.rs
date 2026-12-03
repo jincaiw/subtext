@@ -5865,3 +5865,30 @@ fn the_substitution_commands_transform_the_selection(cx: &mut TestAppContext) {
         Some("x\u{201D}y\u{201D}z a\u{2014}b")
     );
 }
+
+/// *Edit ▸ Substitutions ▸ Replace Text* applies the system dictionary to the
+/// selection, using the same word boundaries the AppKit command uses.
+#[gpui_kit::test]
+fn replace_text_applies_the_system_dictionary_to_the_selection(cx: &mut TestAppContext) {
+    use subtext_app::actions::spelling::ReplaceTextInSelection;
+
+    let (window, workspace) = open_workspace_with_document(cx, "replace-text", "x shi y shix");
+    install_menu_handlers(cx, window, &workspace);
+    // The test cannot change the machine's Text Replacement list, so the
+    // dictionary is supplied the way the workspace reads it.
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, _| {
+            workspace.set_text_replacements(vec![subtext_core::textops::TextReplacement {
+                replace: "shi".into(),
+                with: "⑩".into(),
+            }]);
+        })
+    });
+    select(cx, &workspace, 0..11);
+    cx.dispatch_action(window, ReplaceTextInSelection);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("x ⑩ y shix"),
+        "a whole word is replaced and a word fragment is not"
+    );
+}
