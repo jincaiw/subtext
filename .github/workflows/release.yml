@@ -105,29 +105,13 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  check:
-    name: Check (macOS)
-    needs: prepare
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: Format
-        run: cargo fmt --all --check
-      - name: Test
-        run: cargo test --workspace --locked
-      - name: Test (UI)
-        run: cargo test -p subtext-app --features ui-tests --test ui --locked
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Third-party notices
-        run: python3 tools/generate-notices.py --check
-
+  # There is deliberately no "check" job here. `ci.yml` already runs fmt, the
+  # workspace tests, the UI tests, clippy and the notices check on all three
+  # platforms for the same commit, and the tag this workflow builds points at
+  # that commit. A second copy on macOS only competed for the same scarce
+  # `macos-latest` runners: on v0.7.28 the arm64 job took the slot and the
+  # duplicate check plus the x86_64 build sat queued until GitHub cancelled them
+  # after fifteen minutes, which failed the run and blocked the release.
   macos:
     name: macOS (${{ matrix.arch }})
     needs: prepare
@@ -300,7 +284,9 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: [prepare, check, macos, windows, linux]
+    # No `check` here: see the note above the macOS job — the CI workflow is the
+    # gate, and this one builds what it passed.
+    needs: [prepare, macos, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

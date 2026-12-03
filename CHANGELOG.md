@@ -6,6 +6,17 @@
 
 ---
 
+## [0.7.30] — 2026-12-04
+
+### 修复
+
+- **发布流程与 CI 抢 macOS runner，导致发布被取消**：`release.yml` 里的
+  `Check (macOS)` 与 `ci.yml` 在同一提交上跑完全相同的 fmt/test/UI/clippy/notices，
+  而 GitHub 账户的 `macos-latest` 并发槽位有限。v0.7.28 上 arm64 构建先占了槽位，
+  重复的 check 与 x86_64 构建排队到 15 分钟被 GitHub 取消（`runner_name` 为空、
+  `steps` 为空，即从未分配到机器），整个 run 判失败，`Publish the release` 被跳过。
+  删掉重复的 `check` 任务：CI 就是门禁，发布流程负责构建它已通过的那个提交。
+
 ## [0.7.29] — 2026-12-04
 
 ### 新增
