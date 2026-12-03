@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The gates CI runs, in CI's order. One command instead of five.
 #
-#   tools/check.sh          fmt + test + UI test + clippy
+#   tools/check.sh          fmt + test + UI test + cfg guards + clippy
 #   tools/check.sh --full   ... plus the Linux/Windows cross checks
 #
 # The cross checks need `rustup target add x86_64-unknown-linux-gnu
@@ -33,6 +33,14 @@ cargo test --workspace --locked
 # check that catches "the button is there but nothing happens", so it stays.
 step "test (ui)"
 cargo test -p subtext-app --features ui-tests --test ui --locked
+
+# `cfg!` is a runtime boolean, so the call inside it still type-checks on every
+# target — including a call to a function that only exists on one of them. The
+# cross checks below cover `subtext-core` only (the app crate needs cross C
+# toolchains this project does not ship), so this source-level pass is what
+# keeps that class of bug from reaching CI. See the script's doc comment.
+step "cfg guards"
+python3 tools/check-cfg-guards.py
 
 step "clippy"
 cargo clippy --workspace --all-targets --locked -- -D warnings

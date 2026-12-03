@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Catch `cfg!`-vs-`#[cfg]` mistakes that only a cross-target build would see.
+
+`tools/check.sh --full` cross-checks the *core* crate for Linux and Windows, but
+the app crate pulls in C dependencies that need cross toolchains this project
+does not ship — so a `cfg!` bug in `subtext-app` reaches CI instead of failing
+locally. That happened once: `text_replacements` was written as
+
+    if cfg!(target_os = "macos") { return macos_replacements(); }
+
+and `macos_replacements` was itself `#[cfg(target_os = "macos")]`, so the Linux
+and Windows builds failed with "cannot find function" while macOS passed.
+
+This script looks for that exact shape: a function defined under
+`#[cfg(target_os = …)]` (or `#[cfg(not(target_os = …))]`) whose name is called
+from somewhere that is not itself behind the same gate. It reads the sources as
+text, which is enough because the pattern is syntactic.
+
+Exit status is 1 when a suspicious call is found, so `check.sh` can fail on it.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# `#[cfg(target_os = "macos")]` or `#[cfg(not(target_os = "macos"))]`
+GATE = re.compile(r'#\[cfg\((not\()?target_os = "([a-z]+)"\)?\)\]')
+FN = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)")
+# A call of the form `name(`, excluding the definition itself.
+CALL = re.compile(r"\b(\w+)\s*\(")
+
+
+def gated_functions(lines: list[str]) -> dict[str, tuple[int, str]]:
+    """Function name → (line number, cfg expression) for one-sided definitions.
+
+    A name defined *twice*, once under `#[cfg(target_os = "x")]` and once under
+    `#[cfg(not(target_os = "x"))]`, exists on every platform and is not a
+    problem: that is the correct way to write a per-platform implementation.
+    Only a name with a single gated definition can be missing on some target.
+    """
+    definitions: dict[str, list[tuple[int, str]]] = {}
+    for index, line in enumerate(lines):
+        match = GATE.search(line)
+        if not match:
+            continue
+        # Skip the rest of a multi-attribute stack (`#[allow]`, `#[inline]`, …).
+        cursor = index + 1
+        while cursor < len(lines) and lines[cursor].strip().startswith("#["):
+            cursor += 1
+        if cursor >= len(lines):
+            continue
+        function = FN.match(lines[cursor])
+        if function:
+            definitions.setdefault(function.group(1), []).append((cursor + 1, line.strip()))
+
+    found: dict[str, tuple[int, str]] = {}
+    for name, entries in definitions.items():
+        # Both halves of a platform split: covered everywhere.
+        positive = {GATE.search(gate).group(2) for _, gate in entries if not GATE.search(gate).group(1)}
+        negative = {GATE.search(gate).group(2) for _, gate in entries if GATE.search(gate).group(1)}
+        if positive and positive == negative:
+            continue
+        found[name] = entries[0]
+    return found
+
+
+def main() -> int:
+    problems: list[str] = []
+    for path in sorted(ROOT.glob("crates/*/src/**/*.rs")):
+        lines = path.read_text().splitlines()
+        gated = gated_functions(lines)
+        if not gated:
+            continue
+        for name, (definition_line, gate) in gated.items():
+            for index, line in enumerate(lines):
+                if index + 1 == definition_line or name not in line:
+                    continue
+                if not CALL.search(line):
+                    continue
+                if GATE.search(line):
+                    continue
+                # A `#[cfg]` block above the call is the correct shape; accept a
+                # call that sits under the same gate within the previous 20 lines
+                # of the enclosing block. This is deliberately loose: the point
+                # is to catch the unguarded call, not to re-implement rustc.
+                window = lines[max(0, index - 20) : index]
+                if any(GATE.search(previous) for previous in window):
+                    continue
+                problems.append(
+                    f"{path.relative_to(ROOT)}:{index + 1}: calls `{name}`, which is "
+                    f"defined under `{gate}` at line {definition_line}"
+                )
+    if problems:
+        print("cfg-gated functions called from ungated code:", file=sys.stderr)
+        for problem in problems:
+            print(f"  {problem}", file=sys.stderr)
+        print(
+            "\nWrap the call in `#[cfg(...)]` or give the gated function an "
+            "ungated stub. `if cfg!(...)` still type-checks the call.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

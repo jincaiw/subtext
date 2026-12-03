@@ -25,10 +25,21 @@ use subtext_core::textops::TextReplacement;
 /// different message from "this platform has no such list": the first is
 /// something the reader can fix in System Settings.
 pub fn text_replacements() -> Option<Vec<TextReplacement>> {
-    if cfg!(target_os = "macos") {
-        return macos_replacements();
+    // Two definitions rather than one `if cfg!(…)`: the function this calls
+    // only exists on macOS, and `cfg!` is a runtime boolean, so the call would
+    // still have to type-check — and fail — on the other two targets.
+    // `tools/check-cfg-guards.py` guards this shape.
+    #[cfg(target_os = "macos")]
+    fn platform() -> Option<Vec<TextReplacement>> {
+        macos_replacements()
     }
-    None
+
+    #[cfg(not(target_os = "macos"))]
+    fn platform() -> Option<Vec<TextReplacement>> {
+        None
+    }
+
+    platform()
 }
 
 #[cfg(target_os = "macos")]

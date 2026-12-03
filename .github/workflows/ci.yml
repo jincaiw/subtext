@@ -61,6 +61,11 @@ jobs:
       # catches "the button is there but nothing happens".
       - name: Test (UI)
         run: cargo test -p subtext-app --features ui-tests --test ui --locked
+      # `cfg!` is a runtime boolean, so a call inside it still type-checks on
+      # every target — including a call to a function that only exists on one.
+      # This is a source-level pass, so it runs before the compilers do.
+      - name: cfg guards
+        run: python3 tools/check-cfg-guards.py
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # A dependency change without a regenerated notices file ships stale

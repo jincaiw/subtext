@@ -12,7 +12,7 @@ SubText 是一个跨平台纯文本编辑器，用 GPUI Kit 重写 CotEditor。*
 **任何改动都以这条命令为准，不要自己拼 `cargo` 子命令**：
 
 ```bash
-tools/check.sh          # fmt + test + UI 测试 + clippy，与 CI 同序
+tools/check.sh          # fmt + test + UI 测试 + cfg 守卫 + clippy，与 CI 同序
 tools/check.sh --full   # 再加上 Linux/Windows 的 cross check（需先 rustup target add）
 ```
 
@@ -23,7 +23,13 @@ cargo fmt --all --check
 cargo test --workspace --locked
 cargo test -p subtext-app --features ui-tests --test ui --locked   # 真实窗口里点控件
 cargo clippy --workspace --all-targets --locked -- -D warnings
+python3 tools/check-cfg-guards.py                     # cfg! 误用（见下）
 ```
+
+`cfg!` 是运行期布尔值，写在里面的调用在**所有** target 上都要通过类型检查——
+包括只在某个平台存在的函数。这类错误 macOS 上编译得过，Linux/Windows 才报
+「cannot find function」，而 `--full` 的 cross check 只覆盖 `subtext-core`。
+`tools/check-cfg-guards.py` 就是补这个洞的源码级检查，v0.7.21 的 CI 失败正是它抓的形状。
 
 `ui-tests` 默认关闭（会把 `gpui-fast-*` 拉进依赖图）。改动界面时**必须**跑这一条：
 它是唯一能抓住「按钮在那儿，但点了没反应」的检查。

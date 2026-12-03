@@ -6,6 +6,16 @@
 
 ---
 
+## [0.7.23] — 2026-12-03
+
+### 修复
+
+- **0.7.21 的 Linux/Windows 构建失败**：`text_replacements` 写成 `if cfg!(target_os = "macos") { return macos_replacements(); }`，而 `macos_replacements` 本身只在 macOS 上存在。`cfg!` 是运行期布尔值，里面的调用在所有 target 上都要类型检查，于是非 macOS 编译报「cannot find function」。已改为 `#[cfg]` 分支配平。
+
+### 新增
+
+- `tools/check-cfg-guards.py`：源码级检查「只在某平台定义的函数被无门控代码调用」这一类缺陷。它已接入 `tools/check.sh` 与 CI，能精确复现 0.7.21 的失败形状（脚本自身带说明与验证）。这一层是必要的：`--full` 的 cross check 只覆盖 `subtext-core`，app crate 需要本地没有的交叉 C 工具链，因此这类错误原本只能由 CI 发现。
+
 ## [0.7.22] — 2026-12-03
 
 ### 新增
