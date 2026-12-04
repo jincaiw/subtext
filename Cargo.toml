@@ -9,7 +9,7 @@ members = [
 default-members = ["crates/subtext-app"]
 
 [workspace.package]
-version = "0.7.45"
+version = "0.7.46"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/jincaiw/subtext"
@@ -39,15 +39,14 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = [
     "NSAppleEventDescriptor",
     "NSAppleEventManager",
-    # Gates `setEventHandler:andSelector:forEventClass:andEventID:`, whose
-    # `AEEventClass` parameter is a Core Services type.
-    "objc2-core-services",
 ] }
-# `NSAppleEventManager`'s registration method takes an `AEEventClass`, which lives
-# here rather than in objc2-foundation. Only the Apple event half of the crate is
-# used, and only on macOS.
-objc2-core-services = { version = "0.3", features = ["AE"] }
 objc2-app-kit = { version = "0.3", features = ["NSSpellChecker", "NSSharingService", "NSPrintInfo", "NSPrintOperation", "NSTextView", "NSFont"] }
+# `NSAppleEventManager`'s registration method takes an `AEEventClass`, which lives
+# in Core Services rather than in objc2-foundation. Declared here so the app crate
+# can pull it in under its macOS target table — Core Services has no non-Apple
+# implementation, so a common-table entry would put it in the Linux and Windows
+# builds with nothing to link against.
+objc2-core-services = { version = "0.3", features = ["AE"] }
 # The desktop half of the same family: Zed's reqwest-backed `HttpClient`.
 # `gpui_kit::application()` leaves a desktop app with `NullHttpClient`, which
 # fails every request, so the application has to install this one itself. The

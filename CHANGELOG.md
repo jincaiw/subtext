@@ -6,6 +6,16 @@
 
 ---
 
+## [0.7.46] — 2026-12-04
+
+### 修复
+
+- **v0.7.45 的 Linux/Windows 构建失败**：`objc2-core-services` 被放在根 `Cargo.toml` 的公共依赖表里，于是每个平台都会把它拉进依赖图。Core Services 没有非 Apple 实现，Linux 和 Windows 上没有任何东西可链接。改为在 `[workspace.dependencies]` 声明、由 app crate 的 `[target.'cfg(target_os = "macos")'.dependencies]` 引用，并把 `objc2-core-services` feature 也加在同一个 target 段。
+
+  验证：`cargo tree -p subtext-app --target x86_64-unknown-linux-gnu -i objc2-core-services` 输出 `nothing to print`——该 crate 在 Linux 目标下已不在依赖树中。
+
+  顺带：根 `Cargo.toml` 是 virtual manifest，不能有 `[target.*]` 段，所以门控只能落在 app crate 里。
+
 ## [0.7.45] — 2026-12-04
 
 ### 新增（部分）

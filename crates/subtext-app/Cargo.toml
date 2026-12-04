@@ -42,7 +42,10 @@ jiff.workspace = true
 # crate keeps one set of bindings in the graph rather than a second FFI layer.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
-objc2-foundation.workspace = true
+# `objc2-core-services` is a feature of objc2-foundation here, not only a crate:
+# the Apple event descriptor methods that report an event's class and ID take
+# `AEEventClass`/`AEEventID`, and those are Core Services types.
+objc2-foundation = { workspace = true, features = ["objc2-core-services"] }
 objc2-core-services.workspace = true
 objc2-app-kit.workspace = true
 
