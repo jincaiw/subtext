@@ -36,6 +36,12 @@ python3 tools/check-cfg-guards.py                     # cfg! 误用（见下）
 到 Windows 才报 `LNK1181: cannot open input file 'z.lib'`——v0.7.26 的发布就是这么挂的。
 脚本扫描 `src/` 与 `tests/` 两处，两个形状都拦。
 
+`tools/check-feature-matrix.py` 查的是另一类漂移：**功能矩阵里标 ✅ 的行背后是否真有代码**。
+它把每行中列的反引号标识符拿去源码里找，找不到就报错。这拦的是「模块改名/删除后
+文档还写着完成」——这种错只有几个月后读文档的人才会发现。上游 API 名（`NSTextView`、
+`terminate:`、`SettingsWindowController`）不在本仓库里，按形状识别后跳过；本项目的
+`snake_case` 函数名**不**豁免（早期版本豁免过，结果任何改名都能蒙混过去）。
+
 `ui-tests` 默认关闭（会把 `gpui-fast-*` 拉进依赖图）。改动界面时**必须**跑这一条：
 它是唯一能抓住「按钮在那儿，但点了没反应」的检查。
 

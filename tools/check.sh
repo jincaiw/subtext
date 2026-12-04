@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The gates CI runs, in CI's order. One command instead of five.
 #
-#   tools/check.sh          fmt + test + UI test + cfg guards + clippy
+#   tools/check.sh          fmt + test + UI test + cfg guards + matrix + clippy
 #   tools/check.sh --full   ... plus the Linux/Windows cross checks
 #
 # The cross checks need `rustup target add x86_64-unknown-linux-gnu
@@ -41,6 +41,12 @@ cargo test -p subtext-app --features ui-tests --test ui --locked
 # keeps that class of bug from reaching CI. See the script's doc comment.
 step "cfg guards"
 python3 tools/check-cfg-guards.py
+
+# The feature matrix is the project's claim about how close it is to CotEditor.
+# A row marked complete whose module was renamed or removed would otherwise be
+# found by a reader months later, so the ✅ rows are checked against the sources.
+step "feature matrix"
+python3 tools/check-feature-matrix.py
 
 step "clippy"
 cargo clippy --workspace --all-targets --locked -- -D warnings

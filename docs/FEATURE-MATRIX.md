@@ -126,10 +126,10 @@
 | 默认编码（新建文档） | `Settings::default_file_encoding` → `Document::untitled` | ✅ 选的是**文件编码**（codec + 字节序标记），选择器列用户列表并在 UTF-8 之后紧跟 *Unicode (UTF-8) with BOM*、分隔符画成横线；新建文档带上所选编码的标记（只有「未指定字节序」的 UTF-16/32 自带标记，带 LE/BE 的两种不带 —— 与 Foundation 写出的字节一致）。上游是 `EncodingManager.defaultEncoding`（§8.14） |
 | 编码列表编辑 | `encoding_list_sheet`（*Edit List…* / `Customize Encodings List…`） | ✅ 增删改序：Add 菜单（分隔符 + 尚未列入的可用编码，按名排序）、Delete（UTF-8 与默认编码拒绝并给出原因）、上移/下移、Restore Defaults；OK 才写回设置，Cancel 丢弃。那份列表同时驱动编码菜单与探测优先级。手势与上游不同（箭头代替拖拽、按钮代替 Delete 键），见 PLAN §8.11 |
 | 语法（设置） | `set_syntax` | ✅ 经 Format ▸ Syntax 菜单（None 在前 + 分隔符 + 全部语法，当前项打勾） |
-| 标准字体 | `set_font(None)` | ✅ |
-| 等宽字体 | `set_font(mono_font())` | ✅ |
-| 增大 / 减小字号 | `bump_font(±1.0)` | ✅ |
-| 重置字体 | `set_font` + `set_font_size` | ✅ |
+| 标准字体 | `set_font_standard`（清除族即回到系统等宽字体） | ✅ |
+| 等宽字体 | `set_font_monospaced` | ✅ |
+| 增大 / 减小字号 | `scale_font`（±10%；查找结果面板聚焦时走 `step_find_result_font_size`） | ✅ |
+| 重置字体 | `reset_font` | ✅ |
 | 字体面板 | Format ▸ Font 的字体族 / 字号 | 🔁 上游的「Show Fonts」是 `NSFontManager.orderFrontFontPanel`（含字体变体与特性开关），GPUI 不暴露；能选的字体族与字号已经都在 Format ▸ Font 里 |
 | 抗锯齿 | `toggle_antialias` | 🔁 开关会保存，但 GPUI 的文字渲染没有抗锯齿接口，不改变绘制（§22.56） |
 | 连字 | `toggle_ligatures` | ✅ 两种字体各一个开关，标准字体默认开、等宽默认关，与上游 `DefaultSettings` 一致 |
@@ -227,7 +227,7 @@
 | 多重替换 | `multiple_replace_dialog` | ✅ 规则表 + TSV 导入模型 |
 | 高亮全部 / 移除高亮 | `highlight_all` / `clear_highlights` | ✅ |
 | 打开大纲菜单 | `show_inspector(Outline)` | ✅ |
-| 上一个 / 下一个大纲项 | `select_previous/next_outline_item` | ✅ 落在条目匹配的范围上 |
+| 上一个 / 下一个大纲项 | `select_previous_outline_item` / `select_next_outline_item` | ✅ 落在条目匹配的范围上 |
 | 跳转到指定行 | `goto_dialog` | ✅ |
 
 **查找选项**：正则、区分大小写、全字匹配、循环查找、反向查找
