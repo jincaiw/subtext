@@ -245,7 +245,7 @@
 | 显示控制台 | `show_console`（`console.rs`） | ✅ 独立窗口（360×200，与上游面板一致）显示脚本的
 标准错误：时间戳 + 脚本名 + 等宽正文，Clear 按钮清空。日志是 `Global`，关掉窗口再开还在（§22.11） |
 | 帮助 / 打开帮助锚点 | `cx.open_url` | ✅ 打开仓库的 `docs/` 目录页面。上游 `openHelpAnchor:` 按锚点翻帮助书，纯可执行文件没有帮助书（§22.13） |
-| AppleScript 字典 | `CotEditor.sdef`（493 行 / 41 个元素） | — | ⚠️ **技术可行，但工作量与签名前提都到位才能做**。已实测：①`NSAppleEventManager` 在 objc2-foundation 0.3 有绑定；②gpui 非 headless 时调 `[NSApp run]`（不是 `CFRunLoopRun`），所以 Apple event 分发链是通的；③给一个 bundle 加 `NSAppleScriptEnabled` + `OSAScriptingDefinition` + `.sdef` 后，AppleScript 的错误从 `-1728`（找不到应用）变成 `-2753`（找到应用、命令未定义）——**连接打通，缺的只是事件处理器**。上游 sdef 有 8 个类 / 23 条命令 / 31 个属性 / 5 个枚举，23 条命令的语义在本项目里**已全部实现**（大小写、排序、注释、引号、Unicode 规范化等），缺的是把它们接到 Apple event 上。另注：`orderFrontScriptingDictionary:` 在 macOS 26 已移除，所以「打开字典」这个动作本身还得另找入口 |
+| AppleScript 字典 | `CotEditor.sdef` → `resources/SubText.sdef` | 已随 bundle 发布 | 🔁 字典本身**已经就位**：`resources/SubText.sdef`（493 行 / 41 元素，8 类、23 命令、31 属性、5 枚举、2 事件）由上游字典改写成 SubText 的名字，打包时复制进 `Contents/Resources/`，Info.plist 声明 `NSAppleScriptEnabled` + `OSAScriptingDefinition`。**实测**：`tell application id "com.subtext.editor" to get name` 返回 `SubText`；`count documents` 成功（退出码 0）；拼错的 `frobnicate` 报 `-2753`——说明字典已被解析、命令被识别。缺的是 23 条命令的 Apple event 处理器（`apple_events` 里映射表与 sink 已写好并有测试，`NSAppleEventManager` 注册待接，需要 `objc2-core-services`） |
 | 官网 | `cx.open_url` | ✅ 打开 <https://github.com/jincaiw/subtext> |
 | 报告问题 | `cx.open_url` | ✅ 打开 issues 页 |
 | 创建报告 | `create_bug_report` + `issuereport` | ✅ **新建一份 Markdown 文档**：模板 + 已填好的
@@ -281,7 +281,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | Option 点击打开 / Option+Shift 显示 | `NSEvent.modifierFlags` | — | ⚠️ `gpui_pre::platform::app_menu::MenuItem::Action` 只有 `name`/`action`/`os_action`/`checked`/`disabled` 五个字段，**没有修饰键状态**；且 `gpui-pre` 是 crates.io 依赖（不是 git），无法像 gpui-base 那样在 fork 里补。点击恒为运行 |
 | 菜单项 tooltip | `"Option-click to open script in editor."` | — | ⚠️ 同一个 `MenuItem::Action` 没有 tooltip 字段，`gpui-pre` 又是 registry 依赖，改不了 |
 | 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | — | ⚠️ 上游派发 Apple event（`AEEventID(code: "edod")` / `"edsd"`），脚本还必须是带 `CotEditorHandlers` 的 app bundle（`ScriptDescriptor.swift:84`）。SubText 没有 Apple event 通道，与 AppleScript 字典同一缺口。普通脚本经 `osascript` 运行，不受影响3） |
-| `tell application "CotEditor"` | 自身 scripting dictionary | — | ⚠️ 与「AppleScript 字典」同一件事：bundle 没有 `.sdef` 也没有事件处理器。实测已确认连接层可通（见上一行），缺的是 23 条命令的 Apple event 处理器 |
+| `tell application "SubText"` | 自身 scripting dictionary | 已随 bundle 发布 | 🔁 **地址已通**：`tell application id "com.subtext.editor" to get name` 返回 `SubText`，`count documents` 成功，拼错的命令报 `-2753`——字典被解析、应用可寻址。缺的是 23 条命令的 Apple event 处理器（映射表与 sink 在 `apple_events`，注册待接） |
 
 ---
 
@@ -326,9 +326,9 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
-| ✅ 完整实现 | 157 | 87% |
-| 🔁 等价实现（委托或改写） | 18 | 10% |
-| ⚠️ 平台受限（菜单保留） | 6 | 3% |
+| ✅ 完整实现 | 157 | 86% |
+| 🔁 等价实现（委托或改写） | 20 | 10% |
+| ⚠️ 平台受限（菜单保留） | 4 | 2% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **181** | **100%** |
 

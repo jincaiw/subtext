@@ -103,6 +103,15 @@ for resource in syntaxes themes queries; do
 done
 cp "$ROOT/resources/menu.json" "$CONTENTS/Resources/menu.json"
 
+# The scripting dictionary. Declaring it in the Info.plist below is what makes the
+# bundle addressable from AppleScript at all; without the `.sdef` the declaration
+# would point at nothing. The event handlers that answer the commands are not wired
+# yet (see `apple_events`), so the dictionary describes the model without a working
+# channel — but a bundle that ships no dictionary cannot be addressed even later.
+if [ -f "$ROOT/resources/SubText.sdef" ]; then
+    cp "$ROOT/resources/SubText.sdef" "$CONTENTS/Resources/SubText.sdef"
+fi
+
 # The licence and the changelog, because the licence asks for it and because a
 # user who has the .app has no other way to read them.
 cp "$ROOT/LICENSE" "$CONTENTS/Resources/LICENSE"
@@ -148,6 +157,14 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
     <string>$VERSION</string>
+    <!-- Scripting: the dictionary is shipped beside the binary, and these two keys
+         are what let AppleScript address the bundle at all. Without them a
+         `tell application "SubText"` fails with -1728 before any handler is
+         consulted, so they belong here rather than with the handler work. -->
+    <key>NSAppleScriptEnabled</key>
+    <true/>
+    <key>OSAScriptingDefinition</key>
+    <string>SubText.sdef</string>
     <key>CFBundleVersion</key>
     <string>$VERSION</string>
     <key>CFBundleSignature</key>

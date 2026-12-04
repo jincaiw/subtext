@@ -9,7 +9,7 @@ members = [
 default-members = ["crates/subtext-app"]
 
 [workspace.package]
-version = "0.7.43"
+version = "0.7.44"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/jincaiw/subtext"
@@ -36,7 +36,10 @@ gpui-kit = { version = "0.11.0", default-features = true }
 # uses; a 0.5 `objc2` in the graph would mean two `Retained` types that do not
 # mix.
 objc2 = "0.6"
-objc2-foundation = "0.3"
+objc2-foundation = { version = "0.3", features = [
+    "NSAppleEventDescriptor",
+    "NSAppleEventManager",
+] }
 objc2-app-kit = { version = "0.3", features = ["NSSpellChecker", "NSSharingService", "NSPrintInfo", "NSPrintOperation", "NSTextView", "NSFont"] }
 # The desktop half of the same family: Zed's reqwest-backed `HttpClient`.
 # `gpui_kit::application()` leaves a desktop app with `NullHttpClient`, which

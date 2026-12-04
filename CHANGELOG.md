@@ -6,6 +6,25 @@
 
 ---
 
+## [0.7.44] — 2026-12-04
+
+### 新增
+
+- **SubText 现在可以被 AppleScript 找到并识别了**。上游的 `CotEditor.sdef`（493 行 / 41 元素：8 类、23 命令、31 属性、5 枚举、2 事件）改写成 `resources/SubText.sdef`，打包时复制进 `Contents/Resources/`，Info.plist 增加 `NSAppleScriptEnabled` + `OSAScriptingDefinition`。
+
+  **实测证据**（打包后的 bundle）：
+  - `tell application id "com.subtext.editor" to get name` → 返回 `SubText`
+  - `count documents` → 退出码 0（命令被识别）
+  - `frobnicate`（拼错）→ `-2753` 变量未定义
+
+  最后一条是关键对照：拼错的命令报错、字典里的命令不报错，说明 **`.sdef` 确实被系统解析了**，不是「连上了但什么都没读」。
+
+- `apple_events` 模块：23 条命令的 Apple event ID → `dispatch` 命令名映射表、请求解析、以及接收端 sink，5 条单测。`NSAppleEventManager` 的注册还没接——它需要 `objc2-core-services` 的 `AEEventClass`，而那个 crate 不在当前依赖图里。映射表先写好，是因为它不会随注册方式改变。
+
+### 说明
+
+这一项之前记为「⚠️ GPUI 无此能力」，是错的（0.7.43 已更正为「可行但未做」）。现在字典这一半做完了，从「完全没有」变成「字典就位、事件处理器待接」。
+
 ## [0.7.43] — 2026-12-04
 
 ### 修复
