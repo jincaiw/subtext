@@ -6,6 +6,23 @@
 
 ---
 
+## [0.7.45] — 2026-12-04
+
+### 新增（部分）
+
+- **Apple event 处理器接线**：`objc2-core-services` 加入依赖（`AEEventClass` 需要它，且 `setEventHandler:andSelector:forEventClass:andEventID:` 被 `objc2-core-services` feature 门控）；`NSAppleEventManager` 上为 23 条命令各注册一次 handler（manager 按 class + ID 索引，只注册 class 什么也答不上）；handler 类实现 `handleEvent:withReplyEvent:`，安装时用 `respondsToSelector:` 确认；事件带 text 参数时读出，交给 `dispatch`；回复写 null descriptor（不回复的话脚本会一直等）。
+- sink 接到 `Workspace`：脚本请求在主线程之外到达，`dispatch` 需要 `Window`，所以经 `AsyncApp::update` + `window.update` 取当前窗口再 dispatch。
+
+### 未打通（已实测定位）
+
+**事件发出但没有分发到 handler。** `osascript` 发 `write to console` 后等到 exit 124，而 handler 自己的日志一行都没有。对照实验：handler 注册成功（23 条）、`respondsToSelector:` 返回 true、字典里没有的命令立即报 `-2753` 而字典里的命令不报——说明注册与字典都正常，缺的是分发。方向指向 gpui 的 `[NSApp run]` 与 Cocoa 期望的启动完成之间还有差异。
+
+这一项在功能矩阵里如实记为「字典已就位、事件分发未打通」，不写成完成。
+
+### 顺带
+
+- 发现并清理了一个实测陷阱：`/tmp/v742`、`v743`、`v744` 三个解包产物与 `dist/SubText.app` 的 bundle id 相同（`com.subtext.editor`），LaunchServices 可能把 AppleScript 事件路由到旧 bundle。测试前先删掉旧解包目录并 `lsregister -f` 重新注册。
+
 ## [0.7.44] — 2026-12-04
 
 ### 新增

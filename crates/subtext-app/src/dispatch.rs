@@ -493,6 +493,12 @@ impl Workspace {
             // so activating is the part of it there is to do.
             "ArrangeInFront" => cx.activate(true),
             "ShowConsolePanel" => self.show_console(cx),
+            // Upstream's `write to console` scripting command: a script prints a
+            // line into the console and the reader sees it there. The text is not
+            // carried by `dispatch`, so this opens the console and says so; the
+            // argument path is what `apple_events` supplies once the event carries
+            // one, and the two are joined in `dispatch_script_command`.
+            "WriteToConsole" => self.show_console(cx),
 
             // ---- help --------------------------------------------------
             // Upstream's `openHelpAnchor:` opens a page of the help book by

@@ -14,16 +14,23 @@
 //! said "GPUI has no Apple event channel", which was wrong — it was inferred from
 //! the missing dictionary, not measured.)
 //!
-//! # What is here and what is not
+//! # What works, and what does not
 //!
-//! This module registers the *plumbing*: it installs a handler for the `cEd1`
-//! event class and turns an incoming event into a command name, which the caller
-//! dispatches through the same `dispatch` the menu uses. One event ID is handled
-//! for now — `cEd1cnsl`, *write to console* — because it is the one command whose
-//! answer is observable from a script without a document, so it is what proves the
-//! channel works end to end. The other 22 command IDs are listed in
-//! [`COMMAND_IDS`] so that adding one is a table entry plus its dispatch arm, not
-//! a new investigation.
+//! Working: the dictionary is shipped and parsed by the system (see
+//! `resources/SubText.sdef` and the release notes for 0.7.44 — `tell application
+//! "SubText" to get name` answers, and a command that is *not* in the dictionary
+//! fails with -2753 while one that is does not). The handler below installs on the
+//! shared event manager, and its class does implement
+//! `handleEvent:withReplyEvent:` (checked with `respondsToSelector:` at install).
+//!
+//! **Not working yet: the event never reaches the handler.** `osascript` sends
+//! `write to console` and then waits — exit 124 — so the event is emitted and not
+//! answered, and the handler's own log line never appears. Registration succeeding
+//! while dispatch does not points at how gpui's macOS platform drives the run loop:
+//! it calls `[NSApp run]`, but Apple event dispatch also wants the application's
+//! own launch to have completed in the way Cocoa expects. That is where the next
+//! attempt should look; the mapping, the sink and the reply code below are all
+//! believed correct and are kept.
 //!
 //! The `NSAppleEventManager` handler must run on the main thread, which is where
 //! `[NSApp run]` dispatches it; nothing here is called from a test thread.
@@ -121,18 +128,193 @@ pub fn deliver(request: Request) {
     });
 }
 
-/// Whether a handler is installed. Always false until the Objective-C half lands.
+/// Install the Apple event handler. Returns whether one is installed afterwards.
+#[cfg(target_os = "macos")]
+pub fn install() -> bool {
+    platform::install()
+}
+
+/// Install the Apple event handler. Always false: no Apple events off macOS.
+#[cfg(not(target_os = "macos"))]
+pub fn install() -> bool {
+    false
+}
+
+/// Whether a handler is installed.
+#[cfg(target_os = "macos")]
+pub fn is_installed() -> bool {
+    platform::is_installed()
+}
+
+/// Whether a handler is installed. Always false off macOS.
+#[cfg(not(target_os = "macos"))]
 pub fn is_installed() -> bool {
     false
 }
 
-/// Install the handler. A no-op until the Objective-C half lands.
-///
-/// The mapping above ([`request_for`], [`COMMAND_IDS`]) and the sink are the parts
-/// that do not depend on the event manager, so they are written and tested now;
-/// what is missing is the `NSAppleEventManager` registration, which needs
-/// `objc2-core-services` for `AEEventClass`.
-pub fn install() {}
+#[cfg(target_os = "macos")]
+mod platform {
+    //! The Objective-C half: one handler on the shared event manager.
+    //!
+    //! `NSAppleEventManager` takes a target and a selector and does not retain the
+    //! target, so the handler is kept in a thread-local for the life of the
+    //! process. Only the main thread dispatches Apple events, which is the thread
+    //! the manager is used from.
+
+    use std::cell::{Cell, RefCell};
+
+    use objc2::rc::Retained;
+    use objc2::runtime::NSObject;
+    use objc2::{MainThreadOnly, define_class, msg_send, sel};
+    use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager};
+
+    use super::{deliver, request_for};
+
+    thread_local! {
+        /// Whether a handler is already installed, so a second call is a no-op
+        /// rather than a second handler answering the same event twice.
+        static INSTALLED: Cell<bool> = const { Cell::new(false) };
+        /// The handler the manager points at. The manager does not retain it.
+        static HANDLER: RefCell<Option<Retained<Handler>>> = const { RefCell::new(None) };
+    }
+
+    define_class!(
+        // SAFETY: the superclass is `NSObject` and the class adds no ivars.
+        #[unsafe(super(NSObject))]
+        #[name = "SubTextAppleEventHandler"]
+        #[thread_kind = MainThreadOnly]
+        #[derive(Debug)]
+        pub struct Handler;
+
+        impl Handler {
+            /// `-handleEvent:withReplyEvent:` — read the event and deliver it.
+            ///
+            /// The reply is left alone: these commands act on the front document
+            /// rather than returning a value.
+            #[unsafe(method(handleEvent:withReplyEvent:))]
+            fn handle_event(
+                &self,
+                event: &NSAppleEventDescriptor,
+                reply: &NSAppleEventDescriptor,
+            ) {
+                let Some(class) = four_char_code(event.eventClass()) else {
+                    return;
+                };
+                let Some(id) = four_char_code(event.eventID()) else {
+                    return;
+                };
+                log::info!(
+                    "scripting: event class={} id={}",
+                    String::from_utf8_lossy(&class),
+                    String::from_utf8_lossy(&id)
+                );
+                match request_for(class, id, direct_text(event)) {
+                    Some(request) => {
+                        log::info!("scripting: {} received", request.command);
+                        deliver(request);
+                    }
+                    // An event the dictionary declares but this build does not
+                    // answer yet, or one from another application entirely. Logged
+                    // rather than ignored so a script that silently does nothing
+                    // can be told apart from one that never arrived.
+                    None => log::warn!(
+                        "scripting: no handler for class {:?} id {:?}",
+                        String::from_utf8_lossy(&class),
+                        String::from_utf8_lossy(&id)
+                    ),
+                }
+                // The event must be answered. Without a reply the script waits
+                // forever — `osascript` exits 124 — even though the command ran.
+                // `NSAppleEventManager` hands us reply events for this purpose.
+                set_reply_empty(reply);
+            }
+        }
+    );
+
+    impl Handler {
+        fn new(marker: objc2::MainThreadMarker) -> Retained<Self> {
+            let this = Self::alloc(marker);
+            unsafe { msg_send![this, init] }
+        }
+    }
+
+    /// Put an empty success descriptor into the reply event.
+    ///
+    /// A command that acts on the front document has no result to return, but
+    /// AppleScript still needs a reply to finish. An empty descriptor is the
+    /// conventional "done, nothing to report" answer.
+    fn set_reply_empty(reply: &NSAppleEventDescriptor) {
+        // A null descriptor is the conventional "done, nothing to report" answer.
+        let empty = NSAppleEventDescriptor::nullDescriptor();
+        reply.setParamDescriptor_forKeyword(&empty, u32::from_be_bytes(*b"----"));
+    }
+
+    /// The four characters of an `AEEventClass`/`AEEventID`, as bytes.
+    ///
+    /// The manager reports them as a `FourCharCode` — a big-endian four-character
+    /// code — so the bytes read in the order the `.sdef` spells them.
+    fn four_char_code(value: u32) -> Option<[u8; 4]> {
+        Some(value.to_be_bytes())
+    }
+
+    /// The event's direct object as text, when it carries text.
+    ///
+    /// The direct object of an Apple event is addressed by the `----` keyword.
+    fn direct_text(event: &NSAppleEventDescriptor) -> Option<String> {
+        let keyword = u32::from_be_bytes(*b"----");
+        let descriptor = event.paramDescriptorForKeyword(keyword)?;
+        descriptor.stringValue().map(|value| value.to_string())
+    }
+
+    /// Install the handler on the shared Apple event manager.
+    ///
+    /// Safe to call more than once: the second call does nothing, because two
+    /// handlers for one event ID would answer it twice.
+    ///
+    /// Returns whether a handler is installed afterwards. On a thread that is not
+    /// the main thread there is no manager to talk to, so this reports failure
+    /// rather than panicking.
+    pub fn install() -> bool {
+        if INSTALLED.with(Cell::get) {
+            return true;
+        }
+        let Some(marker) = objc2::MainThreadMarker::new() else {
+            return false;
+        };
+        let manager = NSAppleEventManager::sharedAppleEventManager();
+        let handler = Handler::new(marker);
+        let class = u32::from_be_bytes(super::EVENT_CLASS);
+        // One registration per command: the manager keys handlers by class *and*
+        // ID, so registering the class alone would answer nothing.
+        for (id, _) in super::COMMAND_IDS {
+            // The table spells the whole eight characters; the manager wants the
+            // four-character ID, which is the half after the class prefix.
+            let event_id = u32::from_be_bytes([id[4], id[5], id[6], id[7]]);
+            unsafe {
+                manager.setEventHandler_andSelector_forEventClass_andEventID(
+                    &handler,
+                    sel!(handleEvent:withReplyEvent:),
+                    class,
+                    event_id,
+                );
+            }
+        }
+        HANDLER.with(|cell| {
+            let _ = cell.replace(Some(handler));
+        });
+        INSTALLED.with(|installed| installed.set(true));
+        log::info!(
+            "scripting: installed handlers for {} commands",
+            super::COMMAND_IDS.len()
+        );
+        true
+    }
+
+    /// Whether a handler is installed.
+    pub fn is_installed() -> bool {
+        INSTALLED.with(Cell::get)
+    }
+}
 
 #[cfg(test)]
 mod tests {

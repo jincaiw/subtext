@@ -162,6 +162,14 @@ fn run_inner(diagnose: bool, launch: command_line::Launch) {
             // with "No HttpClient available" no matter what the network says.
             http::install(cx);
 
+            // The Apple event door, on the main thread inside the run loop that
+            // dispatches it. Doing this here rather than at `main` matters: the
+            // handler must exist before a script can call it, and the main
+            // thread is the only one the manager answers on.
+            if !apple_events::install() {
+                log::warn!("scripting: no Apple event handler installed (not the main thread?)");
+            }
+
             let resources = resources::Resources::discover();
             let syntaxes = load_syntaxes(resources.as_ref());
             let themes = load_themes(resources.as_ref());

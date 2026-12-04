@@ -1257,7 +1257,39 @@ impl Workspace {
                 this.new_document(window, cx);
             }
         }
+        this.install_scripting_sink(cx);
         this
+    }
+
+    /// Point the Apple event door at this workspace.
+    ///
+    /// A script's command arrives on the main thread, outside any GPUI callback,
+    /// so the request is queued onto the workspace rather than dispatched inside
+    /// the handler: `dispatch` needs a `Window`, and the handler has none. The
+    /// queued request is answered on the next frame, which is where a menu click
+    /// would have run it too.
+    fn install_scripting_sink(&mut self, cx: &mut Context<Self>) {
+        // The handler runs on the main thread but outside any GPUI callback, so it
+        // cannot borrow an `App`. `AsyncApp` can: the closure hands the request to
+        // a task, which runs on the next tick with the app available.
+        let handle = cx.to_async();
+        let weak = cx.entity().downgrade();
+        crate::apple_events::set_sink(Box::new(move |request| {
+            let handle = handle.clone();
+            let weak = weak.clone();
+            handle.update(|app| {
+                // `dispatch` needs a window; a scripting command acts on the
+                // front one, which is what a menu click would use.
+                let Some(window) = app.active_window() else {
+                    return;
+                };
+                let _ = window.update(app, |_, window, cx| {
+                    let _ = weak.update(cx, |workspace, cx| {
+                        workspace.dispatch(&request.command, window, cx);
+                    });
+                });
+            });
+        }));
     }
 
     fn build(

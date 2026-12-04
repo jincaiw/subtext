@@ -245,7 +245,7 @@
 | 显示控制台 | `show_console`（`console.rs`） | ✅ 独立窗口（360×200，与上游面板一致）显示脚本的
 标准错误：时间戳 + 脚本名 + 等宽正文，Clear 按钮清空。日志是 `Global`，关掉窗口再开还在（§22.11） |
 | 帮助 / 打开帮助锚点 | `cx.open_url` | ✅ 打开仓库的 `docs/` 目录页面。上游 `openHelpAnchor:` 按锚点翻帮助书，纯可执行文件没有帮助书（§22.13） |
-| AppleScript 字典 | `CotEditor.sdef` → `resources/SubText.sdef` | 已随 bundle 发布 | 🔁 字典本身**已经就位**：`resources/SubText.sdef`（493 行 / 41 元素，8 类、23 命令、31 属性、5 枚举、2 事件）由上游字典改写成 SubText 的名字，打包时复制进 `Contents/Resources/`，Info.plist 声明 `NSAppleScriptEnabled` + `OSAScriptingDefinition`。**实测**：`tell application id "com.subtext.editor" to get name` 返回 `SubText`；`count documents` 成功（退出码 0）；拼错的 `frobnicate` 报 `-2753`——说明字典已被解析、命令被识别。缺的是 23 条命令的 Apple event 处理器（`apple_events` 里映射表与 sink 已写好并有测试，`NSAppleEventManager` 注册待接，需要 `objc2-core-services`） |
+| AppleScript 字典 | `CotEditor.sdef` → `resources/SubText.sdef` | 已随 bundle 发布 | 🔁 字典**已就位且被系统解析**：`resources/SubText.sdef`（493 行 / 41 元素）随 bundle 发布，Info.plist 声明 `NSAppleScriptEnabled` + `OSAScriptingDefinition`。实测：`get name` 返回 `SubText`；字典里的命令不报错、拼错的报 `-2753`。**事件分发仍未打通**：handler 注册成功（23 条，`respondsToSelector:` 为 true），但 `osascript` 发 `write to console` 后等待至 exit 124，handler 的日志从未出现——事件发出但未被分发。下一步应查 gpui 的 `[NSApp run]` 与 Cocoa 启动完成之间的差异 |
 | 官网 | `cx.open_url` | ✅ 打开 <https://github.com/jincaiw/subtext> |
 | 报告问题 | `cx.open_url` | ✅ 打开 issues 页 |
 | 创建报告 | `create_bug_report` + `issuereport` | ✅ **新建一份 Markdown 文档**：模板 + 已填好的

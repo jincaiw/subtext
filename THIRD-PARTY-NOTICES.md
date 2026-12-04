@@ -449,6 +449,7 @@ listed.
 | `objc2-core-graphics` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-core-image` | 0.2.2 | MIT |
 | `objc2-core-image` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| `objc2-core-services` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-core-text` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-core-video` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-encode` | 4.1.0 | MIT |
