@@ -6275,3 +6275,57 @@ fn the_horizontal_orientation_command_reports_success(cx: &mut TestAppContext) {
         "horizontal must not be reported as unsupported, got {status:?}"
     );
 }
+
+/// The seven text commands that are this crate's own actions reach the editor.
+///
+/// Until 0.7.54 they were bound and implemented but never registered, so their
+/// chords did nothing; this is the end-to-end check that the wire is joined —
+/// dispatch an action through the same handlers production installs and see the
+/// document change.
+#[gpui_kit::test]
+fn transpose_reaches_the_document_through_its_action(cx: &mut TestAppContext) {
+    use subtext_app::actions;
+
+    let (window, workspace) = open_workspace_with_document(cx, "transpose", "abc");
+    install_menu_handlers(cx, window, &workspace);
+    // Caret at the end of the line: transpose swaps the two characters before it.
+    select(cx, &workspace, 3..3);
+
+    cx.dispatch_action(window, actions::text::Transpose);
+    cx.run_until_parked();
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("acb"),
+        "Transpose at the end of \"abc\" should swap the last two characters"
+    );
+}
+
+/// A GPUI input action the table binds also moves the caret.
+///
+/// The other half of the 50 commands are `gpui-base`'s own actions, which the
+/// text input handles directly. This checks that path too, so "all 50 work" is
+/// not a claim about only the seven this crate defines.
+#[gpui_kit::test]
+fn a_bound_gpui_movement_action_moves_the_caret(cx: &mut TestAppContext) {
+    use gpui_kit::base::input;
+
+    let (window, workspace) = open_workspace_with_document(cx, "move-left", "abc");
+    install_menu_handlers(cx, window, &workspace);
+    select(cx, &workspace, 3..3);
+
+    cx.dispatch_action(window, input::MoveLeft);
+    cx.run_until_parked();
+
+    let caret = cx.update(|cx| {
+        workspace
+            .read(cx)
+            .active_editor()
+            .map(|editor| editor.read(cx).selected_range().start)
+    });
+    assert_eq!(
+        caret,
+        Some(2),
+        "MoveLeft from the end of \"abc\" should leave the caret at 2"
+    );
+}

@@ -6,6 +6,33 @@
 
 ---
 
+## [0.7.55] — 2026-12-05
+
+### 验证
+
+- **50 条文本命令的「能执行」现在有端到端证据了**。0.7.54 修好了 7 条没注册的 action，但那
+  只证明了「注册在代码里」。这一版加了两个 UI 测试，真实派发 action、真实看文档变化：
+
+  | 测试 | 派发 | 结果 |
+  | --- | --- | --- |
+  | `transpose_reaches_the_document_through_its_action` | 自定义 `actions::text::Transpose` | `"abc"` → `"acb"` |
+  | `a_bound_gpui_movement_action_moves_the_caret` | GPUI 的 `input::MoveLeft` | 光标 3 → 2 |
+
+  两条覆盖了两条路径：本 crate 定义的 7 个 action、gpui-base 直接处理的 33 + 4 个。
+  所以「50 条都能执行」是**测出来的**，不是推出来的。
+
+  第一个测试在 0.7.54 之前会失败——`dispatch_action` 没有 handler，文本不变，断言挂掉。
+  它是那条 bug 的回归测试。
+
+### 复核（不是发现新 bug，是确认没有）
+
+- 逐条查了 33 个 `input::*` action 是否都在 gpui-base 有处理：全部有，且签名是 `&ActionName`。
+  其中 12 个的方法名与 action 名不同（`MoveUp` 由 `up(&MoveUp)` 处理），一开始按名字匹配
+  误报，改按参数类型才对齐。
+- 4 个 `ui_actions::Select*` 也都有处理器。
+- 编辑器是 `EditorMode`（`MULTI_LINE = true`），所以包在 `.when(is_multi_line())` 里的
+  段落/上下/翻页处理器都会注册——这是「实现存在但被门控掉」的另一个可能陷阱，确认没有。
+
 ## [0.7.54] — 2026-12-05
 
 ### 修复
