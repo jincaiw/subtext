@@ -245,7 +245,7 @@
 | 显示控制台 | `show_console`（`console.rs`） | ✅ 独立窗口（360×200，与上游面板一致）显示脚本的
 标准错误：时间戳 + 脚本名 + 等宽正文，Clear 按钮清空。日志是 `Global`，关掉窗口再开还在（§22.11） |
 | 帮助 / 打开帮助锚点 | `cx.open_url` | ✅ 打开仓库的 `docs/` 目录页面。上游 `openHelpAnchor:` 按锚点翻帮助书，纯可执行文件没有帮助书（§22.13） |
-| AppleScript 字典 | `CotEditor.sdef` → `resources/SubText.sdef` | 已随 bundle 发布 | 🔁 字典**已就位且被系统解析**：`resources/SubText.sdef`（493 行 / 41 元素）随 bundle 发布，Info.plist 声明 `NSAppleScriptEnabled` + `OSAScriptingDefinition`。实测：`get name` 返回 `SubText`；字典里的命令不报错、拼错的报 `-2753`。**事件分发仍未打通**：handler 注册成功（23 条，`respondsToSelector:` 为 true），但 `osascript` 发 `write to console` 后等待至 exit 124，handler 的日志从未出现——事件发出但未被分发。下一步应查 gpui 的 `[NSApp run]` 与 Cocoa 启动完成之间的差异 |
+| AppleScript 字典 | `CotEditor.sdef` → `resources/SubText.sdef` | 已随 bundle 发布 | 🔁 字典**已就位且被系统解析**：`resources/SubText.sdef`（493 行 / 41 元素）随 bundle 发布，Info.plist 声明 `NSAppleScriptEnabled` + `OSAScriptingDefinition`。实测：`get name` 返回 `SubText`；字典里的命令不报错、拼错的报 `-2753`。**事件分发未打通，且不是我们的问题**：handler 安装成功（23 条）、`respondsToSelector:` 为 true，但连**标准套件**的事件都到不了——注册 `aevt`/`getd` 探针后发 `get version`，脚本从 Info.plist 拿到答案、探针一次没触发；把安装提前到 `application()` 之前也无效。说明 gpui 的 `[NSApp run]` 没有走 Cocoa 的 Apple event 分发路径，而 `gpui-pre` 是 crates.io 依赖，无法像 `gpui-base` 那样 fork 修补 |
 | 官网 | `cx.open_url` | ✅ 打开 <https://github.com/jincaiw/subtext> |
 | 报告问题 | `cx.open_url` | ✅ 打开 issues 页 |
 | 创建报告 | `create_bug_report` + `issuereport` | ✅ **新建一份 Markdown 文档**：模板 + 已填好的

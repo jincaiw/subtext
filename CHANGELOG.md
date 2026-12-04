@@ -6,6 +6,25 @@
 
 ---
 
+## [0.7.48] — 2026-12-04
+
+### 诊断
+
+- **Apple event 到不了这个进程，而且不是我们的问题**。0.7.45 记录了「handler 注册成功但事件不到」，这一轮把范围查清了：
+
+  | 检查 | 结果 |
+  | --- | --- |
+  | handler 安装 | 成功，23 条命令 ID |
+  | `respondsToSelector:` | true |
+  | `osascript` 发 `write to console` | 等到超时（exit 124），事件发出但无人应答 |
+  | handler 自己的日志 | 一行都没有 |
+  | **标准套件事件**（注册 `aevt`/`getd` 探针后发 `get version`） | 脚本从 Info.plist 拿到答案，**探针一次没触发** |
+  | 把安装提前到 `gpui_kit::application()` 之前 | 无效 |
+
+  最后两行是决定性的：连 Cocoa 标准套件的事件都到不了，说明不是我们的四字符 ID 或字典的问题，而是**没有任何事件被分发**。方向指向 gpui 的 `[NSApp run]` 没有走 Cocoa 期望的 Apple event 分发路径；`gpui-pre` 是 crates.io 依赖（不是 git），无法像 `gpui-base` 那样 fork 修补。
+
+  已把这条证据链写进 `apple_events` 的模块文档和功能矩阵，替换掉之前「分发未打通」这种含糊说法。
+
 ## [0.7.47] — 2026-12-04
 
 ### 修复

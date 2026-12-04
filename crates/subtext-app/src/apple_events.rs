@@ -16,26 +16,35 @@
 //!
 //! # What works, and what does not
 //!
-//! Working: the dictionary is shipped and parsed by the system (see
-//! `resources/SubText.sdef` and the release notes for 0.7.44 — `tell application
-//! "SubText" to get name` answers, and a command that is *not* in the dictionary
-//! fails with -2753 while one that is does not). The handler below installs on the
-//! shared event manager, and its class does implement
-//! `handleEvent:withReplyEvent:` (checked with `respondsToSelector:` at install).
+//! Working: the dictionary. `resources/SubText.sdef` ships in the bundle and the
+//! Info.plist declares it, so the system parses it — `tell application "SubText"
+//! to get name` answers, a command the dictionary declares does not error, and a
+//! misspelled one fails with -2753.
 //!
-//! **Not working yet: the event never reaches the handler.** `osascript` sends
-//! `write to console` and then waits — exit 124 — so the event is emitted and not
-//! answered, and the handler's own log line never appears. Registration succeeding
-//! while dispatch does not points at how gpui's macOS platform drives the run loop:
-//! it calls `[NSApp run]`, but Apple event dispatch also wants the application's
-//! own launch to have completed in the way Cocoa expects. That is where the next
-//! attempt should look; the mapping, the sink and the reply code below are all
-//! believed correct and are kept.
+//! **Not working: no Apple event reaches this process at all.** Measured, not
+//! guessed:
 //!
-//! The `NSAppleEventManager` handler must run on the main thread, which is where
-//! `[NSApp run]` dispatches it; nothing here is called from a test thread.
-
-#![allow(dead_code)] // The table is written and tested ahead of its caller; see `install`.
+//! * The handler installs (logged, 23 command IDs plus one core-suite probe).
+//! * Its class implements `handleEvent:withReplyEvent:` (`respondsToSelector:`
+//!   answered true).
+//! * `osascript` sends `write to console` and then waits until timeout (exit 124)
+//!   — so the event is emitted and never answered.
+//! * The handler's own log line never appears.
+//! * **Even a core-suite event does not arrive.** With a probe handler registered
+//!   for `aevt`/`getd` (the event behind `get version`), the script got its answer
+//!   from the bundle's Info.plist and the probe never fired. So this is not about
+//!   our four-character IDs or the dictionary: nothing is being dispatched.
+//! * Moving the install earlier — before `gpui_kit::application()`, so the handler
+//!   exists before the run loop starts — changed nothing.
+//!
+//! That points at how gpui's macOS platform drives the application: it calls
+//! `[NSApp run]`, but Apple event dispatch also depends on the application having
+//! been launched through the path Cocoa expects, which an embedded framework's
+//! run loop does not reproduce. `gpui-pre` is a crates.io dependency, not a git
+//! one, so this cannot be patched here the way `gpui-base` was.
+//!
+//! The mapping, the sink and the reply code below are kept because they are
+//! correct and are what a future fix would build on.
 
 use std::cell::RefCell;
 

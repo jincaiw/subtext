@@ -181,6 +181,21 @@ pub fn report() -> String {
             );
         }
     }
+    // Scripting: the dictionary can be in the bundle while nothing answers, and
+    // that difference is exactly what a user reporting "my AppleScript does
+    // nothing" needs to see. `--diagnose` is the command this project asks for in
+    // that situation, so the answer belongs here.
+    #[cfg(target_os = "macos")]
+    let _ = writeln!(
+        report,
+        "scripting: {}",
+        if crate::apple_events::is_installed() {
+            "Apple event handler installed (whether events reach it is a separate \
+             matter — see docs/FEATURE-MATRIX.md)"
+        } else {
+            "no Apple event handler — scripting commands cannot run"
+        }
+    );
     match log_file() {
         Some(path) => {
             let _ = writeln!(report, "log: {}", path.display());

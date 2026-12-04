@@ -151,6 +151,15 @@ fn run_inner(diagnose: bool, launch: command_line::Launch) {
     let named = launch.files.clone();
     let explicit = !named.is_empty() || launch.stdin.is_some() || launch.new_document;
 
+    // The Apple event handler has to exist before the run loop starts: a script
+    // can address the application as soon as LaunchServices knows the bundle, and
+    // an event that arrives with no handler installed is answered by nobody.
+    // `application()` is what creates the platform, so this goes ahead of it.
+    #[cfg(target_os = "macos")]
+    if !apple_events::install() {
+        log::warn!("scripting: no Apple event handler installed");
+    }
+
     gpui_kit::application()
         // The full Lucide catalog, so the toolbar and the inspectors are not
         // limited to the component library's default subset.
@@ -161,18 +170,6 @@ fn run_inner(diagnose: bool, launch: command_line::Launch) {
             // refuses every request on desktop, so the update check would fail
             // with "No HttpClient available" no matter what the network says.
             http::install(cx);
-
-            // The Apple event door, on the main thread inside the run loop that
-            // dispatches it. Doing this here rather than at `main` matters: the
-            // handler must exist before a script can call it, and the main
-            // thread is the only one the manager answers on. The module exists
-            // only on macOS (and in tests), so the call is gated rather than
-            // relying on `install()`'s non-macOS stub — `cfg!` would still
-            // type-check a call to a module that is not there.
-            #[cfg(target_os = "macos")]
-            if !apple_events::install() {
-                log::warn!("scripting: no Apple event handler installed (not the main thread?)");
-            }
 
             let resources = resources::Resources::discover();
             let syntaxes = load_syntaxes(resources.as_ref());
