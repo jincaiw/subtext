@@ -36,6 +36,12 @@ python3 tools/check-cfg-guards.py                     # cfg! 误用（见下）
 到 Windows 才报 `LNK1181: cannot open input file 'z.lib'`——v0.7.26 的发布就是这么挂的。
 脚本扫描 `src/` 与 `tests/` 两处，两个形状都拦。
 
+模块级门控是 `check-cfg-guards.py` 的盲区：它查「门控函数被未门控代码调用」，但如果
+**整个模块**被 `#[cfg]` 门控、引用它的代码没门控，脚本看不见——v0.7.45/0.7.46 的
+Linux/Windows 构建就是这样连挂两次（`error[E0433]: cannot find apple_events in the
+crate root`）。加平台专属模块时，声明和**每一处引用**都要对齐；`cargo tree` 确认
+依赖已排除不等于代码能编译。
+
 `tools/check-feature-matrix.py` 查的是另一类漂移：**功能矩阵里标 ✅ 的行背后是否真有代码**。
 它把每行中列的反引号标识符拿去源码里找，找不到就报错。这拦的是「模块改名/删除后
 文档还写着完成」——这种错只有几个月后读文档的人才会发现。上游 API 名（`NSTextView`、

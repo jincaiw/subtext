@@ -6,6 +6,28 @@
 
 ---
 
+## [0.7.47] — 2026-12-04
+
+### 修复
+
+- **v0.7.45/v0.7.46 的 Linux/Windows 构建失败，真正原因是模块门控不对称**。CI 日志
+  （`error[E0433]: cannot find `apple_events` in the crate root`）：`apple_events`
+  的**声明**是 `#[cfg(any(target_os = "macos", test))]`，但 `lib.rs` 里的
+  `apple_events::install()` 调用**没有门控**——非 macOS 上模块不存在，调用失败。
+
+  两处引用都补上 `#[cfg(target_os = "macos")]`：`lib.rs` 的 `install()` 调用，以及
+  `workspace.rs` 的 `install_scripting_sink()` 方法与它的调用点。
+
+  这也说明 v0.7.46 的依赖门控是对的但不够：`cargo tree` 已经确认
+  `objc2-core-services` 在 Linux 目标下不在依赖树里，可代码仍引用了不存在的模块。
+  依赖层和代码层的门控要**同时**对齐。
+
+### 教训
+
+`tools/check-cfg-guards.py` 抓的是「cfg 门控函数被未门控代码调用」，但这里反过来：
+**模块本身被门控，而引用它的代码没门控**。守卫查的是函数定义，模块级门控是它的盲区。
+这一条已记进 AGENTS.md。
+
 ## [0.7.46] — 2026-12-04
 
 ### 修复

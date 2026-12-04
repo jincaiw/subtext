@@ -165,7 +165,11 @@ fn run_inner(diagnose: bool, launch: command_line::Launch) {
             // The Apple event door, on the main thread inside the run loop that
             // dispatches it. Doing this here rather than at `main` matters: the
             // handler must exist before a script can call it, and the main
-            // thread is the only one the manager answers on.
+            // thread is the only one the manager answers on. The module exists
+            // only on macOS (and in tests), so the call is gated rather than
+            // relying on `install()`'s non-macOS stub — `cfg!` would still
+            // type-check a call to a module that is not there.
+            #[cfg(target_os = "macos")]
             if !apple_events::install() {
                 log::warn!("scripting: no Apple event handler installed (not the main thread?)");
             }

@@ -1257,6 +1257,7 @@ impl Workspace {
                 this.new_document(window, cx);
             }
         }
+        #[cfg(target_os = "macos")]
         this.install_scripting_sink(cx);
         this
     }
@@ -1268,6 +1269,7 @@ impl Workspace {
     /// the handler: `dispatch` needs a `Window`, and the handler has none. The
     /// queued request is answered on the next frame, which is where a menu click
     /// would have run it too.
+    #[cfg(target_os = "macos")]
     fn install_scripting_sink(&mut self, cx: &mut Context<Self>) {
         // The handler runs on the main thread but outside any GPUI callback, so it
         // cannot borrow an `App`. `AsyncApp` can: the closure hands the request to
