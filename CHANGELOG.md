@@ -6,6 +6,40 @@
 
 ---
 
+## [0.7.54] — 2026-12-05
+
+### 修复
+
+- **7 条文本命令的快捷键按下去没有反应**。`Transpose`（⌃T）、`ScrollLineUp`/`ScrollLineDown`、
+  `ScrollPageUp`/`ScrollPageDown`、`ScrollToBeginningOfDocument`/`ScrollToEndOfDocument`
+  三个部分都在：`text_commands` 绑了快捷键、`dispatch` 有实现、`actions.rs` 有类型。
+  **缺的是第四部分**——`bridge.rs` 里没有 `on_action` 注册，于是快捷键绑在一个没人监听的
+  action 上。
+
+  这不是「少写了一个 match 分支」，是两半都写好了、中间那根线没接。功能矩阵里那句
+  「50 条全部实现」因此是错的：命令能通过菜单触发（菜单走 `dispatch`），但快捷键路径是断的。
+
+### 守卫
+
+`every_custom_text_action_is_registered`：把 `text_commands` 里映射到 `crate::actions::text::*`
+的每个变体，拿去 `bridge.rs` 里找对应的 `on_action` 注册，找不到就失败。
+
+反向验证过：删掉 `Transpose` 那条注册，测试报
+
+```
+these text actions are bound but never registered, so their chords do nothing:
+["Transpose → actions::text::Transpose"]
+```
+
+它同时断言至少扫到 7 个，所以扫描本身坏掉时也会失败——一个永远扫到零个的检查器会
+「通过」所有情况。
+
+### 怎么发现的
+
+不是靠读代码发现的，是靠问一个问题：**50 条命令都真的能执行吗？** 然后去查每个 action
+的注册状态。之前几轮一直在核对「表里的命令名和上游是否一致」（那个有测试守着，一直是
+对的），却没核对「这些命令是否接上了线」。
+
 ## [0.7.53] — 2026-12-05
 
 ### 新增

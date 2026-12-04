@@ -466,6 +466,18 @@ pub fn install(cx: &mut App) {
         actions::text::SurroundSelectionWithSquareBrackets => "SurroundSelectionWithSquareBrackets",
         actions::text::SurroundSelection => "SurroundSelection",
         actions::text::TrimTrailingWhitespace => "TrimTrailingWhitespace",
+        // The seven text commands that are not GPUI's own actions. Their
+        // handlers exist in `dispatch`, but nothing was registered for them, so
+        // the chords in `text_commands` were bound to actions no one listened
+        // for: pressing ctrl-t did nothing. Found by asking which actions the
+        // 50-command table names and whether each is registered.
+        actions::text::Transpose => "Transpose",
+        actions::text::ScrollLineUp => "ScrollLineUp",
+        actions::text::ScrollLineDown => "ScrollLineDown",
+        actions::text::ScrollPageUp => "ScrollPageUp",
+        actions::text::ScrollPageDown => "ScrollPageDown",
+        actions::text::ScrollToBeginningOfDocument => "ScrollToBeginningOfDocument",
+        actions::text::ScrollToEndOfDocument => "ScrollToEndOfDocument",
         actions::text::MoveLineUp => "MoveLineUp",
         actions::text::MoveLineDown => "MoveLineDown",
         actions::text::PatternSort => "PatternSort",

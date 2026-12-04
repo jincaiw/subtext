@@ -577,3 +577,60 @@ fn gated_items() -> Vec<String> {
     }
     found
 }
+
+/// Every action the 50-command table binds must have a handler registered.
+///
+/// This is the failure that was live until 0.7.54: `text_commands` bound
+/// `ctrl-t` to `actions::text::Transpose`, `dispatch` had an arm for it, and
+/// nothing called `on_action` for it — so the chord was bound to an action
+/// nobody listened for and pressing it did nothing. Both halves existed; the
+/// wire between them did not, and no test looked at the wire.
+///
+/// Read from the sources rather than the compiled tables: the point is to check
+/// what was *written*, and `TextAction` deliberately has no `Debug` to print.
+#[test]
+fn every_custom_text_action_is_registered() {
+    let table = include_str!("text_commands.rs");
+    let bridge = include_str!("bridge.rs");
+
+    // The `to_action` half maps a variant to the GPUI action it stands for.
+    // Anything naming `crate::actions::text::*` is this crate's own and needs an
+    // `on_action`; `input::*` and `ui_actions::*` are registered by the text
+    // input.
+    let mut missing: Vec<String> = Vec::new();
+    let mut checked = 0usize;
+    for arm in table.split("Self::").skip(1) {
+        let variant: String = arm.chars().take_while(|c| c.is_alphanumeric()).collect();
+        let Some(ours) = arm
+            .split("crate::actions::text::")
+            .nth(1)
+            .and_then(|rest| rest.split(|c: char| !c.is_alphanumeric()).next())
+        else {
+            continue;
+        };
+        // `to_binding` and `to_action` both name the type; count each once.
+        if !missing
+            .iter()
+            .any(|seen| seen.starts_with(&format!("{variant} ")))
+        {
+            checked += 1;
+        }
+        if !bridge.contains(&format!("actions::text::{ours} =>")) {
+            let entry = format!("{variant} → actions::text::{ours}");
+            if !missing.contains(&entry) {
+                missing.push(entry);
+            }
+        }
+    }
+
+    assert!(
+        checked >= 7,
+        "the table should name at least the seven text actions this crate \
+         defines; found {checked}, so the scan is probably broken"
+    );
+    assert!(
+        missing.is_empty(),
+        "these text actions are bound but never registered, so their chords do \
+         nothing: {missing:?}"
+    );
+}
