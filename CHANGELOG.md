@@ -6,6 +6,21 @@
 
 ---
 
+## [0.7.43] — 2026-12-04
+
+### 修复
+
+- **「打开 AppleScript 字典」的原因说错了**。原来提示「AppleScript support does not exist on GPUI」，把责任推给框架。实测表明**连接层是通的**：gpui 非 headless 时调 `[NSApp run]`（不是 `CFRunLoopRun`），所以 Apple event 处理器会被分发；给一个 bundle 加上 `NSAppleScriptEnabled` + `OSAScriptingDefinition` + `.sdef` 后，AppleScript 的报错从 `-1728`（找不到应用）变成 `-2753`（找到应用、命令未定义）。真正缺的是字典本身与 23 条命令的事件处理器，不是 GPUI 做不到。文案改为如实说明。
+
+### 核实（AppleScript 三项的完整评估）
+
+- `NSAppleEventManager` / `NSAppleEventDescriptor` 在 objc2-foundation 0.3 里都有绑定，feature 可直接启用。
+- 上游 `CotEditor.sdef` 493 行、41 个元素：8 个类、23 条命令、31 个属性、5 个枚举、2 个事件。
+- **这 23 条命令的语义在本项目里已全部实现**（大小写转换、排序、注释、引号、Unicode 规范化、跳转等），缺的只是把它们接到 Apple event 上。
+- `orderFrontScriptingDictionary:` 在 macOS 26 上两个重载都不存在（`respondsToSelector` 均为 0），所以「打开字典」这个动作本身还得另找入口（Script Editor 仍在，可打开 `.sdef` 文件）。
+
+结论：这是一项**可行但规模明确**的工作，不是能力缺口。已写入功能矩阵，替换掉原先含糊的「GPUI 无此能力」。
+
 ## [0.7.42] — 2026-12-04
 
 ### 新增

@@ -705,7 +705,7 @@ System text substitution services are macOS-only	系统文本替换服务仅在 
 Syntax analysis reset	已重置语法分析
 GPUI's text engine has no paragraph writing direction; CotEditor gets it from NSTextView	GPUI 的文本引擎没有段落书写方向；CotEditor 从 NSTextView 获取该功能
 GPUI's text engine cannot lay out vertical text	GPUI 的文本引擎无法排版竖排文本
-AppleScript support does not exist on GPUI	GPUI 上不存在 AppleScript 支持
+This build ships no AppleScript dictionary; the scripting commands exist but have no Apple event entry yet	此版本没有 AppleScript 字典；脚本命令已实现，但还没有 Apple event 入口
 The text contains U+FFFD, which usually means the file was decoded with the wrong encoding	文本中包含 U+FFFD，通常意味着文件解码时使用了错误的编码
 No snippets yet. Add one to insert its text from the Insert Snippet submenu or from a key equivalent.	尚无代码片段。添加一个即可从「插入片段」子菜单或通过快捷键插入其文本。
 No file-drop settings yet. Add one to describe what dropping a file onto the editor inserts.	尚无文件拖放设置。添加一条即可描述将文件拖到编辑器上时要插入的内容。

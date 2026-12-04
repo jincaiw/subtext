@@ -501,8 +501,15 @@ impl Workspace {
             // documentation the project actually keeps, which is the `docs`
             // directory of the repository.
             "ShowHelp" | "OpenHelpAnchor" => cx.open_url(DOCS_URL),
+            // Not a framework limitation: gpui runs `[NSApp run]`, so an Apple
+            // event handler would be reached. What is missing is the dictionary
+            // itself — upstream's `.sdef` declares 8 classes, 23 commands and 31
+            // properties, and every one of those commands already has an
+            // implementation here. Saying "GPUI cannot" would be the wrong reason.
             "OpenAppleScriptDictionary" => self.notice(
-                localization::t("AppleScript support does not exist on GPUI"),
+                localization::t(
+                    "This build ships no AppleScript dictionary; the scripting commands exist but have no Apple event entry yet",
+                ),
                 cx,
             ),
             "OpenWebSite" => cx.open_url(PROJECT_URL),

@@ -245,7 +245,7 @@
 | 显示控制台 | `show_console`（`console.rs`） | ✅ 独立窗口（360×200，与上游面板一致）显示脚本的
 标准错误：时间戳 + 脚本名 + 等宽正文，Clear 按钮清空。日志是 `Global`，关掉窗口再开还在（§22.11） |
 | 帮助 / 打开帮助锚点 | `cx.open_url` | ✅ 打开仓库的 `docs/` 目录页面。上游 `openHelpAnchor:` 按锚点翻帮助书，纯可执行文件没有帮助书（§22.13） |
-| AppleScript 字典 | — | ⚠️ 上游用 `orderFrontScriptingDictionary:` 打开 app bundle 里的 `.sdef`；该 selector 在 macOS 26 上已不存在（`respondsToSelector` 为 0），且 SubText.app 没有 `.sdef`。要支持得先定义整套脚本对象模型（文档、选区、文本），是 bundle 级能力而非应用层开关 |
+| AppleScript 字典 | `CotEditor.sdef`（493 行 / 41 个元素） | — | ⚠️ **技术可行，但工作量与签名前提都到位才能做**。已实测：①`NSAppleEventManager` 在 objc2-foundation 0.3 有绑定；②gpui 非 headless 时调 `[NSApp run]`（不是 `CFRunLoopRun`），所以 Apple event 分发链是通的；③给一个 bundle 加 `NSAppleScriptEnabled` + `OSAScriptingDefinition` + `.sdef` 后，AppleScript 的错误从 `-1728`（找不到应用）变成 `-2753`（找到应用、命令未定义）——**连接打通，缺的只是事件处理器**。上游 sdef 有 8 个类 / 23 条命令 / 31 个属性 / 5 个枚举，23 条命令的语义在本项目里**已全部实现**（大小写、排序、注释、引号、Unicode 规范化等），缺的是把它们接到 Apple event 上。另注：`orderFrontScriptingDictionary:` 在 macOS 26 已移除，所以「打开字典」这个动作本身还得另找入口 |
 | 官网 | `cx.open_url` | ✅ 打开 <https://github.com/jincaiw/subtext> |
 | 报告问题 | `cx.open_url` | ✅ 打开 issues 页 |
 | 创建报告 | `create_bug_report` + `issuereport` | ✅ **新建一份 Markdown 文档**：模板 + 已填好的
@@ -281,7 +281,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | Option 点击打开 / Option+Shift 显示 | `NSEvent.modifierFlags` | — | ⚠️ `gpui_pre::platform::app_menu::MenuItem::Action` 只有 `name`/`action`/`os_action`/`checked`/`disabled` 五个字段，**没有修饰键状态**；且 `gpui-pre` 是 crates.io 依赖（不是 git），无法像 gpui-base 那样在 fork 里补。点击恒为运行 |
 | 菜单项 tooltip | `"Option-click to open script in editor."` | — | ⚠️ 同一个 `MenuItem::Action` 没有 tooltip 字段，`gpui-pre` 又是 registry 依赖，改不了 |
 | 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | — | ⚠️ 上游派发 Apple event（`AEEventID(code: "edod")` / `"edsd"`），脚本还必须是带 `CotEditorHandlers` 的 app bundle（`ScriptDescriptor.swift:84`）。SubText 没有 Apple event 通道，与 AppleScript 字典同一缺口。普通脚本经 `osascript` 运行，不受影响3） |
-| `tell application "CotEditor"` | 自身 scripting dictionary | — | ⚠️ 不暴露 dictionary |
+| `tell application "CotEditor"` | 自身 scripting dictionary | — | ⚠️ 与「AppleScript 字典」同一件事：bundle 没有 `.sdef` 也没有事件处理器。实测已确认连接层可通（见上一行），缺的是 23 条命令的 Apple event 处理器 |
 
 ---
 
