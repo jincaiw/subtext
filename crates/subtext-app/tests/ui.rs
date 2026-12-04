@@ -6248,3 +6248,30 @@ fn reinterpreting_a_document_changes_the_text_without_converting_it(cx: &mut Tes
     );
     let _ = std::fs::remove_file(&path);
 }
+
+/// *Format ▸ Layout Orientation ▸ Horizontal* confirms the text is horizontal.
+///
+/// Upstream's command clears a flag, so on a horizontal editor it is already
+/// satisfied — the honest answer is that nothing needs doing, not an apology.
+/// The vertical request is the one that cannot be met.
+#[gpui_kit::test]
+fn the_horizontal_orientation_command_reports_success(cx: &mut TestAppContext) {
+    use subtext_app::actions::format::MakeLayoutOrientationHorizontal;
+
+    let (window, workspace) = open_workspace_with_document(cx, "orientation", "hello");
+    install_menu_handlers(cx, window, &workspace);
+
+    cx.dispatch_action(window, MakeLayoutOrientationHorizontal);
+
+    let status = cx
+        .update(|cx| workspace.read(cx).status_message())
+        .unwrap_or_default();
+    assert!(
+        status.contains("horizontally") || status.contains("horizontal"),
+        "the command should say the text is horizontal, got {status:?}"
+    );
+    assert!(
+        !status.contains("cannot"),
+        "horizontal must not be reported as unsupported, got {status:?}"
+    );
+}

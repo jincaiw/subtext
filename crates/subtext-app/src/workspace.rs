@@ -3282,7 +3282,14 @@ impl Workspace {
         }
     }
 
-    fn set_status(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
+    /// Put a message in the status bar.
+    ///
+    /// `notice` is the public door for "this command cannot do what you asked".
+    /// This is the door for everything else — a command that worked and says so —
+    /// so the two stay distinguishable in the source: the menu contract's test
+    /// reads the dispatcher for `notice` calls to find commands that only
+    /// apologise, and a confirmation must not look like an apology.
+    pub(crate) fn set_status(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         let at = std::time::Instant::now();
         self.status = Some(Status {
             message: message.into(),

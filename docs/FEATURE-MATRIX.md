@@ -146,7 +146,7 @@
 | 自动折行 | `update_editor_options` | ✅ |
 | 可编辑 | `update_editor_options` | ✅ |
 | 书写方向 LTR / RTL | — | ✅ 上游设 `NSTextView.baseWritingDirection`；gpui-base fork 新增 `BaseWritingDirection` + `set_base_writing_direction`（`7d1af4a5`），`LineLayout::start_align` 接受它。`Natural` 仍是默认（按首个强字符推断，UAX #9 P2/P3），显式方向覆盖内容推断。两个菜单命令、工具栏按钮与设置面板都写同一个 `writing_direction`，编辑器创建时应用 |
-| 布局方向 水平 / 垂直 | — | ⚠️ 上游设 `NSLayoutManager.TextLayoutOrientation.vertical`；GPUI 只做横向排版（§22.54） |
+| 布局方向 水平 / 垂直 | — | 🔁 水平：上游的 *Horizontal* 只是清一个标志位，而这里始终是横向排版，所以命令如实回答「已是水平」，不报错（有 UI 测试）。垂直：上游设 `NSLayoutManager.TextLayoutOrientation.vertical`，GPUI 的文本引擎只做横向 shaping 与绘制，没有可切换的 orientation（§22.54），菜单保留并说明 |
 
 ## 6. 显示菜单
 
@@ -278,9 +278,9 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | AppleScript（`.applescript` / `.scpt` / `.scptd`） | `ScriptingFileType`，经 Apple event | macOS 交给 `osascript`；其他平台不进菜单 | 🔁 |
 | shebang 脚本（`.sh` / `.py` 等） | 内核执行 | `Launch::File`；Windows 按扩展名给解释器 | 🔁 |
 | 目录变化自动重算菜单 | `NSFilePresenter` | 2 秒轮询（`SCRIPT_POLL`）+ `MenuSignature` | 🔁 |
-| Option 点击打开 / Option+Shift 显示 | `NSEvent.modifierFlags` | — | ⚠️ GPUI 菜单项无修饰键状态，点击恒为运行 |
-| 菜单项 tooltip | `"Option-click to open script in editor."` | — | ⚠️ GPUI 菜单项无 tooltip |
-| 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | — | ⚠️ 上游派发的是 Apple event（`cEd1` / `edod`、`edsd`），且脚本必须是带 `CotEditorHandlers` 的 app bundle（`ScriptDescriptor.swift`）；SubText 没有 Apple event 通道（§22.13） |
+| Option 点击打开 / Option+Shift 显示 | `NSEvent.modifierFlags` | — | ⚠️ `gpui_pre::platform::app_menu::MenuItem::Action` 只有 `name`/`action`/`os_action`/`checked`/`disabled` 五个字段，**没有修饰键状态**；且 `gpui-pre` 是 crates.io 依赖（不是 git），无法像 gpui-base 那样在 fork 里补。点击恒为运行 |
+| 菜单项 tooltip | `"Option-click to open script in editor."` | — | ⚠️ 同一个 `MenuItem::Action` 没有 tooltip 字段，`gpui-pre` 又是 registry 依赖，改不了 |
+| 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | — | ⚠️ 上游派发 Apple event（`AEEventID(code: "edod")` / `"edsd"`），脚本还必须是带 `CotEditorHandlers` 的 app bundle（`ScriptDescriptor.swift:84`）。SubText 没有 Apple event 通道，与 AppleScript 字典同一缺口。普通脚本经 `osascript` 运行，不受影响3） |
 | `tell application "CotEditor"` | 自身 scripting dictionary | — | ⚠️ 不暴露 dictionary |
 
 ---
@@ -327,8 +327,8 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
 | ✅ 完整实现 | 157 | 87% |
-| 🔁 等价实现（委托或改写） | 17 | 9% |
-| ⚠️ 平台受限（菜单保留） | 7 | 4% |
+| 🔁 等价实现（委托或改写） | 18 | 10% |
+| ⚠️ 平台受限（菜单保留） | 6 | 3% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **181** | **100%** |
 

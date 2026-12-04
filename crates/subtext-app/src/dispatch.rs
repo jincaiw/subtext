@@ -274,7 +274,14 @@ impl Workspace {
             }
             // Vertical layout is still out of reach: the editor shapes text
             // horizontally and has no vertical orientation to switch to.
-            "MakeLayoutOrientationHorizontal" | "MakeLayoutOrientationVertical" => self.notice(
+            // Upstream's *Horizontal* clears a flag, so the answer here is that the
+            // text already is horizontal: nothing to do, and nothing to apologise
+            // for. Only the vertical request is out of reach — GPUI's text engine
+            // shapes and draws horizontally, with no orientation to switch.
+            "MakeLayoutOrientationHorizontal" => {
+                self.set_status(localization::t("Text is laid out horizontally"), cx)
+            }
+            "MakeLayoutOrientationVertical" => self.notice(
                 localization::t("GPUI's text engine cannot lay out vertical text"),
                 cx,
             ),
