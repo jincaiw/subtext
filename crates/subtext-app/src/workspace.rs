@@ -2555,6 +2555,7 @@ impl Workspace {
         // Once for the batch, not once per file: a launch that reopens six
         // documents is one "documents opened", which is how a script that logs
         // the event reads it.
+        #[cfg(target_os = "macos")]
         self.dispatch_script_event(subtext_core::scripts::ScriptEvent::DocumentOpened, cx);
     }
 
@@ -2881,6 +2882,7 @@ impl Workspace {
                 self.documents[index].last_external_revision = None;
                 let name = self.documents[index].document.display_name();
                 self.set_status(localization::tf("Saved {}", &[&name]), cx);
+                #[cfg(target_os = "macos")]
                 self.dispatch_script_event(subtext_core::scripts::ScriptEvent::DocumentSaved, cx);
                 true
             }
@@ -7296,6 +7298,7 @@ impl Workspace {
     /// The subscription is still read and reported, because that is what tells a
     /// user their script was written correctly and the application is what is
     /// missing.
+    #[cfg(target_os = "macos")]
     fn dispatch_script_event(
         &mut self,
         event: subtext_core::scripts::ScriptEvent,

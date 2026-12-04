@@ -36,6 +36,12 @@ python3 tools/check-cfg-guards.py                     # cfg! 误用（见下）
 到 Windows 才报 `LNK1181: cannot open input file 'z.lib'`——v0.7.26 的发布就是这么挂的。
 脚本扫描 `src/` 与 `tests/` 两处，两个形状都拦。
 
+**这条已经踩过三次**（v0.7.45、v0.7.46、v0.7.51 的 Linux/Windows 构建都是同一个形状）：
+给只在 macOS 存在的模块加一处新引用，忘了加 `#[cfg(target_os = "macos")]`。加完之后
+`grep -rn "apple_events::" crates/subtext-app/src/` 逐个看**上一行**有没有门控，比事后
+等 CI 报 `E0433` 便宜得多。`check-cfg-guards.py` 现在会查模块级引用（见下），但
+**门控写在函数上、调用点漏了**这一种它仍然看不见。
+
 模块级门控是 `check-cfg-guards.py` 的盲区：它查「门控函数被未门控代码调用」，但如果
 **整个模块**被 `#[cfg]` 门控、引用它的代码没门控，脚本看不见——v0.7.45/0.7.46 的
 Linux/Windows 构建就是这样连挂两次（`error[E0433]: cannot find apple_events in the

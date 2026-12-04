@@ -123,6 +123,164 @@ def _inside_platform_gate(lines: list[str], index: int) -> bool:
     return False
 
 
+# A module declared under a platform gate has the same problem as a function: a
+# reference to it from ungated code compiles on macOS and fails everywhere else
+# with `E0433: cannot find <name> in the crate root`. That shape broke the
+# Linux/Windows builds three times (0.7.45, 0.7.46, 0.7.51) because the check
+# below only knew about functions.
+MOD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*[;{]")
+# Any `#[cfg(...)]` that mentions a target, including `any(...)`/`not(...)` forms
+# the stricter GATE above does not match.
+ANY_CFG = re.compile(r"#\[cfg\((.+)\)\]")
+TEST_CFG = re.compile(r"#\[cfg\((?:.*\b)?test\b.*\)\]")
+
+
+def _platform_cfg(line: str) -> bool:
+    """Whether `line` is a `#[cfg(...)]` attribute that mentions a target."""
+    match = ANY_CFG.search(line)
+    return bool(match and "target_os" in match.group(1))
+
+
+def gated_modules(lines: list[str]) -> dict[str, tuple[int, str]]:
+    """Module name → (line number, gate) for modules declared under a gate."""
+    found: dict[str, tuple[int, str]] = {}
+    for index, line in enumerate(lines):
+        match = MOD.match(line)
+        if not match:
+            continue
+        cursor = index - 1
+        while cursor >= 0 and lines[cursor].strip().startswith("#["):
+            if _platform_cfg(lines[cursor]):
+                found[match.group(1)] = (index + 1, lines[cursor].strip())
+                break
+            cursor -= 1
+    return found
+
+
+def _under_test_gate(lines: list[str], index: int) -> bool:
+    """Whether line `index` sits inside a `#[cfg(test)]` module.
+
+    A gated module that is also declared for `test` (the usual
+    `#[cfg(any(target_os = "macos", test))]`) is present in test builds, so a
+    reference from a test module is fine and must not be reported.
+    """
+    cursor = index - 1
+    while cursor >= 0:
+        line = lines[cursor]
+        if TEST_CFG.search(line) and not _platform_cfg(line):
+            return True
+        if line.startswith("mod ") or line.startswith("pub mod "):
+            return False
+        if line and not line.startswith((" ", "\t", "#[", "//", "}", ")")):
+            return False
+        cursor -= 1
+    return False
+
+
+def _gated_above(lines: list[str], index: int) -> bool:
+    """Whether the item enclosing line `index` carries a platform gate.
+
+    Walks up over a multi-line signature (a `fn` header spans several lines) and
+    over the attribute stack above it, stopping at the first column-zero item —
+    a gate there covers everything below it in the file.
+    """
+    cursor = index - 1
+    while cursor >= 0:
+        line = lines[cursor]
+        if _platform_cfg(line):
+            return True
+        stripped = line.strip()
+        if stripped.startswith(("#[", "//", "///", "//!")) or not stripped:
+            cursor -= 1
+            continue
+        # An item header at column zero ends the walk, but its own attributes sit
+        # above it — that is where the gate is. A signature's closing line
+        # (`) -> T {`) is column zero too and is not an item, so it keeps walking.
+        if not line.startswith((" ", "\t")) and not stripped.startswith((")", "}", "{")):
+            cursor -= 1
+            while cursor >= 0 and lines[cursor].strip().startswith("#["):
+                if _platform_cfg(lines[cursor]):
+                    return True
+                cursor -= 1
+            return False
+        cursor -= 1
+    return False
+
+
+def ungated_module_references(paths: list[Path]) -> list[str]:
+    """References to a platform-gated module from code that is not gated.
+
+    Scoped per file: `mod platform` exists in several modules, each with its own
+    gate, so a reference is only checked against the declarations in the same
+    file plus the crate root. Matching a name across files reports `platform::`
+    in `apple_events.rs` against the unrelated `platform` in `spelling.rs`.
+    """
+    problems: list[str] = []
+    # A crate-root module (`lib.rs`/`main.rs`) is declared once and used from
+    # every other file, so its declarations are checked against the whole crate.
+    # This is the exact shape that broke the 0.7.45/0.7.46/0.7.51 builds:
+    # `pub(crate) mod apple_events` gated in `lib.rs`, referenced ungated from
+    # `workspace.rs`.
+    roots: dict[Path, dict[str, tuple[int, str]]] = {}
+    for path in paths:
+        if path.name in ("lib.rs", "main.rs"):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            found = gated_modules(lines)
+            if found:
+                roots[path] = found
+    for owner, modules in roots.items():
+        crate_dir = owner.parent
+        siblings = [
+            other
+            for other in paths
+            if other.parent == crate_dir or crate_dir in other.parents
+        ]
+        for name, (declared, gate) in modules.items():
+            reference = re.compile(rf"\b{re.escape(name)}::")
+            for path in siblings:
+                if path == owner:
+                    continue
+                lines = path.read_text(encoding="utf-8").splitlines()
+                for index, line in enumerate(lines):
+                    if not reference.search(line):
+                        continue
+                    if line.strip().startswith(("//", "///", "//!")):
+                        continue
+                    if _gated_above(lines, index) or _under_test_gate(lines, index):
+                        continue
+                    problems.append(
+                        f"{path.relative_to(ROOT)}:{index + 1}: refers to `{name}::`, "
+                        f"declared under `{gate}` in {owner.relative_to(ROOT)}"
+                    )
+
+    for path in paths:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        modules = gated_modules(lines)
+        if not modules:
+            continue
+        for name, (declared, gate) in modules.items():
+            reference = re.compile(rf"\b{re.escape(name)}::")
+            for index, line in enumerate(lines):
+                if not reference.search(line):
+                    continue
+                stripped = line.strip()
+                if stripped.startswith(("//", "///", "//!")):
+                    continue
+                # The declaration line itself, and the gated half of a split.
+                if index + 1 == declared:
+                    continue
+                # The enclosing item's own gate, immediately above.
+                if _gated_above(lines, index):
+                    continue
+                if _inside_platform_gate(lines, index) or _under_test_gate(lines, index):
+                    continue
+                problems.append(
+                    f"{path.relative_to(ROOT)}:{index + 1}: refers to `{name}::`, "
+                    f"which is declared under `{gate}` at line {declared}"
+                )
+    return problems
+
+
 def main() -> int:
     problems: list[str] = []
     # `tests/` too: a UI test that calls a macOS-only function inside
@@ -135,6 +293,7 @@ def main() -> int:
         ]
     )
     problems.extend(unguarded_links(paths))
+    problems.extend(ungated_module_references(paths))
     for path in paths:
         # UTF-8 explicitly: the sources carry Chinese comments, and Python on
         # Windows defaults to the locale code page (cp1252), which cannot decode

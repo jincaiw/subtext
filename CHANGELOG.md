@@ -6,6 +6,29 @@
 
 ---
 
+## [0.7.52] — 2026-12-04
+
+### 修复
+
+- **v0.7.51 的 Linux/Windows 构建失败：同一个门控错误第三次出现**。`dispatch_script_event`
+  引用了 `crate::apple_events`，而那个模块只在 macOS（和 test）下存在；函数和它的两个调用点
+  都没加 `#[cfg(target_os = "macos")]`。v0.7.45、v0.7.46、v0.7.51 是同一个形状。
+
+### 守卫加强（这才是重点）
+
+`tools/check-cfg-guards.py` 之前只查**函数**门控，所以这三次都是 CI 才发现的。现在它查
+**模块**门控，两种形状：
+
+1. 同一文件内：`mod platform` 这类子模块被门控、文件里别处引用它却没门控。
+2. 跨文件：crate 根（`lib.rs`/`main.rs`）里声明的模块被门控，别的文件引用它却没门控
+   —— 这正是三次失败的确切形状。
+
+反向验证过：把 `workspace.rs` 里的 `#[cfg]` 去掉，脚本会报
+`refers to apple_events::, declared under #[cfg(any(target_os = "macos", test))] in lib.rs`。
+
+写这个检查时踩了两个自己的坑，都记在脚本注释里：`mod platform` 在好几个文件里各有一份，
+按名字跨文件匹配会误报；多行函数签名的收尾行 `) -> T {` 在列 0，不等于「新 item 开始」。
+
 ## [0.7.51] — 2026-12-04
 
 ### 新增
