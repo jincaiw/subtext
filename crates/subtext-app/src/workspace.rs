@@ -2552,6 +2552,10 @@ impl Workspace {
         for path in paths {
             self.open_path(path, window, cx);
         }
+        // Once for the batch, not once per file: a launch that reopens six
+        // documents is one "documents opened", which is how a script that logs
+        // the event reads it.
+        self.dispatch_script_event(subtext_core::scripts::ScriptEvent::DocumentOpened, cx);
     }
 
     /// Record the file-backed open documents so the next launch can reopen them
@@ -2877,6 +2881,7 @@ impl Workspace {
                 self.documents[index].last_external_revision = None;
                 let name = self.documents[index].document.display_name();
                 self.set_status(localization::tf("Saved {}", &[&name]), cx);
+                self.dispatch_script_event(subtext_core::scripts::ScriptEvent::DocumentSaved, cx);
                 true
             }
             Err(subtext_core::DocumentError::LossyEncoding(name)) => {
@@ -7281,6 +7286,40 @@ impl Workspace {
     /// on this thread, because both answers come from the document. The process
     /// itself runs on the background executor: it is the user's own program, and
     /// there is no telling how long it will take.
+    /// Run the scripts that asked to be run for `event`.
+    ///
+    /// Upstream's event scripts are `.scptd` bundles that name their events in
+    /// `Info.plist` (`CotEditorHandlers`); it reaches them with an Apple event
+    /// sent to the bundle. This build cannot send that event — the Apple event
+    /// channel is blocked on signing (see `apple_events`) — so a script that asks
+    /// for an event is *not* run here, and saying so is better than pretending.
+    /// The subscription is still read and reported, because that is what tells a
+    /// user their script was written correctly and the application is what is
+    /// missing.
+    fn dispatch_script_event(
+        &mut self,
+        event: subtext_core::scripts::ScriptEvent,
+        cx: &mut Context<Self>,
+    ) {
+        let subscribed: Vec<String> = self
+            .scripts
+            .iter()
+            .flat_map(subtext_core::scripts::Item::scripts)
+            .filter(|script| subtext_core::scripts::script_events(&script.path).contains(&event))
+            .map(|script| script.name.clone())
+            .collect();
+        if subscribed.is_empty() {
+            return;
+        }
+        self.notice(
+            localization::tf(
+                "The event script {0} was not run: this build cannot send the event it waits for",
+                &[&subscribed.join(", ")],
+            ),
+            cx,
+        );
+    }
+
     pub fn run_script(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let Some(script) = self
             .scripts

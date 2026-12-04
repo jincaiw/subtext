@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.50] — 2026-12-04
+
+### 新增
+
+- **事件脚本的订阅能被读出来了**。上游的事件脚本是 `.scptd` bundle，在 `Info.plist` 的
+  `CotEditorHandlers` 数组里声明它响应哪些事件（`document opened` / `document saved`）。
+  `subtext_core::scripts::{ScriptEvent, script_events}` 现在会解析这个数组，7 条测试覆盖：
+  两个事件往返、未知名字跳过（不报错，因为脚本可能为更新的 CotEditor 写的）、无 key、
+  空数组、磁盘上的 bundle、普通脚本文件订阅为零。
+
+  打开文档与保存文档之后都会派发对应事件。
+
+### 未完成（已实测定位）
+
+**订阅能读，脚本不会运行。** 派发时如实报告「事件脚本 X 没有运行：此版本无法发送它
+等待的事件」——静默什么都不做会让人以为脚本坏了。
+
+原因是机制：上游用 `NSUserAppleScriptTask.execute(withAppleEvent:)` 把 Apple event
+发给脚本 bundle，处理器名（`on document opened`）**只能由事件触发**。实测确认
+`osascript` 只调 `on run`，无法调用具名处理器：
+
+```
+osascript h.scpt -e 'return documentOpened("mydoc")'   # 无输出，处理器没被调用
+```
+
+要真正运行需要 `NSUserScriptTask`（objc2 有绑定，feature 可启用，`block2` 已在依赖图里）。
+这条已写进功能矩阵，是明确的下一步而不是含糊的「做不到」。
+
 ## [0.7.49] — 2026-12-04
 
 ### 更正

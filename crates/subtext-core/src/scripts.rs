@@ -238,6 +238,96 @@ pub fn scan(directory: &Path) -> Vec<Item> {
     files.iter().filter_map(|path| entry(path)).collect()
 }
 
+/// The events a script bundle asks to be run for.
+///
+/// Upstream's event scripts are `.scptd` bundles whose `Info.plist` carries a
+/// `CotEditorHandlers` array naming the events they answer — `document opened`,
+/// `document saved`. The names are the same two strings upstream declares in
+/// `ScriptingEventType`, so a script written for CotEditor reads the same here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ScriptEvent {
+    /// The document has been opened.
+    DocumentOpened,
+    /// The document has been saved.
+    DocumentSaved,
+}
+
+impl ScriptEvent {
+    /// The string the bundle's `Info.plist` uses for this event.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::DocumentOpened => "document opened",
+            Self::DocumentSaved => "document saved",
+        }
+    }
+
+    /// The event named `name`, or `None` for a name this build does not know.
+    ///
+    /// An unknown name is not an error: a script may be written for a newer
+    /// CotEditor that declares events this one does not, and refusing to run the
+    /// script at all would be worse than running it for the events it does name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "document opened" => Some(Self::DocumentOpened),
+            "document saved" => Some(Self::DocumentSaved),
+            _ => None,
+        }
+    }
+}
+
+/// The events the script at `path` subscribes to, sorted and deduplicated.
+///
+/// Empty for a plain script file, for a bundle with no `CotEditorHandlers` key,
+/// and for a bundle whose plist cannot be read — in every one of those cases the
+/// script simply does not run on an event, which is what a user expects from a
+/// script that never asked to.
+pub fn script_events(path: &Path) -> Vec<ScriptEvent> {
+    let plist = path.join("Contents").join("Info.plist");
+    let Ok(text) = std::fs::read_to_string(&plist) else {
+        return Vec::new();
+    };
+    let mut events: Vec<ScriptEvent> = handlers_in_plist(&text)
+        .into_iter()
+        .filter_map(|name| ScriptEvent::from_name(&name))
+        .collect();
+    events.sort_unstable();
+    events.dedup();
+    events
+}
+
+/// The strings inside the `CotEditorHandlers` array of an XML plist.
+///
+/// A hand-written scan rather than a plist parser: the only thing wanted is one
+/// array of strings, and a dependency for that would be the largest thing in
+/// this crate. A binary plist yields nothing, which reads as "no handlers" — the
+/// safe answer, because it means the script does not run on an event rather than
+/// running when it should not.
+fn handlers_in_plist(text: &str) -> Vec<String> {
+    let Some(key) = text.find("<key>CotEditorHandlers</key>") else {
+        return Vec::new();
+    };
+    let rest = &text[key..];
+    let Some(array_start) = rest.find("<array>") else {
+        return Vec::new();
+    };
+    let after = &rest[array_start + "<array>".len()..];
+    let Some(array_end) = after.find("</array>") else {
+        return Vec::new();
+    };
+    let body = &after[..array_end];
+    let mut names = Vec::new();
+    let mut rest = body;
+    while let Some(open) = rest.find("<string>") {
+        let inner = &rest[open + "<string>".len()..];
+        let Some(close) = inner.find("</string>") else {
+            break;
+        };
+        names.push(inner[..close].trim().to_string());
+        rest = &inner[close + "</string>".len()..];
+    }
+    names
+}
+
 /// One entry of a folder, or `None` when the file is neither a script nor a
 /// folder.
 fn entry(path: &Path) -> Option<Item> {
@@ -472,6 +562,79 @@ fn bind(script: &Script, bound: &mut Vec<(PathBuf, String)>) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_bundle_that_names_both_events_subscribes_to_both() {
+        let plist = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>test.hook</string>
+<key>CotEditorHandlers</key>
+<array>
+    <string>document opened</string>
+    <string>document saved</string>
+</array>
+</dict></plist>"#;
+        let mut names = handlers_in_plist(plist);
+        names.sort();
+        assert_eq!(names, vec!["document opened", "document saved"]);
+    }
+
+    #[test]
+    fn a_plist_without_the_key_names_no_events() {
+        let plist = r#"<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>x</string>
+</dict></plist>"#;
+        assert!(handlers_in_plist(plist).is_empty());
+    }
+
+    #[test]
+    fn an_empty_handler_array_names_no_events() {
+        let plist = "<key>CotEditorHandlers</key><array></array>";
+        assert!(handlers_in_plist(plist).is_empty());
+    }
+
+    #[test]
+    fn the_two_event_names_round_trip() {
+        for event in [ScriptEvent::DocumentOpened, ScriptEvent::DocumentSaved] {
+            assert_eq!(ScriptEvent::from_name(event.name()), Some(event));
+        }
+    }
+
+    #[test]
+    fn an_unknown_event_name_is_not_an_error() {
+        // A script written for a newer CotEditor may name events this build does
+        // not have; it is skipped rather than refused.
+        assert_eq!(ScriptEvent::from_name("document closed"), None);
+    }
+
+    #[test]
+    fn a_plain_script_file_subscribes_to_nothing() {
+        let fixture = Fixture::new("events-plain");
+        fixture.file("plain.sh");
+        assert!(script_events(&fixture.0.join("plain.sh")).is_empty());
+    }
+
+    #[test]
+    fn a_bundle_on_disk_is_read_through_its_info_plist() {
+        let fixture = Fixture::new("events-bundle");
+        let bundle = fixture.0.join("Hook.scptd");
+        let contents = bundle.join("Contents");
+        fs::create_dir_all(&contents).expect("create");
+        fs::write(
+            contents.join("Info.plist"),
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CotEditorHandlers</key>
+<array><string>document saved</string><string>document opened</string></array>
+</dict></plist>"#,
+        )
+        .expect("write");
+        assert_eq!(
+            script_events(&bundle),
+            vec![ScriptEvent::DocumentOpened, ScriptEvent::DocumentSaved],
+            "both events, in declaration order after sorting"
+        );
+    }
     use super::*;
 
     use std::fs;

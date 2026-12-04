@@ -1067,3 +1067,4 @@ Printing needs the system print panel, which this system does not have	打印需
 No word at the caret	光标处没有单词
 No guesses	没有建议
 Guesses	建议
+The event script {0} was not run: this build cannot send the event it waits for	事件脚本 {0} 没有运行：此版本无法发送它等待的事件
