@@ -6,6 +6,19 @@
 
 ---
 
+## [0.7.40] — 2026-12-04
+
+### 修复
+
+- **「编码（重新解释）」错记为等价实现**：矩阵说「能力在，但没有入口」，实际上入口是状态栏的编码选择器——选中后询问「转换还是重新解释」，与上游同一个门。已改为 ✅，并补一条端到端测试（字节以 Latin-1 误读成乱码 → 以 Shift-JIS 重解释恢复「日本語」→ 磁盘字节不变）。
+
+### 核实（平台受限项的实测证据）
+
+- **语法检查**：这台 macOS 的语法检查**不产出结果**。`checkGrammarOfString:` 对 5 个明显语法错误的句子 × 4 种语言（en/en_US/de/fr）全部返回 `NSNotFound`（0/20 命中），`checkString:` 带 `NSTextCheckingTypeGrammar` 也返回 0 条；词典本身有 44 种语言且语言已设为 `en`。SDK 注释还要求客户端自己呈现 `details` 并调 `updateSpellingPanelWithGrammarString:detail:`，即需要语法面板。
+- **AppleScript 字典**：上游用 `orderFrontScriptingDictionary:` 打开 app bundle 的 `.sdef`；该 selector 在 macOS 26 上**已不存在**（`respondsToSelector` 为 0），SubText.app 也没有 `.sdef`。要支持得先定义整套脚本对象模型，是 bundle 级能力。
+
+两条证据都写进了矩阵，读者不必再猜「为什么这项没做」。
+
 ## [0.7.39] — 2026-12-04
 
 ### 新增

@@ -93,7 +93,7 @@
 | 建议面板 | ✅ *Show Guess Panel* 取光标处单词，向系统词典要候选，在状态栏列出并把最佳候选写回（面板预选的那一行）；无单词/无候选时说明原因 |
 | 显示拼写检查 / 立即检查 | ✅ *Check Spelling* 走系统词典（macOS `NSSpellChecker`），有选区查选区、否则查全文，结果用红色波浪下划线画在语法颜色之上；Windows/Linux 无系统词典，状态栏说明 |
 | 连续拼写检查 | ✅ *Check spelling while typing* 开关，编辑后重新检查；关掉时清除下划线（与 AppKit 一致） |
-| 语法检查 | ⚠️ `NSSpellChecker.checkGrammarOfString:` 存在，但语法结果是一组 `NSGrammarDetail`，需要单独的「语法与拼写」面板来呈现；面板尚未实现，命令保留并说明 |
+| 语法检查 | ⚠️ 实测这台 macOS 的语法检查**不产出结果**：`checkGrammarOfString:` 对 5 个明显语法错误的句子 × 4 种语言（en/en_US/de/fr）全部返回 `NSNotFound`（0/20），`checkString:` 带 `NSTextCheckingTypeGrammar` 也返回 0 条。SDK 注释还要求客户端自己把 `details` 里的某一条呈现出来并调 `updateSpellingPanelWithGrammarString:detail:`，即需要一个语法面板。上游也只是把开关交给 `NSTextView.isGrammarCheckingEnabled`。命令保留并说明 |
 | 自动拼写纠正 | ✅ 上游设 `NSTextView.isAutomaticSpellingCorrectionEnabled` 交给 AppKit；GPUI 的 `autocorrect` 只是构造期提示，不改变文本，所以这里从变更通知自己实现：`word_just_finished` 判定「词刚结束」（必须打了边界符），系统词典判拼错后替换为首个候选。正在输入中的词不纠正 |
 | 智能引号 / 破折号 / 双空格句号 | ✅ gpui-base 输入层实现：只在交互键入时转换，粘贴、IME 与程序化写入保持原样；引号按上下文配成弯引号对，破折号按 AppKit 规则区分 em/en dash |
 | 智能插入删除 | ✅ gpui-base 输入层实现：按词粒度复制带智能粘贴标记，粘贴按需补一个空格；删除整词选区时一并删除相邻一个空格 |
@@ -121,7 +121,7 @@
 | 换行符 LF / CR / CRLF | `set_line_ending` | ✅ 经 Format ▸ Line Endings 菜单，当前项打勾 |
 | 换行符 NEL / LS / PS | `set_line_ending` | ✅ **超出多数编辑器**；上游按住 Option 才显示这 3 项，这里恒列（GPUI 菜单没有隐藏项） |
 | 编码（转换） | `change_encoding` | ✅ 经 Format ▸ Text Encoding 菜单：列表来自用户的优先级列表（默认 38 条 + 9 个分隔符），按组分隔，当前项打勾（带 BOM 的 UTF-8 勾在 *with BOM* 项上），末尾分隔符 + `Customize Encodings List…`。上游 60 条里 22 条无 codec 如实缺席、8 条为超集近似（§19 之后剩 5 条），逐条见 PLAN §8.9f |
-| 编码（重新解释） | `reinterpret_encoding` | 🔁 能力在，但没有入口 —— 上游的菜单里也没有这一项 |
+| 编码（重新解释） | `reinterpret_encoding` | ✅ 入口是状态栏的编码选择器（`render_encoding_picker`）：选中后询问「转换还是重新解释」，与上游同一个门。菜单里没有这一项，上游也没有 |
 | 编码自动探测 | `Document::open` / `revert` 的 `DetectionOptions` | ✅ 与上游同序：BOM → 声明（`refer_to_encoding_tag`）→ **按用户的优先级列表逐个试** → 默认编码。没有统计猜测（§8.11 删掉了 `chardetng`） |
 | 默认编码（新建文档） | `Settings::default_file_encoding` → `Document::untitled` | ✅ 选的是**文件编码**（codec + 字节序标记），选择器列用户列表并在 UTF-8 之后紧跟 *Unicode (UTF-8) with BOM*、分隔符画成横线；新建文档带上所选编码的标记（只有「未指定字节序」的 UTF-16/32 自带标记，带 LE/BE 的两种不带 —— 与 Foundation 写出的字节一致）。上游是 `EncodingManager.defaultEncoding`（§8.14） |
 | 编码列表编辑 | `encoding_list_sheet`（*Edit List…* / `Customize Encodings List…`） | ✅ 增删改序：Add 菜单（分隔符 + 尚未列入的可用编码，按名排序）、Delete（UTF-8 与默认编码拒绝并给出原因）、上移/下移、Restore Defaults；OK 才写回设置，Cancel 丢弃。那份列表同时驱动编码菜单与探测优先级。手势与上游不同（箭头代替拖拽、按钮代替 Delete 键），见 PLAN §8.11 |
@@ -245,7 +245,7 @@
 | 显示控制台 | `show_console`（`console.rs`） | ✅ 独立窗口（360×200，与上游面板一致）显示脚本的
 标准错误：时间戳 + 脚本名 + 等宽正文，Clear 按钮清空。日志是 `Global`，关掉窗口再开还在（§22.11） |
 | 帮助 / 打开帮助锚点 | `cx.open_url` | ✅ 打开仓库的 `docs/` 目录页面。上游 `openHelpAnchor:` 按锚点翻帮助书，纯可执行文件没有帮助书（§22.13） |
-| AppleScript 字典 | — | ⚠️ GPUI 无此能力 |
+| AppleScript 字典 | — | ⚠️ 上游用 `orderFrontScriptingDictionary:` 打开 app bundle 里的 `.sdef`；该 selector 在 macOS 26 上已不存在（`respondsToSelector` 为 0），且 SubText.app 没有 `.sdef`。要支持得先定义整套脚本对象模型（文档、选区、文本），是 bundle 级能力而非应用层开关 |
 | 官网 | `cx.open_url` | ✅ 打开 <https://github.com/jincaiw/subtext> |
 | 报告问题 | `cx.open_url` | ✅ 打开 issues 页 |
 | 创建报告 | `create_bug_report` + `issuereport` | ✅ **新建一份 Markdown 文档**：模板 + 已填好的
@@ -326,8 +326,8 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
-| ✅ 完整实现 | 156 | 86% |
-| 🔁 等价实现（委托或改写） | 18 | 10% |
+| ✅ 完整实现 | 157 | 87% |
+| 🔁 等价实现（委托或改写） | 17 | 9% |
 | ⚠️ 平台受限（菜单保留） | 7 | 4% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **181** | **100%** |

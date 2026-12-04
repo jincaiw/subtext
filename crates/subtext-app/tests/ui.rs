@@ -6195,3 +6195,56 @@ fn automatic_spelling_correction_leaves_a_word_being_typed_alone(cx: &mut TestAp
         "a word with no boundary after it must not be corrected"
     );
 }
+
+/// *Reinterpret* reads the same bytes with another encoding, changing the text
+/// without converting it.
+///
+/// The distinction matters and is the reason the command exists: *Convert* writes
+/// new bytes, *Reinterpret* re-decodes the old ones. A document opened as UTF-8
+/// that is really Shift-JIS shows mojibake until it is reinterpreted, and the
+/// bytes on disk must not change.
+#[gpui_kit::test]
+fn reinterpreting_a_document_changes_the_text_without_converting_it(cx: &mut TestAppContext) {
+    use subtext_core::encoding::TextEncoding;
+
+    // Shift-JIS bytes for 「日本語」, read as Latin-1 they are nonsense.
+    let shift_jis = [0x93u8, 0xFA, 0x96, 0x7B, 0x8C, 0xEA];
+    let path = std::env::temp_dir().join("subtext-reinterpret-test.txt");
+    std::fs::write(&path, shift_jis).expect("write the fixture");
+
+    let (window, workspace) = open_workspace_at_launch(cx, vec![path.clone()]);
+    // Detection gets Shift-JIS right, which is the point of detection — so the
+    // fixture is read the *wrong* way on purpose first: reinterpreting as Latin-1
+    // turns the same bytes into mojibake, and reinterpreting back restores them.
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            let latin1 = TextEncoding::from_identifier("iso-8859-1").expect("Latin-1");
+            workspace.reinterpret_encoding(latin1, window, cx);
+        });
+    })
+    .expect("mis-read the file");
+    let before = active_text(cx, &workspace).expect("the buffer");
+    assert_ne!(before, "日本語", "the fixture should be mis-decoded now");
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            let shift_jis =
+                TextEncoding::from_identifier("shift_jis").expect("a Shift-JIS encoding");
+            workspace.reinterpret_encoding(shift_jis, window, cx);
+        });
+    })
+    .expect("reinterpret");
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("日本語"),
+        "the bytes were not re-decoded"
+    );
+    // The file on disk is untouched: this is a reinterpretation, not a conversion.
+    assert_eq!(
+        std::fs::read(&path).expect("read back"),
+        shift_jis,
+        "reinterpreting must not write to disk"
+    );
+    let _ = std::fs::remove_file(&path);
+}
