@@ -1038,6 +1038,40 @@ mod tests {
         }
     }
 
+    /// The table is CotEditor's table: same commands, same order, same chords.
+    ///
+    /// `TEXT_BINDINGS` was written by hand from upstream's
+    /// `TextKeyBindingCommand`, and a hand-written copy of 50 rows drifts —
+    /// a label gets reworded, a chord gets transcribed with `ctrl` where
+    /// upstream says `control`. This compares it against the snapshot in
+    /// [`crate::text_commands_upstream`], so the claim "all 50 match upstream"
+    /// is checked rather than remembered.
+    #[test]
+    fn the_table_matches_upstream() {
+        use crate::text_commands_upstream::UPSTREAM;
+
+        assert_eq!(
+            TEXT_BINDINGS.len(),
+            UPSTREAM.len(),
+            "the table and upstream disagree on how many text commands exist"
+        );
+
+        for (binding, (case, label, chords)) in TEXT_BINDINGS.iter().zip(UPSTREAM) {
+            assert_eq!(
+                binding.command, *label,
+                "{case}: upstream calls this command {label:?}, the table calls it {:?}",
+                binding.command
+            );
+            let ours: Vec<&str> = binding.defaults.to_vec();
+            let theirs: Vec<&str> = chords.to_vec();
+            assert_eq!(
+                ours, theirs,
+                "{case} ({}): the default chords differ from upstream",
+                binding.command
+            );
+        }
+    }
+
     /// The word commands move by *word*, not by character.
     ///
     /// A regression guard: the table once mapped *Move Word Forward* to the

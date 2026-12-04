@@ -6,6 +6,28 @@
 
 ---
 
+## [0.7.42] — 2026-12-04
+
+### 新增
+
+- **50 条文本命令与上游的一致性，从「审计过一次」变成「一直被测着」**。
+  `text_commands_upstream.rs` 存上游 `TextKeyBindingCommand` 的快照（50 条的命令名、
+  Swift case 名、默认键位），由 `tools/snapshot-text-commands.py` 从
+  `TextKeyBindingCommand.swift` 生成——`.refs/` 不在版本控制里，所以快照要进仓库。
+  `the_table_matches_upstream` 逐条比对 `TEXT_BINDINGS`，命令名或键位任何一处漂移都会
+  失败并报出是哪条命令。
+
+  写这条守卫时它立刻抓到一个差异：生成器按字母排序产出 `alt-ctrl-f`，而本项目的约定是
+  `ctrl-alt-f`（`keymap.rs` 里都是这个顺序）。GPUI 解析的是名字不是顺序，所以这不是
+  功能差异，但快照与表格拼写不一致会报出一个并不存在的差异——生成器改为按
+  `ctrl → alt → shift → cmd` 排序。
+
+### 核实
+
+- 反向验证：把 Transpose 的 `ctrl-t` 改成 `ctrl-u`，测试报
+  `transpose (Transpose): the default chords differ from upstream`，
+  `left: ["ctrl-u"] right: ["ctrl-t"]`。恢复后通过。
+
 ## [0.7.41] — 2026-12-04
 
 ### 修复

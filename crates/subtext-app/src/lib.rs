@@ -74,6 +74,7 @@ pub mod startup;
 pub mod substitutions;
 pub mod surround_sheet;
 pub mod text_commands;
+pub mod text_commands_upstream;
 pub mod toolbar;
 pub mod update;
 pub mod workspace;

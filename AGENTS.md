@@ -42,6 +42,11 @@ python3 tools/check-cfg-guards.py                     # cfg! 误用（见下）
 `terminate:`、`SettingsWindowController`）不在本仓库里，按形状识别后跳过；本项目的
 `snake_case` 函数名**不**豁免（早期版本豁免过，结果任何改名都能蒙混过去）。
 
+`text_commands.rs` 里那张 50 条文本命令表有 `the_table_matches_upstream` 守着：它对照
+`text_commands_upstream.rs`（由 `tools/snapshot-text-commands.py` 从上游
+`TextKeyBindingCommand.swift` 生成，因为 `.refs/` 不在版本控制里）。所以「50 条与上游
+零差异」是**测出来的**，不是记下来的。移动上游 pin 之后重跑生成器。
+
 `ui-tests` 默认关闭（会把 `gpui-fast-*` 拉进依赖图）。改动界面时**必须**跑这一条：
 它是唯一能抓住「按钮在那儿，但点了没反应」的检查。
 

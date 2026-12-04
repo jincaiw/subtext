@@ -272,7 +272,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | 脚本扩展名快捷键 | `ScriptDescriptor` 解析扩展名 | `Shortcut::parse`（`Clean.@s.sh` → ⌘S） | ✅ |
 | 语法同名子菜单优先派键 | `applyShortcuts()` | `scripts::bindings(items, scope)` | ✅ |
 | 接口语言（General 面板） | 系统语言（AppleLanguages） | `Language` 枚举 + General 面板单选（简体中文/English/**Magyar**） | ✅（0.7.8 新增匈牙利语，471 条对译自上游目录；上游跟随系统无此行） |
-| 文本编辑命令快捷键（Shortcuts 面板） | `TextKeyBindingCommand` + `TextKeyBindingMap` | `text_commands::TEXT_BINDINGS`/`TEXT_SHORTCUTS`（独立手写模块，`keymap.rs` 仍为生成物）+ `text_editing_shortcuts` 设置；面板 Text Editing 区按 5 类分组；契约同上游（覆盖/停用/同默认不存/夺取者胜）。**50 条全部实现**（0.7.13）；默认键位逐条照抄上游 `shortcuts`（多数方向键命令无默认键）。⌃A/⌃E 段落、⌘←/⌘→ 视觉行、⌃K/⌃Y kill/yank；⌘单击加/删插入点；行尾/段落尾删除各自走对应逻辑位置；滚动命令不动光标 |
+| 文本编辑命令快捷键（Shortcuts 面板） | `TextKeyBindingCommand` + `TextKeyBindingMap` | `text_commands::TEXT_BINDINGS`/`TEXT_SHORTCUTS`（独立手写模块，`keymap.rs` 仍为生成物）+ `text_editing_shortcuts` 设置；面板 Text Editing 区按 5 类分组；契约同上游（覆盖/停用/同默认不存/夺取者胜）。**50 条全部实现**，且由 `the_table_matches_upstream` 逐条对照上游快照（`text_commands_upstream::UPSTREAM`，由 `tools/snapshot-text-commands.py` 从 `TextKeyBindingCommand.swift` 生成）——命令名、顺序、默认键位都是**测出来的**，不是记下来的；默认键位逐条照抄上游 `shortcuts`（多数方向键命令无默认键）。⌃A/⌃E 段落、⌘←/⌘→ 视觉行、⌃K/⌃Y kill/yank；⌘单击加/删插入点；行尾/段落尾删除各自走对应逻辑位置；滚动命令不动光标 |
 | `%%%{CotEditorXInput=…}%%%` | `UnixScript.run()` | `Invocation::scan` | ✅ |
 | `%%%{CotEditorXOutput=…}%%%`（七种目标） | 同上 | `OutputType::range` + `apply_script_output` | ✅ |
 | AppleScript（`.applescript` / `.scpt` / `.scptd`） | `ScriptingFileType`，经 Apple event | macOS 交给 `osascript`；其他平台不进菜单 | 🔁 |
