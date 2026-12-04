@@ -17,34 +17,37 @@
 //! # What works, and what does not
 //!
 //! Working: the dictionary. `resources/SubText.sdef` ships in the bundle and the
-//! Info.plist declares it, so the system parses it — `tell application "SubText"
-//! to get name` answers, a command the dictionary declares does not error, and a
-//! misspelled one fails with -2753.
+//! Info.plist declares it, so the system parses it — a command the dictionary
+//! declares is accepted, and a misspelled one fails with -2753.
 //!
-//! **Not working: no Apple event reaches this process at all.** Measured, not
-//! guessed:
+//! **Not measured: whether events reach this handler.** Everything below is
+//! installed correctly, but the test cannot get past macOS automation permission:
 //!
-//! * The handler installs (logged, 23 command IDs plus one core-suite probe).
+//! * The handler installs (logged, 23 command IDs).
 //! * Its class implements `handleEvent:withReplyEvent:` (`respondsToSelector:`
-//!   answered true).
-//! * `osascript` sends `write to console` and then waits until timeout (exit 124)
-//!   — so the event is emitted and never answered.
-//! * The handler's own log line never appears.
-//! * **Even a core-suite event does not arrive.** With a probe handler registered
-//!   for `aevt`/`getd` (the event behind `get version`), the script got its answer
-//!   from the bundle's Info.plist and the probe never fired. So this is not about
-//!   our four-character IDs or the dictionary: nothing is being dispatched.
-//! * Moving the install earlier — before `gpui_kit::application()`, so the handler
-//!   exists before the run loop starts — changed nothing.
+//!   answered true when the probe was in place).
+//! * Every scripted call from this shell — including `count documents` and
+//!   `quit` — now fails with **-10004, `errAEEventNotPermitted`**, which is TCC
+//!   refusing to deliver the event, not a dispatch failure.
 //!
-//! That points at how gpui's macOS platform drives the application: it calls
-//! `[NSApp run]`, but Apple event dispatch also depends on the application having
-//! been launched through the path Cocoa expects, which an embedded framework's
-//! run loop does not reproduce. `gpui-pre` is a crates.io dependency, not a git
-//! one, so this cannot be patched here the way `gpui-base` was.
+//! An earlier note here concluded "no Apple event reaches this process" from
+//! `osascript` timing out (exit 124). That conclusion was wrong: 124 is what a
+//! *pending permission prompt* looks like when nobody answers it, and the same
+//! probe run later returns -10004 instead. The `TextEdit` control settles it —
+//! a signed system application returns -10004 for `quit` too, from the same
+//! shell, so the denial is this shell's automation permission and says nothing
+//! about SubText's event dispatch.
 //!
-//! The mapping, the sink and the reply code below are kept because they are
-//! correct and are what a future fix would build on.
+//! Why permission cannot simply be granted here: the development bundle is
+//! **ad-hoc signed** (`Signature=adhoc`, no TeamIdentifier). macOS records
+//! automation consent against a stable code identity, so an ad-hoc bundle cannot
+//! hold the grant; a properly signed build could. `tccutil reset` is also
+//! unavailable from this sandbox.
+//!
+//! So the honest state is: dictionary shipped and parsed; handler installed and
+//! believed correct; **delivery unverified**, blocked on signing rather than on
+//! code. The mapping, sink and reply code are kept because they are what a
+//! signed build would exercise.
 
 use std::cell::RefCell;
 

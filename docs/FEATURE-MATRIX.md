@@ -245,7 +245,7 @@
 | 显示控制台 | `show_console`（`console.rs`） | ✅ 独立窗口（360×200，与上游面板一致）显示脚本的
 标准错误：时间戳 + 脚本名 + 等宽正文，Clear 按钮清空。日志是 `Global`，关掉窗口再开还在（§22.11） |
 | 帮助 / 打开帮助锚点 | `cx.open_url` | ✅ 打开仓库的 `docs/` 目录页面。上游 `openHelpAnchor:` 按锚点翻帮助书，纯可执行文件没有帮助书（§22.13） |
-| AppleScript 字典 | `CotEditor.sdef` → `resources/SubText.sdef` | 已随 bundle 发布 | 🔁 字典**已就位且被系统解析**：`resources/SubText.sdef`（493 行 / 41 元素）随 bundle 发布，Info.plist 声明 `NSAppleScriptEnabled` + `OSAScriptingDefinition`。实测：`get name` 返回 `SubText`；字典里的命令不报错、拼错的报 `-2753`。**事件分发未打通，且不是我们的问题**：handler 安装成功（23 条）、`respondsToSelector:` 为 true，但连**标准套件**的事件都到不了——注册 `aevt`/`getd` 探针后发 `get version`，脚本从 Info.plist 拿到答案、探针一次没触发；把安装提前到 `application()` 之前也无效。说明 gpui 的 `[NSApp run]` 没有走 Cocoa 的 Apple event 分发路径，而 `gpui-pre` 是 crates.io 依赖，无法像 `gpui-base` 那样 fork 修补 |
+| AppleScript 字典 | `CotEditor.sdef` → `resources/SubText.sdef` | 已随 bundle 发布 | 🔁 字典**已就位且被系统解析**：`resources/SubText.sdef`（493 行 / 41 元素）随 bundle 发布，Info.plist 声明 `NSAppleScriptEnabled` + `OSAScriptingDefinition`；字典里的命令被接受、拼错的报 `-2753`。**事件投递未能实测**：本机对这个 bundle 的每次脚本调用都返回 `-10004`（`errAEEventNotPermitted`），是 TCC 拒绝投递而非分发失败。`TextEdit` 对照同样返回 `-10004`，说明这是本 shell 的自动化权限，与 SubText 无关。开发版是 **ad-hoc 签名**（无 TeamIdentifier），macOS 按稳定的代码标识记录自动化授权，ad-hoc bundle 拿不到该授权；正式签名的构建可以 |
 | 官网 | `cx.open_url` | ✅ 打开 <https://github.com/jincaiw/subtext> |
 | 报告问题 | `cx.open_url` | ✅ 打开 issues 页 |
 | 创建报告 | `create_bug_report` + `issuereport` | ✅ **新建一份 Markdown 文档**：模板 + 已填好的
@@ -280,8 +280,8 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | 目录变化自动重算菜单 | `NSFilePresenter` | 2 秒轮询（`SCRIPT_POLL`）+ `MenuSignature` | 🔁 |
 | Option 点击打开 / Option+Shift 显示 | `NSEvent.modifierFlags` | — | ⚠️ `gpui_pre::platform::app_menu::MenuItem::Action` 只有 `name`/`action`/`os_action`/`checked`/`disabled` 五个字段，**没有修饰键状态**；且 `gpui-pre` 是 crates.io 依赖（不是 git），无法像 gpui-base 那样在 fork 里补。点击恒为运行 |
 | 菜单项 tooltip | `"Option-click to open script in editor."` | — | ⚠️ 同一个 `MenuItem::Action` 没有 tooltip 字段，`gpui-pre` 又是 registry 依赖，改不了 |
-| 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | — | ⚠️ 上游派发 Apple event（`AEEventID(code: "edod")` / `"edsd"`），脚本还必须是带 `CotEditorHandlers` 的 app bundle（`ScriptDescriptor.swift:84`）。SubText 没有 Apple event 通道，与 AppleScript 字典同一缺口。普通脚本经 `osascript` 运行，不受影响3） |
-| `tell application "SubText"` | 自身 scripting dictionary | 已随 bundle 发布 | 🔁 **地址已通**：`tell application id "com.subtext.editor" to get name` 返回 `SubText`，`count documents` 成功，拼错的命令报 `-2753`——字典被解析、应用可寻址。缺的是 23 条命令的 Apple event 处理器（映射表与 sink 在 `apple_events`，注册待接） |
+| 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | — | ⚠️ 上游派发 Apple event（`AEEventID(code: "edod")` / `"edsd"`），脚本还必须是带 `CotEditorHandlers` 的 app bundle（`ScriptDescriptor.swift:84`）。SubText 没有这条通道；普通脚本经 `osascript` 运行不受影响 |
+| `tell application "SubText"` | 自身 scripting dictionary | 已随 bundle 发布 | 🔁 字典随 bundle 发布、系统能解析（拼错的命令报 `-2753`，字典里的不报）。**事件投递未能实测**：本机调用一律 `-10004`（TCC 拒绝），`TextEdit` 对照同样如此；开发版 ad-hoc 签名拿不到自动化授权，正式签名的构建可以 |
 
 ---
 
