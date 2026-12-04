@@ -278,7 +278,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | AppleScript（`.applescript` / `.scpt` / `.scptd`） | `ScriptingFileType`，经 Apple event | macOS 交给 `osascript`；其他平台不进菜单 | 🔁 |
 | shebang 脚本（`.sh` / `.py` 等） | 内核执行 | `Launch::File`；Windows 按扩展名给解释器 | 🔁 |
 | 目录变化自动重算菜单 | `NSFilePresenter` | 2 秒轮询（`SCRIPT_POLL`）+ `MenuSignature` | 🔁 |
-| Option 点击打开 / Option+Shift 显示 | `NSEvent.modifierFlags` | — | ⚠️ `gpui_pre::platform::app_menu::MenuItem::Action` 只有 `name`/`action`/`os_action`/`checked`/`disabled` 五个字段，**没有修饰键状态**；且 `gpui-pre` 是 crates.io 依赖（不是 git），无法像 gpui-base 那样在 fork 里补。点击恒为运行 |
+| Option 点击打开 / Option+Shift 显示 | `ScriptManager.launchScript` 读 `NSEvent.modifierFlags` | `subtext_core::scripts::Choosing` | 🔁 **已实现**：上游在动作触发时读修饰键（不是读菜单项字段），`ScriptManager.launchScript` 的 `switch NSEvent.modifierFlags` 只有两种非执行分支——`[.option]` 打开脚本、`[.option, .shift]` 在 Finder 中显示。这里从 `Window::modifiers()` 读同一份状态，`Choosing::of` 按上游的**精确集合**匹配：Option → 打开，Option+Shift → 显示，其余（含 Option+Command）→ 执行。3 条测试覆盖两个命中组合与七种不命中组合 |
 | 菜单项 tooltip | `"Option-click to open script in editor."` | — | ⚠️ 同一个 `MenuItem::Action` 没有 tooltip 字段，`gpui-pre` 又是 registry 依赖，改不了 |
 | 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | `subtext_core::scripts::{ScriptEvent, script_events}`、`apple_events::dispatch_event` | 🔁 **已实现**：`.scptd` bundle 的 `CotEditorHandlers` 能被解析（`script_events`，7 条测试），打开与保存后经 `NSUserAppleScriptTask` 把 `cEd1`/`edod`、`cEd1`/`edsd` 事件发给每个订阅的 bundle，文档路径作为直接对象；与上游 `ScriptManager.dispatch(event:)` 同一机制。脚本目录已在 `~/Library/Application Scripts/com.subtext.SubText/`——上游 CHANGELOG 记载这是沙箱要求（`NSUserAppleScriptTask` 只接受该目录下的 bundle），SubText 从一开始就在这个位置。**运行时未能实测**：当前沙箱不允许写该目录（`Operation not permitted`），所以只能编译验证；代码路径、依赖与上游一致 |
 | `tell application "SubText"` | 自身 scripting dictionary | 已随 bundle 发布 | 🔁 字典随 bundle 发布、系统能解析（拼错的命令报 `-2753`，字典里的不报）。**事件投递未能实测**：本机调用一律 `-10004`（TCC 拒绝），`TextEdit` 对照同样如此；开发版 ad-hoc 签名拿不到自动化授权，正式签名的构建可以 |
@@ -327,8 +327,8 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
 | ✅ 完整实现 | 158 | 86% |
-| 🔁 等价实现（委托或改写） | 22 | 12% |
-| ⚠️ 平台受限（菜单保留） | 4 | 2% |
+| 🔁 等价实现（委托或改写） | 23 | 13% |
+| ⚠️ 平台受限（菜单保留） | 3 | 2% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **184** | **100%** |
 

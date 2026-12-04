@@ -7362,6 +7362,33 @@ impl Workspace {
             return;
         };
 
+        // Upstream reads the modifier keys when the item is chosen, not from the
+        // menu item itself (`ScriptManager.launchScript`): Option opens the script
+        // in its editor, Option-Shift reveals it in the file manager, and neither
+        // runs it. `MenuItem` has no modifier field, so the same reading is done
+        // here, from the window's own modifier state.
+        let modifiers = window.modifiers();
+        match subtext_core::scripts::Choosing::of(
+            modifiers.alt,
+            modifiers.shift,
+            modifiers.platform,
+            modifiers.control,
+        ) {
+            subtext_core::scripts::Choosing::Open => {
+                cx.open_with_system(&script.path);
+                self.set_status(localization::tf("Opened {}", &[&script.name]), cx);
+                return;
+            }
+            subtext_core::scripts::Choosing::Reveal => {
+                if let Some(parent) = script.path.parent() {
+                    cx.reveal_path(parent);
+                    self.set_status(localization::tf("Revealed {}", &[&script.name]), cx);
+                }
+                return;
+            }
+            subtext_core::scripts::Choosing::Run => {}
+        }
+
         let invocation = match std::fs::read_to_string(&script.path) {
             Ok(source) => Invocation::scan(&source),
             Err(error) => {

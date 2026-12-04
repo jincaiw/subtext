@@ -238,6 +238,36 @@ pub fn scan(directory: &Path) -> Vec<Item> {
     files.iter().filter_map(|path| entry(path)).collect()
 }
 
+/// What choosing a script menu item should do.
+///
+/// Upstream decides this from the modifier keys held when the item is chosen
+/// (`ScriptManager.launchScript`), not from anything on the item: Option opens the
+/// script in its editor, Option-Shift reveals it, and anything else runs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choosing {
+    /// Run the script.
+    Run,
+    /// Open the script file in whatever edits it.
+    Open,
+    /// Show the script in the file manager.
+    Reveal,
+}
+
+impl Choosing {
+    /// The behaviour for the modifier state, in upstream's order.
+    ///
+    /// Upstream switches on the *exact* set — `[.option]` opens, `[.option,
+    /// .shift]` reveals, everything else runs — so a Command-click runs the
+    /// script rather than doing something unnamed.
+    pub fn of(option: bool, shift: bool, command: bool, control: bool) -> Self {
+        match (option, shift, command, control) {
+            (true, false, false, false) => Self::Open,
+            (true, true, false, false) => Self::Reveal,
+            _ => Self::Run,
+        }
+    }
+}
+
 /// The events a script bundle asks to be run for.
 ///
 /// Upstream's event scripts are `.scptd` bundles whose `Info.plist` carries a
@@ -562,6 +592,36 @@ fn bind(script: &Script, bound: &mut Vec<(PathBuf, String)>) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn option_opens_and_option_shift_reveals() {
+        // Upstream switches on the exact set, so these two are the only
+        // combinations that do not run the script.
+        assert_eq!(Choosing::of(true, false, false, false), Choosing::Open);
+        assert_eq!(Choosing::of(true, true, false, false), Choosing::Reveal);
+    }
+
+    #[test]
+    fn every_other_combination_runs_the_script() {
+        // Including Option with Command: upstream names only two sets, and a
+        // combination it does not name runs the script rather than doing
+        // something a user cannot predict.
+        for (option, shift, command, control) in [
+            (false, false, false, false),
+            (false, true, false, false),
+            (false, false, true, false),
+            (false, false, false, true),
+            (true, false, true, false),
+            (true, true, true, false),
+            (true, false, false, true),
+        ] {
+            assert_eq!(
+                Choosing::of(option, shift, command, control),
+                Choosing::Run,
+                "option={option} shift={shift} command={command} control={control}"
+            );
+        }
+    }
 
     #[test]
     fn a_bundle_that_names_both_events_subscribes_to_both() {

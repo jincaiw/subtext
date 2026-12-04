@@ -6,6 +6,41 @@
 
 ---
 
+## [0.7.53] — 2026-12-05
+
+### 新增
+
+- **Option 点击脚本 / Option+Shift 显示，已实现**。这一项一直记为「平台受限」，理由是
+  `MenuItem` 没有修饰键字段。**那个理由错了**——上游根本不读菜单项字段：
+
+  ```swift
+  @IBAction func launchScript(_ sender: NSMenuItem) {
+      switch NSEvent.modifierFlags {
+          case [.option]:         // open
+          case [.option, .shift]: // reveal
+          default:                // execute
+  ```
+
+  它在**动作触发时**读当前的修饰键状态。GPUI 的 `Window::modifiers()` 给的是同一份状态，
+  所以这里能补上，不需要 `MenuItem` 的任何改动。
+
+  `Choosing::of` 按上游的**精确集合**匹配：Option → 打开，Option+Shift → 显示，
+  其余（含 Option+Command）→ 执行。3 条测试覆盖两个命中组合与七种不命中组合。
+
+### 复核结论
+
+「平台受限」剩下 3 项，逐条重新实测过：
+
+| 项 | 复核方式 | 结论 |
+| --- | --- | --- |
+| 语法检查 | 重跑 `checkGrammarOfString:` 与 `checkString:types:`，3 句 × 4 语言 | **0/12 与 0/12**，两个 API 都不产出结果，是平台限制 |
+| 菜单项 tooltip | 读 `MenuItem::Action` 全部字段（`name`/`action`/`os_action`/`checked`/`disabled`） | 确实没有 tooltip，且无任何替代提示字段 |
+| 垂直排版 | GPUI 文本引擎只有横向 shaping | 不是应用层能补的 |
+
+Option-click 这一条从 ⚠️ 变成 🔁，是这轮复核唯一的收获——**它原先被误判为平台受限**。
+
+功能矩阵：158 完整 / 23 等价 / 3 平台受限，共 184 行。
+
 ## [0.7.52] — 2026-12-04
 
 ### 修复
