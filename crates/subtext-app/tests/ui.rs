@@ -6379,3 +6379,68 @@ fn scroll_commands_move_the_editor(cx: &mut TestAppContext) {
         "ScrollToBeginningOfDocument should return the offset to zero"
     );
 }
+
+/// A text command fired by its real chord reaches the document.
+///
+/// This is the highest layer yet: the previous tests dispatched the action
+/// directly, which proves registration but not that the *keys* are bound. Here a
+/// real `ctrl-t` goes through the installed keymap, the action, the registration
+/// and dispatch, and the document changes — the whole path a user's fingers take.
+#[gpui_kit::test]
+fn pressing_the_transpose_chord_transposes_the_line(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "chord-transpose", "abc");
+    install_menu_handlers(cx, window, &workspace);
+
+    // The editor must hold focus for a keystroke to reach it.
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("the opening document should have an editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("focus the editor");
+
+    cx.simulate_keystrokes(window, "ctrl-t");
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("acb"),
+        "ctrl-t should run Transpose at the end of \"abc\", the way the Shortcuts \
+         pane says it will"
+    );
+}
+
+/// The paragraph chords (ctrl-a / ctrl-e) move the caret through the real keymap.
+///
+/// The Transpose test covers a chord this crate defines the action for; these
+/// two are `gpui-base` actions with a chord the 50-command table supplies. Together
+/// they check that the *table's* defaults are installed and reach both action
+/// families.
+#[gpui_kit::test]
+fn the_paragraph_chords_move_the_caret(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "chord-paragraph", "hello world");
+    install_menu_handlers(cx, window, &workspace);
+
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    let caret = |cx: &mut TestAppContext| cx.update(|cx| editor.read(cx).selected_range().start);
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(5..5, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("focus");
+
+    cx.simulate_keystrokes(window, "ctrl-e");
+    assert_eq!(caret(cx), 11, "ctrl-e should move to the end of the line");
+
+    cx.simulate_keystrokes(window, "ctrl-a");
+    assert_eq!(caret(cx), 0, "ctrl-a should move to the start of the line");
+}

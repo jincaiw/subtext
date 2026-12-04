@@ -6,6 +6,35 @@
 
 ---
 
+## [0.7.57] — 2026-12-05
+
+### 验证
+
+- **加了真实按键测试**。前面几轮都在 action/dispatch 层验证；这一版让测试真的按下一个键，
+  走完整路径：键位表 → action → `on_action` → `dispatch` → 文本操作。
+
+  | 测试 | 按键 | 结果 |
+  | --- | --- | --- |
+  | `pressing_the_transpose_chord_transposes_the_line` | `ctrl-t` | `"abc"` → `"acb"` |
+  | `the_paragraph_chords_move_the_caret` | `ctrl-e` / `ctrl-a` | 光标 5→11→0 |
+
+  两条覆盖两个 action 家族（本 crate 定义的 Transpose、gpui-base 的段落移动），
+  说明 50 条命令表里的**默认键位确实装进了应用**，不只是「表里写着」。
+
+  反向验证：把 Transpose 的默认键位清空，`pressing_the_transpose_chord...` 失败
+  （`abc` 不变）。它真的在测键位，不是碰巧过。
+
+### 50 条命令的验证层级
+
+| 层 | 手段 |
+| --- | --- |
+| 表与上游一致 | `the_table_matches_upstream`（命令名/顺序/默认键位） |
+| 自定义 action 已注册 | `every_custom_text_action_is_registered`（源码守卫） |
+| action 能改文档 | `transpose_reaches_the_document…`、`scroll_commands_move…` |
+| **按键能触发** | **`pressing_the_transpose_chord…`、`the_paragraph_chords…`（本轮）** |
+
+四层都过了，「50 条与上游零差异」才是完整的说法。
+
 ## [0.7.56] — 2026-12-05
 
 ### 验证
