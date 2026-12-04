@@ -62,6 +62,13 @@ crate root`）。加平台专属模块时，声明和**每一处引用**都要�
 `ui-tests` 默认关闭（会把 `gpui-fast-*` 拉进依赖图）。改动界面时**必须**跑这一条：
 它是唯一能抓住「按钮在那儿，但点了没反应」的检查。
 
+**测「点了有反应」要用 `cx.dispatch_action(window, Action)`，不要用 `workspace.dispatch("Name")`。**
+后者直接调 dispatch，跳过了 `bridge.rs` 的 `on_action` 注册层——而 0.7.54 的 bug 正在那一层。
+`text_scroll_commands_move_view_without_moving_caret` 一直用 `workspace.dispatch`，所以
+7 条命令的注册缺失时它仍然全绿；反向验证过：删掉 `ScrollLineDown` 的注册，它照样通过，
+而 `scroll_commands_move_the_editor`（走 `dispatch_action`）会挂。两层都要测：dispatch
+测逻辑，dispatch_action 测接线。
+
 工具链钉在 `rust-toolchain.toml`（1.99.1 + rustfmt/clippy），不要改 `channel`——
 gpui-kit 0.11.0 绑定的 `gpui-pre 0.3.14` 以 1.99.1 验证过。
 

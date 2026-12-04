@@ -6,6 +6,39 @@
 
 ---
 
+## [0.7.56] — 2026-12-05
+
+### 验证
+
+- **发现旧测试测不到接线**。0.7.54 修了 7 条命令的 action 注册，但
+  `text_scroll_commands_move_view_without_moving_caret` 一直用
+  `workspace.dispatch("ScrollLineUp")` **直接调 dispatch**，跳过了 `bridge.rs` 的
+  `on_action` 注册层——而 bug 正在那一层。所以 7 条命令的注册缺失时，这个测试全绿。
+
+  反向验证：删掉 `ScrollLineDown` 的注册，
+  - 旧测试 `text_scroll_commands_move_view_without_moving_caret` → **通过**
+  - 新测试 `scroll_commands_move_the_editor`（走 `cx.dispatch_action`）→ **失败**
+    （`offset -0 → -0`）
+
+  这说明两件事：(1) 旧测试是盲的；(2) 一层测试不能替代另一层。
+
+- 新增 `scroll_commands_move_the_editor`：200 行文档，派发 `ScrollLineDown` 断言
+  offset 变负、`ScrollToEndOfDocument` 不回升、`ScrollToBeginningOfDocument` 回零。
+  6 条滚动命令走的是 `scroll_editor`，Transpose 测试碰不到这条路径。
+
+### 顺带复核
+
+- 全部 167 个菜单动作都映射到 dispatch 分支（有 `|` 多名字形式的，正则要认）。
+- 菜单链路本来就有守卫：`every_menu_action_is_bound_to_a_name` +
+  `every_bound_name_is_answered` + `only_documented_gaps_are_answered_with_a_notice`，
+  所以菜单没有这类缺口——缺口只在**快捷键**这条不走菜单的路径上。
+- 185 个 action 全部被引用，无死代码。
+
+### AGENTS
+
+写进测试约定：测「点了有反应」要 `cx.dispatch_action(window, Action)`，不要
+`workspace.dispatch("Name")`。两层都要测——dispatch 测逻辑，dispatch_action 测接线。
+
 ## [0.7.55] — 2026-12-05
 
 ### 验证

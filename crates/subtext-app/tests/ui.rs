@@ -6329,3 +6329,53 @@ fn a_bound_gpui_movement_action_moves_the_caret(cx: &mut TestAppContext) {
         "MoveLeft from the end of \"abc\" should leave the caret at 2"
     );
 }
+
+/// The scroll text commands move the editor's scroll offset.
+///
+/// These are the other custom actions the 50-command table binds and the ones
+/// 0.7.54 had to register: `ScrollLineDown`, `ScrollToEndOfDocument` and the
+/// rest go through `scroll_editor`, a path the Transpose test does not touch.
+/// A long document is needed for there to be anything to scroll.
+#[gpui_kit::test]
+fn scroll_commands_move_the_editor(cx: &mut TestAppContext) {
+    use subtext_app::actions;
+
+    let body: String = (0..200).map(|n| format!("line {n}\n")).collect();
+    let (window, workspace) = open_workspace_with_document(cx, "scroll", &body);
+    install_menu_handlers(cx, window, &workspace);
+
+    let offset = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            workspace
+                .read(cx)
+                .active_editor()
+                .map(|editor| editor.read(cx).scroll_y_f64())
+        })
+        .unwrap_or(0.0)
+    };
+
+    let start = offset(cx);
+    cx.dispatch_action(window, actions::text::ScrollLineDown);
+    cx.run_until_parked();
+    let after_line = offset(cx);
+    assert!(
+        after_line < start,
+        "ScrollLineDown should move the offset down (more negative), {start} → {after_line}"
+    );
+
+    cx.dispatch_action(window, actions::text::ScrollToEndOfDocument);
+    cx.run_until_parked();
+    let at_end = offset(cx);
+    assert!(
+        at_end <= after_line,
+        "ScrollToEndOfDocument should not move back up: {after_line} → {at_end}"
+    );
+
+    cx.dispatch_action(window, actions::text::ScrollToBeginningOfDocument);
+    cx.run_until_parked();
+    assert_eq!(
+        offset(cx),
+        0.0,
+        "ScrollToBeginningOfDocument should return the offset to zero"
+    );
+}
