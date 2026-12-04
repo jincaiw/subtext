@@ -7301,23 +7301,48 @@ impl Workspace {
         event: subtext_core::scripts::ScriptEvent,
         cx: &mut Context<Self>,
     ) {
-        let subscribed: Vec<String> = self
+        // Upstream reaches these with an Apple event sent to the script bundle
+        // (`NSUserAppleScriptTask`), which is what `apple_events::dispatch_event`
+        // does. The list is built here because it needs the menu's scan; the run
+        // itself happens on a background thread, since a script is a program and
+        // the window must not wait for it.
+        let subscribers: Vec<(String, PathBuf)> = self
             .scripts
             .iter()
             .flat_map(subtext_core::scripts::Item::scripts)
             .filter(|script| subtext_core::scripts::script_events(&script.path).contains(&event))
-            .map(|script| script.name.clone())
+            .map(|script| (script.name.clone(), script.path.clone()))
             .collect();
-        if subscribed.is_empty() {
+        if subscribers.is_empty() {
             return;
         }
-        self.notice(
-            localization::tf(
-                "The event script {0} was not run: this build cannot send the event it waits for",
-                &[&subscribed.join(", ")],
-            ),
-            cx,
-        );
+        let document = self
+            .documents
+            .get(self.active)
+            .and_then(|document| document.document.path())
+            .map(Path::to_path_buf);
+
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let outcome = executor
+                .spawn(async move {
+                    crate::apple_events::dispatch_event(event, &subscribers, document.as_deref())
+                })
+                .await;
+            // A script that failed is named: an event script runs with nobody
+            // watching it, so a silent failure would be invisible.
+            if outcome.is_empty() {
+                return;
+            }
+            this.update(cx, |workspace, cx| {
+                workspace.set_status(
+                    localization::tf("Ran the {0} event script", &[&outcome.join(", ")]),
+                    cx,
+                );
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub fn run_script(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {

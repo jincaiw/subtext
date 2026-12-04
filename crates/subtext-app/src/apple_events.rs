@@ -164,6 +164,35 @@ pub fn is_installed() -> bool {
     false
 }
 
+/// Run the event scripts subscribed to `event`, one Apple event per bundle.
+///
+/// This is the path upstream takes (`ScriptManager.dispatch(event:)`): the event
+/// is built once and handed to every script that named it in its
+/// `CotEditorHandlers`, through `NSUserAppleScriptTask`. Unlike scripting the
+/// application from outside, this needs no automation permission — the sender and
+/// the target bundle are the same process's own task.
+///
+/// Returns the names of the scripts the event was handed to. An empty list means
+/// nothing was subscribed, which is not an error.
+#[cfg(target_os = "macos")]
+pub fn dispatch_event(
+    event: subtext_core::scripts::ScriptEvent,
+    scripts: &[(String, std::path::PathBuf)],
+    document: Option<&std::path::Path>,
+) -> Vec<String> {
+    platform::dispatch_event(event, scripts, document)
+}
+
+/// Run the event scripts subscribed to `event`. Nothing runs off macOS.
+#[cfg(not(target_os = "macos"))]
+pub fn dispatch_event(
+    _event: subtext_core::scripts::ScriptEvent,
+    _scripts: &[(String, std::path::PathBuf)],
+    _document: Option<&std::path::Path>,
+) -> Vec<String> {
+    Vec::new()
+}
+
 #[cfg(target_os = "macos")]
 mod platform {
     //! The Objective-C half: one handler on the shared event manager.
@@ -177,8 +206,8 @@ mod platform {
 
     use objc2::rc::Retained;
     use objc2::runtime::NSObject;
-    use objc2::{MainThreadOnly, define_class, msg_send, sel};
-    use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager};
+    use objc2::{AllocAnyThread, MainThreadOnly, define_class, msg_send, sel};
+    use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSUserAppleScriptTask};
 
     use super::{deliver, request_for};
 
@@ -325,6 +354,94 @@ mod platform {
     /// Whether a handler is installed.
     pub fn is_installed() -> bool {
         INSTALLED.with(Cell::get)
+    }
+
+    /// Hand `event` to each script bundle, and return the ones it was given to.
+    ///
+    /// `NSUserAppleScriptTask` runs the bundle's handler on its own queue and
+    /// answers through a block. The block is waited on here because the caller is
+    /// already on a background thread and the alternative — returning before the
+    /// script has run — would make "the script ran" unobservable.
+    pub fn dispatch_event(
+        event: subtext_core::scripts::ScriptEvent,
+        scripts: &[(String, std::path::PathBuf)],
+        document: Option<&std::path::Path>,
+    ) -> Vec<String> {
+        let mut ran = Vec::new();
+        for (name, path) in scripts {
+            match run_one(event, path, document) {
+                Ok(()) => ran.push(name.clone()),
+                Err(error) => log::warn!("scripting: the event script {name} failed: {error}"),
+            }
+        }
+        ran
+    }
+
+    /// Build the Apple event for `event` and run it against one bundle.
+    fn run_one(
+        event: subtext_core::scripts::ScriptEvent,
+        path: &std::path::Path,
+        document: Option<&std::path::Path>,
+    ) -> Result<(), String> {
+        let url = objc2_foundation::NSURL::fileURLWithPath(&objc2_foundation::NSString::from_str(
+            &path.to_string_lossy(),
+        ));
+        let task = NSUserAppleScriptTask::initWithURL_error(NSUserAppleScriptTask::alloc(), &url)
+            .map_err(|error| error.localizedDescription().to_string())?;
+
+        let apple_event = build_event(event, document)?;
+        let (sender, receiver) = std::sync::mpsc::channel::<Option<String>>();
+        let handler = block2::RcBlock::new(
+            move |_result: *mut objc2_foundation::NSAppleEventDescriptor,
+                  error: *mut objc2_foundation::NSError| {
+                let message = if error.is_null() {
+                    None
+                } else {
+                    Some(unsafe { (*error).localizedDescription().to_string() })
+                };
+                let _ = sender.send(message);
+            },
+        );
+        unsafe {
+            task.executeWithAppleEvent_completionHandler(
+                Some(&apple_event),
+                block2::RcBlock::as_ptr(&handler),
+            );
+        }
+        match receiver.recv_timeout(std::time::Duration::from_secs(30)) {
+            Ok(None) => Ok(()),
+            Ok(Some(message)) => Err(message),
+            Err(_) => Err("the script did not answer within 30 seconds".to_string()),
+        }
+    }
+
+    /// The `cEd1`/`edod` or `cEd1`/`edsd` event upstream sends, with the document
+    /// as its direct object.
+    fn build_event(
+        event: subtext_core::scripts::ScriptEvent,
+        document: Option<&std::path::Path>,
+    ) -> Result<Retained<NSAppleEventDescriptor>, String> {
+        let id: [u8; 4] = match event {
+            subtext_core::scripts::ScriptEvent::DocumentOpened => *b"edod",
+            subtext_core::scripts::ScriptEvent::DocumentSaved => *b"edsd",
+        };
+        let descriptor =
+            NSAppleEventDescriptor::initWithEventClass_eventID_targetDescriptor_returnID_transactionID(
+                NSAppleEventDescriptor::alloc(),
+                u32::from_be_bytes(super::EVENT_CLASS),
+                u32::from_be_bytes(id),
+                None,
+                0,
+                0,
+            );
+        if let Some(document) = document {
+            let text = objc2_foundation::NSString::from_str(&document.to_string_lossy());
+            descriptor.setParamDescriptor_forKeyword(
+                &NSAppleEventDescriptor::descriptorWithString(&text),
+                u32::from_be_bytes(*b"----"),
+            );
+        }
+        Ok(descriptor)
     }
 }
 

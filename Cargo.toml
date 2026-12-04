@@ -9,7 +9,7 @@ members = [
 default-members = ["crates/subtext-app"]
 
 [workspace.package]
-version = "0.7.50"
+version = "0.7.51"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/jincaiw/subtext"
@@ -47,6 +47,10 @@ objc2-app-kit = { version = "0.3", features = ["NSSpellChecker", "NSSharingServi
 # implementation, so a common-table entry would put it in the Linux and Windows
 # builds with nothing to link against.
 objc2-core-services = { version = "0.3", features = ["AE"] }
+# `NSUserAppleScriptTask` hands an Apple event to a script bundle and reports the
+# result through a block. `objc2-foundation` takes the same version, so this is
+# the one already in the graph rather than a second copy.
+block2 = "0.6"
 # The desktop half of the same family: Zed's reqwest-backed `HttpClient`.
 # `gpui_kit::application()` leaves a desktop app with `NullHttpClient`, which
 # fails every request, so the application has to install this one itself. The

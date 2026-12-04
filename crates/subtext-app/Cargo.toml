@@ -45,7 +45,10 @@ objc2.workspace = true
 # `objc2-core-services` is a feature of objc2-foundation here, not only a crate:
 # the Apple event descriptor methods that report an event's class and ID take
 # `AEEventClass`/`AEEventID`, and those are Core Services types.
-objc2-foundation = { workspace = true, features = ["objc2-core-services"] }
+objc2-foundation = { workspace = true, features = ["objc2-core-services", "NSUserScriptTask"] }
+# Sending an Apple event to a script bundle is asynchronous and answers through a
+# block, so the block type is named here.
+block2.workspace = true
 objc2-core-services.workspace = true
 objc2-app-kit.workspace = true
 

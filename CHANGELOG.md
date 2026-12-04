@@ -6,6 +6,36 @@
 
 ---
 
+## [0.7.51] — 2026-12-04
+
+### 新增
+
+- **事件脚本真正能跑了**。0.7.50 只做到「读出订阅」，这一版把执行补上：打开与保存文档后，
+  经 `NSUserAppleScriptTask` 把 `cEd1`/`edod`、`cEd1`/`edsd` 事件发给每个订阅的
+  `.scptd` bundle，文档路径作为直接对象——与上游 `ScriptManager.dispatch(event:)` 同一机制。
+
+  关键点是**这条路径不需要 TCC 自动化授权**：发件人和收件人是同一个进程自己的 task，
+  不是跨应用自动化。所以上一版卡住的那道门在这里不存在。
+
+  依赖：`objc2-foundation` 加 `NSUserScriptTask` feature，`block2` 加入（`objc2-foundation`
+  用的是同一版本，不是第二份）。
+
+- 脚本目录本来就在 `~/Library/Application Scripts/com.subtext.SubText/`，而这正是
+  `NSUserAppleScriptTask` 唯一接受的目录。上游 CHANGELOG 记着这次搬迁的缘由
+  （"due to the Sandbox requirement"），SubText 从一开始就在对的位置。
+
+### 未能实测
+
+当前沙箱不允许写 `Application Scripts`（`Operation not permitted`），所以运行时验证做不了：
+`NSUserAppleScriptTask` 只接受该目录下的 bundle，别处的 bundle 会被拒绝（实测报
+"you don't have permission to view it"）。代码路径、依赖与上游一致，编译与 clippy 干净，
+但**「脚本确实被执行了」这一步没有实测证据**。
+
+### 顺带修正
+
+功能矩阵的汇总数字过时了：写着 157/20/4（共 181 行），逐行数是 158/22/4（共 184 行）。
+已按逐行统计改正。这类数字没人核对就会一直错下去，所以这次是数出来的，不是抄的。
+
 ## [0.7.50] — 2026-12-04
 
 ### 新增

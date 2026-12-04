@@ -280,7 +280,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | 目录变化自动重算菜单 | `NSFilePresenter` | 2 秒轮询（`SCRIPT_POLL`）+ `MenuSignature` | 🔁 |
 | Option 点击打开 / Option+Shift 显示 | `NSEvent.modifierFlags` | — | ⚠️ `gpui_pre::platform::app_menu::MenuItem::Action` 只有 `name`/`action`/`os_action`/`checked`/`disabled` 五个字段，**没有修饰键状态**；且 `gpui-pre` 是 crates.io 依赖（不是 git），无法像 gpui-base 那样在 fork 里补。点击恒为运行 |
 | 菜单项 tooltip | `"Option-click to open script in editor."` | — | ⚠️ 同一个 `MenuItem::Action` 没有 tooltip 字段，`gpui-pre` 又是 registry 依赖，改不了 |
-| 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | `subtext_core::scripts::{ScriptEvent, script_events}` | ⚠️ **订阅能被读出，但脚本不会运行**。`.scptd` bundle 的 `Info.plist` 里 `CotEditorHandlers` 数组已能解析（`script_events`，7 条测试：两个事件往返、未知名字跳过、无 key、空数组、磁盘上的 bundle），`document opened` / `document saved` 已在打开与保存后派发；派发时如实报告「事件脚本 X 没有运行：此版本无法发送它等待的事件」。**不能运行的原因**：上游用 `NSUserAppleScriptTask.execute(withAppleEvent:)` 把 Apple event 发给脚本 bundle，处理器名（`on document opened`）只能由事件触发——`osascript` 只调 `on run`，实测无法调用具名处理器。要真正运行需要 `NSUserScriptTask`（objc2 有绑定，feature 可启用），属于下一步 |
+| 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | `subtext_core::scripts::{ScriptEvent, script_events}`、`apple_events::dispatch_event` | 🔁 **已实现**：`.scptd` bundle 的 `CotEditorHandlers` 能被解析（`script_events`，7 条测试），打开与保存后经 `NSUserAppleScriptTask` 把 `cEd1`/`edod`、`cEd1`/`edsd` 事件发给每个订阅的 bundle，文档路径作为直接对象；与上游 `ScriptManager.dispatch(event:)` 同一机制。脚本目录已在 `~/Library/Application Scripts/com.subtext.SubText/`——上游 CHANGELOG 记载这是沙箱要求（`NSUserAppleScriptTask` 只接受该目录下的 bundle），SubText 从一开始就在这个位置。**运行时未能实测**：当前沙箱不允许写该目录（`Operation not permitted`），所以只能编译验证；代码路径、依赖与上游一致 |
 | `tell application "SubText"` | 自身 scripting dictionary | 已随 bundle 发布 | 🔁 字典随 bundle 发布、系统能解析（拼错的命令报 `-2753`，字典里的不报）。**事件投递未能实测**：本机调用一律 `-10004`（TCC 拒绝），`TextEdit` 对照同样如此；开发版 ad-hoc 签名拿不到自动化授权，正式签名的构建可以 |
 
 ---
@@ -326,11 +326,11 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
-| ✅ 完整实现 | 157 | 86% |
-| 🔁 等价实现（委托或改写） | 20 | 10% |
+| ✅ 完整实现 | 158 | 86% |
+| 🔁 等价实现（委托或改写） | 22 | 12% |
 | ⚠️ 平台受限（菜单保留） | 4 | 2% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
-| **合计** | **181** | **100%** |
+| **合计** | **184** | **100%** |
 
 数量按本表的行数计（`python3 -c` 数最后一段以状态图标开头的表格行即可复现）。⏳ 归零：
 每个缺口要么已经实现，要么确认是 GPUI 不提供的能力并改记为 ⚠️；两种情况下菜单项都保留。
