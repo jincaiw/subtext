@@ -6684,3 +6684,65 @@ fn the_shortcut_dialog_opens_for_a_text_command(cx: &mut TestAppContext) {
     })
     .expect("see the dialog");
 }
+
+/// Page-movement commands, reached through a chord this crate assigns.
+///
+/// The upstream defaults `ctrl-v` / `ctrl-shift-v` are also GPUI's own bindings
+/// for these actions, so pressing them cannot tell whether *our* table installed
+/// anything. Assigning an unusual chord instead makes the test prove the table's
+/// binding path, not the framework's default.
+#[gpui_kit::test]
+fn the_page_commands_follow_an_assigned_chord(cx: &mut TestAppContext) {
+    let body: String = (0..300).map(|n| format!("line {n}\n")).collect();
+    let (window, workspace) = open_workspace_with_document(cx, "chord-page", &body);
+    install_menu_handlers(cx, window, &workspace);
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace
+                .settings
+                .text_editing_shortcuts
+                .insert("Move Page Down".to_string(), "ctrl-alt-pgdn".to_string());
+            workspace.settings.text_editing_shortcuts.insert(
+                "Move Page Down Extending Selection".to_string(),
+                "ctrl-alt-shift-pgdn".to_string(),
+            );
+            workspace.rebuild_menus(cx);
+        });
+    });
+
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    let focus_at = |cx: &mut TestAppContext, at: usize| {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(at..at, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("focus");
+    };
+    let selection = |cx: &mut TestAppContext| {
+        let r = cx.update(|cx| editor.read(cx).selected_range());
+        (r.start, r.end)
+    };
+
+    focus_at(cx, 0);
+    cx.simulate_keystrokes(window, "ctrl-alt-pgdn");
+    let (start, end) = selection(cx);
+    assert!(
+        end > 6,
+        "the assigned chord should page the caret down past one line, got {end}"
+    );
+    assert_eq!(start, end, "a plain page move should leave no selection");
+
+    focus_at(cx, 0);
+    cx.simulate_keystrokes(window, "ctrl-alt-shift-pgdn");
+    let (start, end) = selection(cx);
+    assert!(
+        end > 6,
+        "the assigned chord should extend the selection past one line, got {end}"
+    );
+    assert_eq!(start, 0, "the anchor should stay where the caret started");
+}
