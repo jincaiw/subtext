@@ -93,7 +93,7 @@
 | 建议面板 | ✅ *Show Guess Panel* 取光标处单词，向系统词典要候选，在状态栏列出并把最佳候选写回（面板预选的那一行）；无单词/无候选时说明原因 |
 | 显示拼写检查 / 立即检查 | ✅ *Check Spelling* 走系统词典（macOS `NSSpellChecker`），有选区查选区、否则查全文，结果用红色波浪下划线画在语法颜色之上；Windows/Linux 无系统词典，状态栏说明 |
 | 连续拼写检查 | ✅ *Check spelling while typing* 开关，编辑后重新检查；关掉时清除下划线（与 AppKit 一致） |
-| 语法检查 | ⚠️ 实测这台 macOS 的语法检查**不产出结果**：`checkGrammarOfString:` 对 5 个明显语法错误的句子 × 4 种语言（en/en_US/de/fr）全部返回 `NSNotFound`（0/20），`checkString:` 带 `NSTextCheckingTypeGrammar` 也返回 0 条。SDK 注释还要求客户端自己把 `details` 里的某一条呈现出来并调 `updateSpellingPanelWithGrammarString:detail:`，即需要一个语法面板。上游也只是把开关交给 `NSTextView.isGrammarCheckingEnabled`。命令保留并说明 |
+| 语法检查 | ⚠️ 双重限制，都已实测。(1) **系统 API 在这台机器上不产出结果**：`checkGrammarOfString:` 对 5 个明显语法错误的句子 × 4 种语言（en/en_US/de/fr）全部返回 `NSNotFound`（0/20，重测为 3 句 × 4 语言 = 0/12），`checkString:` 带 `NSTextCheckingTypeGrammar` 也返回 0 条。(2) **文本引擎没有语法面板**：SDK 要求客户端自己把 `details` 某一条呈现出来并调 `updateSpellingPanelWithGrammarString:detail:`；对照 gpui-base 源码，它唯一的 "grammar" 是**代码语言的 grammar**（语法高亮），没有自然语言语法检查 API，也没有语法面板——拼写检查能靠 `NSSpellChecker` + 自绘波浪线补上，语法检查没有等价路径。上游也只是把开关交给 `NSTextView.isGrammarCheckingEnabled`。命令保留并说明 |
 | 自动拼写纠正 | ✅ 上游设 `NSTextView.isAutomaticSpellingCorrectionEnabled` 交给 AppKit；GPUI 的 `autocorrect` 只是构造期提示，不改变文本，所以这里从变更通知自己实现：`word_just_finished` 判定「词刚结束」（必须打了边界符），系统词典判拼错后替换为首个候选。正在输入中的词不纠正 |
 | 智能引号 / 破折号 / 双空格句号 | ✅ gpui-base 输入层实现：只在交互键入时转换，粘贴、IME 与程序化写入保持原样；引号按上下文配成弯引号对，破折号按 AppKit 规则区分 em/en dash |
 | 智能插入删除 | ✅ gpui-base 输入层实现：按词粒度复制带智能粘贴标记，粘贴按需补一个空格；删除整词选区时一并删除相邻一个空格 |

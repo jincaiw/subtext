@@ -6,6 +6,27 @@
 
 ---
 
+## [0.7.63] — 2026-12-05
+
+### 文档
+
+- **加强「语法检查」这一项的证据**。原笔记只说「这台机器的系统 API 返回 0/12」，读起来像
+  可能是环境没配好。这一轮补上第二重、更根本的限制：对照 gpui-base 源码，它唯一的
+  "grammar" 是**代码语言的 grammar**（语法高亮），没有自然语言语法检查 API，也没有语法面板。
+
+  拼写检查能靠 `NSSpellChecker` + 自绘波浪线在应用层补上（见 `spelling.rs`）；语法检查没有
+  等价路径——SDK 要求客户端把 `details` 某一条呈现出来并调
+  `updateSpellingPanelWithGrammarString:detail:`，而文本引擎没有那个面板。
+
+  两重限制叠加：API 在这台机器上不产出结果，即便产出了也没有地方呈现。这一项是真限制，
+  不是没做。
+
+### 顺带复核
+
+- 50 条文本命令的 dispatch 里没有一条走 notice-only——只有 3 个菜单命令
+  （`ToggleGrammarChecking`、`MakeLayoutOrientationVertical`、`OpenAppleScriptDictionary`）
+  是已知的说明式响应，且都在 `menu_contract` 守着。
+
 ## [0.7.62] — 2026-12-05
 
 ### 验证与更正
