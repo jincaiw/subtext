@@ -6,6 +6,50 @@
 
 ---
 
+## [0.7.69] — 2026-12-05
+
+### 修正上一轮的错误记录：抗锯齿不是「无字段」
+
+0.7.65 我把「字体抗锯齿」记成「`shouldAntialias` 无字段」。**错了**：
+
+| 我上轮写的 | 实际 |
+| --- | --- |
+| 「无字段」 | `standard_antialias` / `monospaced_antialias` 都在 `AppearanceOptions` 里 |
+| — | Appearance 面板有两个开关 |
+| — | 菜单有 *Format ▸ Font ▸ Antialias*，绑 `actions::format::ToggleAntialias` |
+| — | `toggle_antialias` 有实现：翻转标志、存盘、状态栏回「Antialiasing on/off」 |
+
+真正的问题更窄也更具体：**开关存了但不改变渲染**。
+
+`font_spec()` 返回 `(family, size, ligature)` —— ligature 在里面，所以 `toggle_ligatures` 能生效；
+antialias 不在，`toggle_antialias` 翻转后没有任何东西读它去影响绘制。对照 `gpui-pre` 源码，
+没有 antialias / font-smoothing 配置项（grep 无命中）。要修得先在 gpui-pre 里加 API。
+
+矩阵那一行已改成准确描述：「设置项与菜单命令都在，但开关不改变渲染」。
+
+### 顺带：把所有 toggle 的「是否施加」核了一遍
+
+| toggle | 是否施加到渲染/逻辑 | 途径 |
+| --- | --- | --- |
+| `toggle_editable` | ✅ | 文档状态 |
+| `toggle_substitution` | ✅ | 推入编辑器 |
+| `toggle_split_orientation` | ✅ | 布局 |
+| `toggle_auto_expand_tabs` | ✅ | `refresh_active_tab_size` |
+| `toggle_continuous_spell_checking` | ✅ | `check_spelling` |
+| `toggle_ligatures` | ✅ | `font_spec()` 的返回值 |
+| `toggle_antialias` | ❌ | 无消费方 |
+| `toggle_settings` | n/a | 打开设置窗口，不是开关 |
+
+只有 antialias 一项不生效。
+
+### 教训
+
+上一轮的「无字段」结论来自按 `@AppStorage` 键名做 snake_case 转换后查字段——`shouldAntialias`
+转成 `should_antialias`，而实际字段叫 `standard_antialias`。**名字对不上就报了「缺失」**，
+和 0.7.65 那轮「按标签逐字比对大量误报」是同一个错误的第二次。
+
+这次靠逐个读 `toggle_*` 函数才发现。说明**按名字匹配只能用来找线索，结论必须靠读代码**。
+
 ## [0.7.68] — 2026-12-05
 
 ### 设置面板对账（第二轮）：5 个维度，无缺口
