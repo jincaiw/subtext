@@ -6,6 +6,31 @@
 
 ---
 
+## [0.7.64] — 2026-12-05
+
+### 修复
+
+- **`Open AppleScript Dictionary` 命令在说假话**。它一直回「This build ships no AppleScript
+  dictionary」——但字典从 0.7.44 起就随 bundle 发布、系统能解析。功能矩阵说「已就位」，
+  命令说「没有」，两处自相矛盾。
+
+  上游的做法（`AppDelegate.openAppleScriptDictionary`）是用 Script Editor 打开应用 bundle，
+  让 Script Editor 显示它的 sdef。这里直接打开 `resources/SubText.sdef`：用 `current_exe`
+  推 bundle 路径在未打包运行时不可靠，而用户要看的就是那个 sdef 文件本身。
+
+  `NOTICE_ONLY` 从 3 项降到 2 项（`ToggleGrammarChecking`、`MakeLayoutOrientationVertical`），
+  解析器的下限也相应从 3 改成 2。
+
+### 一次没做成的测试
+
+想给这个命令加 UI 测试，断言状态栏不再出现旧的拒绝文案。做不成：测试环境里状态栏被
+「已打开 <文档>」占着（`open_workspace_with_document` 打开文档时写的），而且 resources 未
+install 时走的是另一个分支，旧文案根本不出现——**反向验证时测试仍然通过**，说明它测不到
+目标分支。
+
+与其留一个反向验证过不了的测试，不如不加。这一项由编译 + 菜单契约测试覆盖（契约会检查
+每个 dispatch arm 是否被正确归类），已如实记在这里。
+
 ## [0.7.63] — 2026-12-05
 
 ### 文档

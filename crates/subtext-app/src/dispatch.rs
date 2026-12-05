@@ -512,12 +512,27 @@ impl Workspace {
             // itself — upstream's `.sdef` declares 8 classes, 23 commands and 31
             // properties, and every one of those commands already has an
             // implementation here. Saying "GPUI cannot" would be the wrong reason.
-            "OpenAppleScriptDictionary" => self.notice(
-                localization::t(
-                    "This build ships no AppleScript dictionary; the scripting commands exist but have no Apple event entry yet",
-                ),
-                cx,
-            ),
+            // Upstream opens the application bundle in Script Editor, which
+            // shows its scripting dictionary (`SubText.sdef`, shipped since
+            // 0.7.44). Open the sdef directly: a bundle path from `current_exe`
+            // is unreliable when running outside a packaged app, and the sdef
+            // is what the command actually wants to show.
+            "OpenAppleScriptDictionary" => {
+                match crate::resources::Resources::discover() {
+                    Some(resources) => {
+                        let sdef = resources.root.join("SubText.sdef");
+                        if sdef.is_file() {
+                            cx.open_url(&sdef.to_string_lossy());
+                        } else {
+                            self.notice(localization::t("The scripting dictionary is not installed"), cx);
+                        }
+                    }
+                    None => self.notice(
+                        localization::t("The scripting dictionary is not installed"),
+                        cx,
+                    ),
+                }
+            }
             "OpenWebSite" => cx.open_url(PROJECT_URL),
             "ReportBug" => cx.open_url(ISSUES_URL),
             // Not a link: upstream opens a *new untitled document* holding the

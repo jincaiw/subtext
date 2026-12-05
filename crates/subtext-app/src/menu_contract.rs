@@ -78,11 +78,7 @@ const RUNTIME_ACTIONS: [&str; 8] = [
 /// Writing the names down here is the line between "understood limitation" and
 /// "silently broken": a new notice-only arm fails the test until it is added
 /// here with a reason, and an entry that no longer matches an arm fails too.
-const NOTICE_ONLY: [&str; 3] = [
-    "ToggleGrammarChecking",
-    "MakeLayoutOrientationVertical",
-    "OpenAppleScriptDictionary",
-];
+const NOTICE_ONLY: [&str; 2] = ["ToggleGrammarChecking", "MakeLayoutOrientationVertical"];
 
 /// `actions::group::Name` → the name the dispatcher matches on.
 fn bound_actions() -> BTreeMap<String, String> {
@@ -335,7 +331,7 @@ fn only_documented_gaps_are_answered_with_a_notice() {
     );
     // And the parser has to be reading real arms, not silently finding none.
     assert!(
-        found.len() >= 3,
+        found.len() >= 2,
         "the notice parser found only {} names; the match probably changed shape",
         found.len()
     );
