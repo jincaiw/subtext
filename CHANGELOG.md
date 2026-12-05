@@ -6,6 +6,28 @@
 
 ---
 
+## [0.7.58] — 2026-12-05
+
+### 验证
+
+- **真实按键覆盖从 2 条扩到 19 条**。0.7.57 只抽查了 `ctrl-t`、`ctrl-a`、`ctrl-e`。这一版
+  用表格驱动补齐，`simulate_keystrokes` 真实按键，覆盖七类语义：
+
+  | 测试 | 覆盖 | 例数 |
+  | --- | --- | --- |
+  | `the_movement_chords_move_the_caret_the_way_they_say` | ctrl-f/b/p/n、ctrl-alt-f/b | 7 |
+  | `the_selection_chords_extend_the_selection` | ctrl-shift-f/b/p/n/a/e、ctrl-alt-shift-f/b | 8 |
+  | `the_paragraph_chords_move_the_caret` | ctrl-e / ctrl-a | 2 |
+  | `pressing_the_transpose_chord_transposes_the_line` | ctrl-t | 1 |
+  | `ctrl_k_then_ctrl_y_kills_and_restores_the_line_tail` | ctrl-k / ctrl-y | 2 |
+
+  21 条带默认键位的命令里，19 条已按键验证。只剩 `ctrl-v`、`ctrl-shift-v`（翻页，依赖
+  视口高度）——它们的 action 路径与其它 `input::*` 相同，且 `scroll_commands_move_the_editor`
+  已覆盖滚动这条路。
+
+- 表格驱动而非一条一测：要防的错是「键位列了但没装」，每行错法一样，所以一张表全测、
+  哪行坏了报哪行。
+
 ## [0.7.57] — 2026-12-05
 
 ### 验证

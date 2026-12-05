@@ -6444,3 +6444,138 @@ fn the_paragraph_chords_move_the_caret(cx: &mut TestAppContext) {
     cx.simulate_keystrokes(window, "ctrl-a");
     assert_eq!(caret(cx), 0, "ctrl-a should move to the start of the line");
 }
+
+/// Every directional movement chord the 50-command table supplies moves the caret
+/// the way its name says.
+///
+/// Table-driven rather than one test per chord: the failure to guard against is a
+/// chord that is *listed* but not *installed*, which is the same mistake for every
+/// row, so one table checks them all and names whichever breaks.
+#[gpui_kit::test]
+fn the_movement_chords_move_the_caret_the_way_they_say(cx: &mut TestAppContext) {
+    // "abc def\nghi jkl" — caret indices:
+    //   0a 1b 2c 3sp 4d 5e 6f 7\n 8g 9h 10i 11sp 12j 13k 14l
+    let (window, workspace) = open_workspace_with_document(cx, "chord-moves", "abc def\nghi jkl");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    let focus_at = |cx: &mut TestAppContext, at: usize| {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(at..at, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("focus");
+    };
+    let caret = |cx: &mut TestAppContext| cx.update(|cx| editor.read(cx).selected_range().start);
+
+    // (chord, start, expected) — forward/back a character, and down/up a line.
+    let cases = [
+        ("ctrl-f", 8, 9),     // a character right
+        ("ctrl-b", 8, 7),     // a character left
+        ("ctrl-n", 0, 8),     // down a line
+        ("ctrl-p", 8, 0),     // up a line
+        ("ctrl-alt-f", 0, 3), // to the end of the next word ("abc")
+        ("ctrl-alt-f", 4, 7), // to the end of the next word ("def")
+        ("ctrl-alt-b", 4, 0), // to the start of the previous word ("abc")
+    ];
+    for (chord, start, expected) in cases {
+        focus_at(cx, start);
+        cx.simulate_keystrokes(window, chord);
+        assert_eq!(
+            caret(cx),
+            expected,
+            "{chord} from {start} should land on {expected}"
+        );
+    }
+}
+
+/// The selection-extending chords grow the selection from its anchor.
+///
+/// Same table discipline as the movement test: the risk is a chord listed but not
+/// installed, and every row would fail the same way.
+#[gpui_kit::test]
+fn the_selection_chords_extend_the_selection(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "chord-select", "abc def\nghi jkl");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    let anchor_at = |cx: &mut TestAppContext, at: usize| {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(at..at, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("focus");
+    };
+    let selection = |cx: &mut TestAppContext| {
+        let r = cx.update(|cx| editor.read(cx).selected_range());
+        (r.start, r.end)
+    };
+
+    // (chord, anchor, expected (start, end))
+    let cases = [
+        ("ctrl-shift-f", 8, (8, 9)),     // extend right a character
+        ("ctrl-shift-b", 8, (7, 8)),     // extend left a character
+        ("ctrl-shift-n", 0, (0, 8)),     // extend down a line
+        ("ctrl-shift-p", 8, (0, 8)),     // extend up a line
+        ("ctrl-shift-a", 5, (0, 5)),     // back to the start of the line
+        ("ctrl-shift-e", 5, (5, 7)),     // forward to the end of the line
+        ("ctrl-alt-shift-f", 0, (0, 3)), // forward to the end of the word
+        ("ctrl-alt-shift-b", 4, (0, 4)), // back to the start of the word
+    ];
+    for (chord, anchor, expected) in cases {
+        anchor_at(cx, anchor);
+        cx.simulate_keystrokes(window, chord);
+        assert_eq!(
+            selection(cx),
+            expected,
+            "{chord} from a caret at {anchor} should select {expected:?}"
+        );
+    }
+}
+
+/// ctrl-k kills to the end of the line, ctrl-y puts it back.
+///
+/// The deletion and yank chords together check the two commands whose effect is a
+/// text edit rather than a caret move, and that they share the kill buffer the way
+/// Emacs-style editing expects.
+#[gpui_kit::test]
+fn ctrl_k_then_ctrl_y_kills_and_restores_the_line_tail(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "chord-kill", "abc def");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(2..2, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("focus");
+
+    cx.simulate_keystrokes(window, "ctrl-k");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("ab"),
+        "ctrl-k should delete from the caret to the end of the line"
+    );
+
+    cx.simulate_keystrokes(window, "ctrl-y");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc def"),
+        "ctrl-y should put back what ctrl-k killed"
+    );
+}
