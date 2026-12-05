@@ -6,6 +6,37 @@
 
 ---
 
+## [0.7.70] — 2026-12-06
+
+### 修复：语法菜单缺「最近使用」分组
+
+对账上游 `validateUserInterfaceItem` 时发现两件事：
+
+**1. 选中的隐藏语法不该消失**。上游 `changeSyntax` 的隐藏条件是
+`!isSelected && !recentItem && hidden.contains(name)` —— 当前使用的语法即使被用户从菜单里
+隐藏，也要保留可见，否则用户看不到文档在用哪个语法、也没法切走。SubText 的
+`.filter(|name| !hidden_syntaxes.contains(name))` 无条件过滤，漏了 `!isSelected`。已修，
+并加测试 `the_syntax_in_use_stays_visible_even_when_hidden`（反向验证过）。
+
+**2. 上游有「Recently Used」分组，SubText 完全没有**。上游 `DocumentWindowController.updateSyntaxMenu`
+在 None 之后放 *Recently Used* 分组（最新在前，最多 6 项），由 `SyntaxManager.noteRecentSetting`
+在切换语法时记录，排除 None。SubText 之前一条都没有。
+
+已补齐：
+
+| 层 | 改动 |
+| --- | --- |
+| 设置 | `Settings::recent_syntaxes`（默认空，与上游 `recentSyntaxNames: []` 一致） |
+| 记录 | `set_syntax` 去重后置顶、截到 6 项、排除 "None"，并 `refresh_menus` |
+| 菜单 | `syntax_items()` 在 None 与完整列表之间渲染 *Recently Used*（禁用项作分组标题） |
+| 重建 | `recent_syntaxes` 进 `MenuSignature`，切换后菜单真的刷新 |
+
+测试：`switching_syntax_records_it_as_recent`（UI，记录顺序/去重/排除 None）、
+`the_syntax_menu_shows_recently_used_syntaxes`（菜单结构与顺序）、
+`the_syntax_in_use_stays_visible_even_when_hidden`（选中例外）——全部反向验证过。
+
+矩阵新增一行：158 → 159 完整，共 188 行。
+
 ## [0.7.69] — 2026-12-05
 
 ### 修正上一轮的错误记录：抗锯齿不是「无字段」

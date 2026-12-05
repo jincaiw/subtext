@@ -31,6 +31,7 @@
 | 关于面板 | `orderFrontStandardAboutPanel:` | `AboutView`（`dialogs.rs`） | 🔁 |
 | 检查更新 | Sparkle（`UpdaterManager` 在启动时把菜单项插到 *About* 之后，每 24 小时查一次 appcast） | `crate::update`：读 GitHub Releases，启动时按 Settings 里的时间戳决定是否查询，*General* 面板的两个开关同时生效；对话框给出版本号，*Download* 打开本平台压缩包的下载地址 | 🔁 上游由 Sparkle 就地替换 `SubText.app`；本应用未签名，不静默替换正在运行的 bundle，改为交浏览器下载 |
 | 设置窗口 | `SettingsWindowController`（9 面板） | `SettingsWindow`（9 面板，标签 / 顺序 / 分组逐项对齐） | ✅ |
+| 语法菜单「最近使用」分组 | `recentSyntaxNames` / `maximumRecentSyntaxCount`（6） | `Settings::recent_syntaxes` + `syntax_items()` | ✅ 上游在 *Format ▸ Syntax* 的 None 之后放 *Recently Used* 分组（最多 6 项、最新在前），切换语法时由 `SyntaxManager.noteRecentSetting` 记录，排除 None。SubText 同样记录并渲染：`set_syntax` 去重后置顶、截到 6 项、把语法加入 `MenuSignature` 以便切换后重建菜单；选中的语法即使被用户隐藏也保留可见（上游 `changeSyntax` 的条件 `!isSelected && !recentItem && hidden.contains` 中的 `!isSelected` 例外）。UI 测试 `switching_syntax_records_it_as_recent`、菜单测试 `the_syntax_menu_shows_recently_used_syntaxes` 与 `the_syntax_in_use_stays_visible_even_when_hidden`，均反向验证过 |
 | 服务 | `NSMenu` Services | `MenuItem::os_submenu(_, SystemMenuType::Services)` | ✅ 交系统填 |
 | Insert from iPhone or iPad | —（storyboard 里 `action: null`） | `menu.rs` 保留为禁用的占位项 | ⚠️ macOS 连续互通（Continuity Camera / Sketch）由系统往 Edit 菜单里注入，应用侧没有 API 可调；上游同样只有 storyboard 里的占位。按「不删菜单项」保留，禁用态说明它不由本应用提供 |
 | 隐藏 / 隐藏其他 / 全部显示 | `NSApplication` | 交窗口系统处理 | 🔁 |
@@ -329,11 +330,11 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
-| ✅ 完整实现 | 158 | 86% |
+| ✅ 完整实现 | 159 | 86% |
 | 🔁 等价实现（委托或改写） | 23 | 13% |
 | ⚠️ 平台受限（菜单保留） | 6 | 3% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
-| **合计** | **187** | **100%** |
+| **合计** | **188** | **100%** |
 
 数量按本表的行数计（`python3 -c` 数最后一段以状态图标开头的表格行即可复现）。⏳ 归零：
 每个缺口要么已经实现，要么确认是 GPUI 不提供的能力并改记为 ⚠️；两种情况下菜单项都保留。

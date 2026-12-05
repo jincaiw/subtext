@@ -5031,6 +5031,7 @@ impl Workspace {
             scripts.clone(),
             self.settings.recent_documents.clone(),
             self.settings.hidden_syntaxes.clone(),
+            self.settings.recent_syntaxes.clone(),
             self.settings.command_shortcuts.clone(),
             self.menu_gates,
         );
@@ -5194,6 +5195,7 @@ impl Workspace {
             theme: self.theme.name.clone(),
             syntaxes: self.syntax_names(),
             hidden_syntaxes: self.settings.hidden_syntaxes.clone(),
+            recent_syntaxes: self.settings.recent_syntaxes.clone(),
             command_shortcuts: self.settings.command_shortcuts.clone(),
             text_editing_shortcuts: self.settings.text_editing_shortcuts.clone(),
             themes: self.theme_names(),
@@ -7664,7 +7666,17 @@ impl Workspace {
     }
 
     pub fn set_syntax(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // Upstream's `SyntaxManager.noteRecentSetting`: "None" is not a syntax
+        // choice, and the list holds at most `maximumRecentSyntaxCount` (6)
+        // names, most recent first, without duplicates.
+        if name != super::menus::NO_SYNTAX {
+            let recent = &mut self.settings.recent_syntaxes;
+            recent.retain(|existing| existing != name);
+            recent.insert(0, name.to_string());
+            recent.truncate(6);
+        }
         self.set_syntax_of(self.active, name, window, cx);
+        self.refresh_menus(cx);
     }
 
     /// Give one document a syntax, by index.

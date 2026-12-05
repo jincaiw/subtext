@@ -237,6 +237,7 @@ fn run_inner(diagnose: bool, launch: command_line::Launch) {
                     .map(|syntax| syntax.name.clone())
                     .collect(),
                 hidden_syntaxes: settings.hidden_syntaxes.clone(),
+                recent_syntaxes: settings.recent_syntaxes.clone(),
                 command_shortcuts: settings.command_shortcuts.clone(),
                 text_editing_shortcuts: settings.text_editing_shortcuts.clone(),
                 themes: themes

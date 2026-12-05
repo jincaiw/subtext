@@ -789,6 +789,13 @@ pub struct Settings {
     /// document that names it; only its menu entry goes. Names, not offsets, so
     /// a syntax this build no longer ships simply stops matching.
     pub hidden_syntaxes: Vec<String>,
+    /// The syntaxes the user has switched to lately, most recent first.
+    ///
+    /// Upstream keeps `recentSyntaxNames` (up to `maximumRecentSyntaxCount`,
+    /// default 6) and shows them as a *Recently Used* section at the top of the
+    /// Format ▸ Syntax menu. A syntax in use is never hidden, even when it is
+    /// also on `hidden_syntaxes`.
+    pub recent_syntaxes: Vec<String>,
     /// Honour the encoding declared in the file rather than guessing.
     pub refer_to_encoding_tag: bool,
 
@@ -1024,6 +1031,7 @@ impl Default for Settings {
             default_line_ending: LineEnding::LF,
             default_syntax: None,
             hidden_syntaxes: Vec::new(),
+            recent_syntaxes: Vec::new(),
             refer_to_encoding_tag: true,
             // Upstream's `DefaultSettings.encodings`, which is the menu's
             // groups with a separator between each pair.

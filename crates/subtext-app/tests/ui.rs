@@ -6773,3 +6773,44 @@ fn the_page_commands_follow_an_assigned_chord(cx: &mut TestAppContext) {
     );
     assert_eq!(start, 0, "the anchor should stay where the caret started");
 }
+
+/// Switching syntax records it in the Recently Used list.
+///
+/// Upstream's `SyntaxManager.noteRecentSetting` keeps the last six names,
+/// newest first, without duplicates, and never records "None". The menu section
+/// built from it has its own test; this checks that the list is actually filled.
+#[gpui_kit::test]
+fn switching_syntax_records_it_as_recent(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "recent-syntax", "abc");
+    install_menu_handlers(cx, window, &workspace);
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.set_syntax("Ruby", window, cx);
+        });
+        workspace.update(cx, |workspace, cx| {
+            workspace.set_syntax("Markdown", window, cx);
+        });
+        workspace.update(cx, |workspace, cx| {
+            workspace.set_syntax("Ruby", window, cx);
+        });
+    })
+    .expect("switch syntax");
+
+    let recent = cx.update(|cx| workspace.read(cx).settings.recent_syntaxes.clone());
+    assert_eq!(
+        recent,
+        vec!["Ruby".to_string(), "Markdown".to_string()],
+        "newest first, no duplicates"
+    );
+
+    // "None" is not a syntax choice and must not be recorded.
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.set_syntax("None", window, cx);
+        });
+    })
+    .expect("switch to none");
+    let after = cx.update(|cx| workspace.read(cx).settings.recent_syntaxes.clone());
+    assert_eq!(after, recent, "None should not enter the recent list");
+}

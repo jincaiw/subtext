@@ -164,7 +164,7 @@ const CUSTOMIZE_ENCODINGS: &str = "Customize Encodings List…";
 ///
 /// Upstream's `SyntaxName.none`, and the reason the submenu has a `None` item at
 /// all: a document with no syntax is a real state, not the absence of a choice.
-const NO_SYNTAX: &str = "None";
+pub(crate) const NO_SYNTAX: &str = "None";
 
 /// The document in front, as the menu bar needs to see it.
 ///
@@ -359,6 +359,8 @@ pub struct MenuState {
     pub syntaxes: Vec<String>,
     /// The syntaxes the user hid from that submenu (*Customize Syntax Menu*).
     pub hidden_syntaxes: Vec<String>,
+    /// Syntaxes recently switched to, most recent first (up to six).
+    pub recent_syntaxes: Vec<String>,
     /// Per-command shortcut overrides: command menu path → platform keystroke.
     pub command_shortcuts: std::collections::BTreeMap<String, String>,
     /// Per-command overrides for the *text editing commands*: command leaf
@@ -411,6 +413,8 @@ pub struct MenuSignature {
     recent_documents: Vec<PathBuf>,
     /// The syntaxes the user hid from the Format ▸ Syntax menu.
     hidden_syntaxes: Vec<String>,
+    /// Recent syntaxes, so switching one rebuilds the bar.
+    recent_syntaxes: Vec<String>,
     /// Per-command shortcut overrides, so editing one rebuilds the bar.
     command_shortcuts: std::collections::BTreeMap<String, String>,
     /// The editor conditions the bar was built against.
@@ -425,12 +429,16 @@ pub struct MenuSignature {
 impl MenuSignature {
     /// The signature of a bar showing `document` under `theme`, with `scripts`
     /// in the Script menu and `recent_documents` under File ▸ Open Recent.
+    // Each field is a reason the bar is rebuilt; grouping them would hide which
+    // state the signature actually covers.
+    #[allow(clippy::too_many_arguments)]
     pub fn of(
         document: Option<DocumentState>,
         theme: impl Into<String>,
         scripts: Vec<ScriptItem>,
         recent_documents: Vec<PathBuf>,
         hidden_syntaxes: Vec<String>,
+        recent_syntaxes: Vec<String>,
         command_shortcuts: std::collections::BTreeMap<String, String>,
         gates: MenuGates,
     ) -> Self {
@@ -440,6 +448,7 @@ impl MenuSignature {
             scripts,
             recent_documents,
             hidden_syntaxes,
+            recent_syntaxes,
             command_shortcuts,
             gates,
         }
@@ -455,6 +464,7 @@ impl MenuState {
             self.scripts.clone(),
             self.recent_documents.clone(),
             self.hidden_syntaxes.clone(),
+            self.recent_syntaxes.clone(),
             self.command_shortcuts.clone(),
             self.gates,
         )
@@ -914,11 +924,39 @@ fn syntaxes(state: &MenuState) -> Vec<MenuItem> {
         .disabled(current.is_none()),
     );
     items.push(MenuItem::separator());
+    // Upstream's `DocumentWindowController.updateSyntaxMenu` adds a *Recently
+    // Used* section between None and the full list. Its items are tagged so a
+    // hidden-but-recent syntax stays visible; here the current one is likewise
+    // never dropped. A disabled item stands in for AppKit's section header,
+    // which `MenuItem` does not model.
+    let recent: Vec<&String> = state
+        .recent_syntaxes
+        .iter()
+        .filter(|name| state.syntaxes.contains(name))
+        .filter(|name| current == Some(name.as_str()) || !state.hidden_syntaxes.contains(name))
+        .collect();
+    if !recent.is_empty() {
+        items.push(MenuItem::action("Recently Used", actions::app::NoOp).disabled(true));
+        items.extend(recent.iter().map(|name| {
+            MenuItem::action(
+                (*name).clone(),
+                actions::format::ChangeSyntax {
+                    name: (*name).clone(),
+                },
+            )
+            .checked(current == Some(name.as_str()))
+            .disabled(current.is_none())
+        }));
+        items.push(MenuItem::separator());
+    }
     items.extend(
         state
             .syntaxes
             .iter()
-            .filter(|name| !state.hidden_syntaxes.contains(name))
+            // Upstream's `changeSyntax` validation hides a syntax only when it
+            // is *not* the one in use: the checked item stays visible so a user
+            // can see (and leave) a syntax they hid from the list.
+            .filter(|name| current == Some(name.as_str()) || !state.hidden_syntaxes.contains(name))
             .map(|name| {
                 MenuItem::action(
                     name.clone(),
@@ -1083,6 +1121,7 @@ mod tests {
             theme: "Solarized Dark".into(),
             syntaxes: vec!["HTML".into(), "Markdown".into(), "Ruby".into()],
             hidden_syntaxes: Vec::new(),
+            recent_syntaxes: Vec::new(),
             command_shortcuts: Default::default(),
             text_editing_shortcuts: Default::default(),
             themes: vec!["Solarized Dark".into(), "Solarized Light".into()],
@@ -1282,6 +1321,47 @@ mod tests {
         assert_eq!(
             labels(&build(&state), SYNTAX_MENU),
             ["None", "―", "HTML", "Markdown"]
+        );
+    }
+
+    /// A hidden syntax stays in the menu while it is the one in use.
+    ///
+    /// Upstream's `changeSyntax` validation excludes a hidden syntax from the
+    /// item list only when it is not selected: the checked row must stay
+    /// visible so the user can see which syntax the document has and switch
+    /// away from it.
+    /// The *Recently Used* section upstream puts above the full syntax list.
+    #[test]
+    fn the_syntax_menu_shows_recently_used_syntaxes() {
+        let mut state = state();
+        state.recent_syntaxes = vec!["Ruby".into(), "HTML".into()];
+        let labels = labels(&build(&state), SYNTAX_MENU);
+        let recent = labels.iter().position(|l| l == "[Recently Used]");
+        assert!(recent.is_some(), "no Recently Used section: {labels:?}");
+        let recent = recent.unwrap();
+        // Upstream lists them newest first, then a separator before the rest.
+        assert_eq!(labels[recent + 1], "Ruby");
+        assert_eq!(labels[recent + 2], "HTML");
+        assert!(
+            labels[recent + 3].starts_with('―'),
+            "a separator should follow the recent group: {labels:?}"
+        );
+    }
+
+    #[test]
+    fn the_syntax_in_use_stays_visible_even_when_hidden() {
+        let mut state = state();
+        state.hidden_syntaxes = vec!["Ruby".into()];
+        state.document.as_mut().unwrap().syntax = "Ruby".to_string();
+        let labels = labels(&build(&state), SYNTAX_MENU);
+        assert!(
+            labels.contains(&"Ruby".to_string()),
+            "the syntax in use must stay in the menu: {labels:?}"
+        );
+        assert_eq!(
+            checked(&build(&state), SYNTAX_MENU).as_deref(),
+            Some("Ruby"),
+            "and it must still be the checked one"
         );
     }
 

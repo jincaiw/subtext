@@ -627,6 +627,7 @@ mod tests {
             theme: "Solarized Dark".into(),
             syntaxes: vec!["HTML".into(), "Markdown".into(), "Ruby".into()],
             hidden_syntaxes: Vec::new(),
+            recent_syntaxes: Vec::new(),
             command_shortcuts: Default::default(),
             text_editing_shortcuts: Default::default(),
             themes: vec!["Solarized Dark".into(), "Solarized Light".into()],
