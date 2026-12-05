@@ -32,6 +32,7 @@
 | 检查更新 | Sparkle（`UpdaterManager` 在启动时把菜单项插到 *About* 之后，每 24 小时查一次 appcast） | `crate::update`：读 GitHub Releases，启动时按 Settings 里的时间戳决定是否查询，*General* 面板的两个开关同时生效；对话框给出版本号，*Download* 打开本平台压缩包的下载地址 | 🔁 上游由 Sparkle 就地替换 `SubText.app`；本应用未签名，不静默替换正在运行的 bundle，改为交浏览器下载 |
 | 设置窗口 | `SettingsWindowController`（9 面板） | `SettingsWindow`（9 面板，标签 / 顺序 / 分组逐项对齐） | ✅ |
 | 服务 | `NSMenu` Services | `MenuItem::os_submenu(_, SystemMenuType::Services)` | ✅ 交系统填 |
+| Insert from iPhone or iPad | —（storyboard 里 `action: null`） | `menu.rs` 保留为禁用的占位项 | ⚠️ macOS 连续互通（Continuity Camera / Sketch）由系统往 Edit 菜单里注入，应用侧没有 API 可调；上游同样只有 storyboard 里的占位。按「不删菜单项」保留，禁用态说明它不由本应用提供 |
 | 隐藏 / 隐藏其他 / 全部显示 | `NSApplication` | 交窗口系统处理 | 🔁 |
 | 退出 | `terminate:` | `cx.quit()` | ✅ |
 | 捐赠窗口 | 独立窗口 | `DonationView`（560×380 面板，标题 *Donation*） | 🔁 上游非 App Store 版同一块面板：咖啡图标 + 说明 + *App Store* / *GitHub Sponsors* 两个链接。SubText 没有自己的账户，链接指向上游 CotEditor 项目（§22.54） |
@@ -330,9 +331,9 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 | --- | --- | --- |
 | ✅ 完整实现 | 158 | 86% |
 | 🔁 等价实现（委托或改写） | 23 | 13% |
-| ⚠️ 平台受限（菜单保留） | 5 | 3% |
+| ⚠️ 平台受限（菜单保留） | 6 | 3% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
-| **合计** | **186** | **100%** |
+| **合计** | **187** | **100%** |
 
 数量按本表的行数计（`python3 -c` 数最后一段以状态图标开头的表格行即可复现）。⏳ 归零：
 每个缺口要么已经实现，要么确认是 GPUI 不提供的能力并改记为 ⚠️；两种情况下菜单项都保留。

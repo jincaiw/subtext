@@ -6,6 +6,42 @@
 
 ---
 
+## [0.7.66] — 2026-12-05
+
+### 菜单栏逐项对账
+
+方法：把上游 `resources/menu.json` 的 258 条记录还原成完整路径（`path + " > " + title`），
+去掉分隔符、去掉子菜单容器（它们的完整路径也出现在别的记录的 `path` 里），再与 SubText 的
+`COMMANDS` 逐条比对。
+
+| 项 | 数量 |
+| --- | --- |
+| 上游记录 | 258 |
+| 子菜单路径 | 27 |
+| 上游命令（去分隔符） | 178 |
+| SubText 命令 | 170 |
+| 上游有、SubText 无 | 10 |
+| SubText 有、上游无 | 2 |
+
+**10 条逐条核查，9 条已实现**：
+
+| 上游项 | 实际情况 |
+| --- | --- |
+| `Format > Line Endings` / `Syntax` / `Text Encoding` / `Theme`、`Text > Unicode Normalizations` | 运行时填充的子菜单容器，由 `every_runtime_submenu_is_replaced` 守卫 |
+| `Format > Font > Font Type` | 子菜单容器，SubText 有 `Standard` / `Monospaced` 两项 |
+| `Format > Writing Direction > Direction` / `Orientation` | 已实现（矩阵「书写方向」行，gpui-base fork 补了 `BaseWritingDirection`） |
+| `SubText > Services` | `os_submenu(_, SystemMenuType::Services)`，交系统填 |
+
+**1 条此前完全没记录**：`Edit > Insert from iPhone or iPad`——macOS 连续互通（Continuity
+Camera / Sketch）由系统往 Edit 菜单注入，应用侧没有 API 可调，上游 storyboard 里也只是
+`action: null` 占位。SubText 按「不删菜单项」保留为禁用项。已写进矩阵（⚠️）。
+
+**2 条 SubText 独有**（都是有意为之）：
+- `Edit > Select > Column Editor…` —— 上游没有这个功能，按 Notepad++ 的 *Column Editor* 做的
+- `SubText > Check for Updates…` —— 上游用 Sparkle 自动插入，SubText 手写进菜单
+
+矩阵：158 完整 / 23 等价 / 6 平台受限，共 187 行。
+
 ## [0.7.65] — 2026-12-05
 
 ### 设置面板对账（第一轮）
