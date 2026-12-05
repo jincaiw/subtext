@@ -1615,8 +1615,13 @@ fn integration_pane_keeps_the_rmate_description_under_the_toggle(cx: &mut TestAp
 fn open_link_at_cursor_opens_the_detected_url(cx: &mut TestAppContext) {
     let (window, workspace) =
         open_workspace_with_document(cx, "auto-link", "see https://example.com now\n");
-
+    // Upstream defaults `autoLinkDetection` to off, so the detection this test
+    // relies on has to be turned on.
     cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.edit.auto_link_detection = true;
+            workspace.apply_settings(window, cx);
+        });
         window.render_frame(cx);
         // "see " is four bytes; ten rights puts the caret inside the URL.
         for _ in 0..10 {
@@ -1733,6 +1738,13 @@ fn indent_with_tab_key_off_inserts_a_tab(cx: &mut TestAppContext) {
 fn indent_with_tab_key_on_indents_the_block(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "tab-on", "abc\n");
     cx.update_window(window, |_, window, cx| {
+        // The option this test is named for; upstream defaults both it and
+        // `auto_expand_tab` to off, so both have to be set explicitly.
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.edit.indent_with_tab_key = true;
+            workspace.settings.edit.auto_expand_tab = true;
+            workspace.apply_settings(window, cx);
+        });
         window.render_frame(cx);
         window.press("tab", cx);
         window.render_frame(cx);
@@ -1761,6 +1773,8 @@ fn the_indent_unit_follows_the_tab_width(cx: &mut TestAppContext) {
         workspace.update(cx, |workspace, cx| {
             workspace.settings.edit.tab_width = 4;
             workspace.settings.edit.auto_expand_tab = true;
+            // Tab only indents when this is on; upstream defaults it off.
+            workspace.settings.edit.indent_with_tab_key = true;
             workspace.apply_settings(window, cx);
         });
         window.render_frame(cx);
@@ -1799,6 +1813,8 @@ fn the_tab_width_menu_reaches_the_editor(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         workspace.update(cx, |workspace, cx| {
             workspace.settings.edit.auto_expand_tab = true;
+            // Tab only indents when this is on; upstream defaults it off.
+            workspace.settings.edit.indent_with_tab_key = true;
             workspace.apply_settings(window, cx);
             workspace.set_tab_width(8, cx);
         });
@@ -2115,6 +2131,8 @@ fn a_document_tab_width_sits_on_its_base(cx: &mut TestAppContext) {
 
     edit(cx, &|workspace, window, cx| {
         workspace.settings.edit.auto_expand_tab = true;
+        // Tab only indents when this is on; upstream defaults it off.
+        workspace.settings.edit.indent_with_tab_key = true;
         workspace.settings.edit.tab_width = 4;
         workspace.apply_settings(window, cx);
         workspace.set_tab_width(8, cx);
@@ -3174,6 +3192,15 @@ fn select_column_steps_through_the_rows_of_a_wrapped_line(cx: &mut TestAppContex
     let (window, workspace) = open_workspace_with_document(cx, "column-wrapped", &long);
 
     cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        // Wrapping is on by default (upstream's `wrapLines`), so the toggle
+        // turns it off first and the command under test turns it back on.
+        workspace.update(cx, |workspace, cx| {
+            assert!(
+                workspace.dispatch("ToggleLineWrap", window, cx),
+                "the wrap command should be handled"
+            );
+        });
         window.render_frame(cx);
         workspace.update(cx, |workspace, cx| {
             assert!(

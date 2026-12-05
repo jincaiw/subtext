@@ -14699,7 +14699,13 @@ mod tests {
         use gpui_kit::base::input::WrappingIndent;
 
         let mut settings = crate::settings::Settings::default();
-        assert!(!settings.window.enables_hanging_indent);
+        // On by default: upstream's `enablesHangingIndent` is `true`.
+        assert!(settings.window.enables_hanging_indent);
+        assert_eq!(
+            Workspace::wrapping_indent_for(&settings),
+            WrappingIndent::Hanging(settings.window.hanging_indent_width.round() as u32)
+        );
+        settings.window.enables_hanging_indent = false;
         assert_eq!(
             Workspace::wrapping_indent_for(&settings),
             WrappingIndent::None

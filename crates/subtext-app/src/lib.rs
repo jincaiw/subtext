@@ -64,6 +64,7 @@ pub mod resources;
 pub mod rmate;
 pub mod scripts;
 pub mod settings;
+pub mod settings_upstream;
 pub mod settings_window;
 pub mod sharing;
 pub mod snippet_pane;

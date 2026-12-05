@@ -6,6 +6,63 @@
 
 ---
 
+## [0.7.67] — 2026-12-05
+
+### 修复：11 项默认值与上游不一致
+
+上一轮把设置面板的结构对完了，这一轮查**默认值**——用户首次启动看到的就是它。
+
+方法：从上游 `DefaultSettings.swift`（`AppDelegate` 启动时注册的那张表）提取全部标量默认值，
+与 SubText 的 `Settings::default()` 逐项比对。
+
+**11 项不一致**，全部修正：
+
+| 设置 | SubText（错） | 上游（对） |
+| --- | --- | --- |
+| `wrapLines`（自动换行） | false | **true** |
+| `highlightCurrentLine` | true | **false** |
+| `showInvisibleSpace` | true | **false** |
+| `showInvisibleWhitespaces` | false | **true** |
+| `showInvisibleControl` | false | **true** |
+| `autoExpandTab` | true | **false** |
+| `indentWithTabKey` | true | **false** |
+| `autoLinkDetection` | true | **false** |
+| `enablesHangingIndent` | false | **true** |
+| `quitAlwaysKeepsWindows` | false | **true** |
+| `enablesAutosaveInPlace` | false | **true** |
+
+其中几项用户一眼就能看出来：新文档默认不换行、当前行高亮、Tab 键插入空格而不是缩进、
+退出后不恢复窗口——上游全都是相反的。
+
+### 更糟的是：测试在守着错误的值
+
+改完之后 4 个测试失败，每一个都是**断言了错误的期望值**：
+
+| 测试 | 它断言了什么 |
+| --- | --- |
+| `defaults_match_coteditor` | `!settings.editor.wrap_lines` |
+| `indent_unit_follows_the_spaces_setting` | 默认缩进是四个空格 |
+| `session_restore_honours_the_setting_and_the_cli` | 注释写「Off by default」 |
+| `hanging_indent_setting_selects_the_wrapping_indent` | `!enables_hanging_indent` |
+
+它们不是抓到了 bug，而是**把 bug 固化成了规格**。名字叫 `defaults_match_coteditor`
+的那个尤其讽刺。
+
+### 新增守卫
+
+- `tools/snapshot-defaults.py`：从 `.refs/CotEditor-7.2.0` 的 `DefaultSettings.swift` 生成
+  `settings_upstream.rs`（84 项），做法与 `snapshot-text-commands.py` 相同（`.refs/` 不在版本控制里）。
+- `the_defaults_match_upstream`：逐项比对 `Settings::default()`，不一致就报
+  `wrapLines: upstream true, ours false`。带下限（至少比对 25 项），防止映射失配后「什么都不查」
+  也照样通过。
+- 反向验证过：把 `wrap_lines` 改回 `false`，守卫立即失败。
+
+### 连带修正：6 个 UI 测试也假设了旧默认值
+
+改完默认值后 UI 套件 6 个失败，它们同样把旧行为当规格（Tab 直接缩进、默认不换行、
+自动链接检测开）。全部改为**显式设置自己依赖的选项**——测试测自己的主题，不依赖全局默认，
+默认值以后再变也不会连带坏掉。
+
 ## [0.7.66] — 2026-12-05
 
 ### 菜单栏逐项对账

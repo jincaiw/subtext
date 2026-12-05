@@ -292,14 +292,14 @@ impl EditorOptions {
             show_invisibles: false,
             show_invisible_new_line: true,
             show_invisible_tab: true,
-            show_invisible_space: true,
-            show_invisible_whitespaces: false,
-            show_invisible_control: false,
+            show_invisible_space: false,
+            show_invisible_whitespaces: true,
+            show_invisible_control: true,
             show_indent_guides: false,
             show_page_guide: false,
             page_guide_column: 80,
-            wrap_lines: false,
-            highlight_current_line: true,
+            wrap_lines: true,
+            highlight_current_line: false,
         }
     }
 }
@@ -385,7 +385,7 @@ impl WindowOptions {
             sidebar_width: SIDEBAR_DEFAULT_WIDTH,
             inspector_width: INSPECTOR_DEFAULT_WIDTH,
             prefers_opaque_bar_background: false,
-            enables_hanging_indent: false,
+            enables_hanging_indent: true,
             hanging_indent_width: 2.0,
             writing_direction: WritingDirection::default(),
             // Upstream's default is 0: the last line can rest against the
@@ -455,16 +455,16 @@ impl Default for EditOptions {
 impl EditOptions {
     pub fn coteditor_defaults() -> Self {
         Self {
-            auto_expand_tab: true,
+            auto_expand_tab: false,
             tab_width: 4,
             detects_indent_style: true,
             auto_indent: true,
-            indent_with_tab_key: true,
+            indent_with_tab_key: false,
             auto_trims_trailing_whitespace: false,
             trims_whitespace_only_lines: false,
             inserts_comment_delimiters_after_indent: true,
             appends_comment_spacer: true,
-            auto_link_detection: true,
+            auto_link_detection: false,
             highlight_braces: true,
             highlight_selection_instance: true,
             selection_instance_highlight_delay: 0.5,
@@ -506,9 +506,9 @@ impl Default for GeneralOptions {
 impl GeneralOptions {
     pub fn coteditor_defaults() -> Self {
         Self {
-            quit_always_keeps_windows: false,
+            quit_always_keeps_windows: true,
             no_document_on_launch_option: NoDocumentOnLaunchOption::default(),
-            enables_autosave_in_place: false,
+            enables_autosave_in_place: true,
             document_conflict_option: DocumentConflictOption::default(),
             suppresses_inconsistent_line_ending_alert: false,
             enable_automatic_update_checks: true,
@@ -1618,17 +1618,118 @@ mod tests {
         assert_eq!(settings.encoding(), TextEncoding::UTF8);
     }
 
+    /// Every default upstream declares is the default this crate ships.
+    ///
+    /// The table comes from `DefaultSettings.swift` via `tools/snapshot-defaults.py`.
+    /// This is what makes "our defaults match CotEditor's" checked: before it
+    /// existed, eleven had drifted, and the tests that mentioned them asserted
+    /// the drifted values, so nothing failed.
+    #[test]
+    fn the_defaults_match_upstream() {
+        use crate::settings_upstream::UPSTREAM_DEFAULTS;
+
+        fn snake(name: &str) -> String {
+            let mut out = String::new();
+            for (index, ch) in name.chars().enumerate() {
+                if ch.is_uppercase() && index > 0 {
+                    out.push('_');
+                }
+                out.extend(ch.to_lowercase());
+            }
+            out
+        }
+
+        let settings = Settings::default();
+        let mut checked = 0;
+        let mut problems = Vec::new();
+        for (key, value) in UPSTREAM_DEFAULTS {
+            let field = snake(key);
+            // The value this crate holds for that upstream key, when it models
+            // it as a plain boolean.
+            let ours: Option<bool> = match field.as_str() {
+                "quit_always_keeps_windows" => Some(settings.general.quit_always_keeps_windows),
+                "enables_autosave_in_place" => Some(settings.general.enables_autosave_in_place),
+                "suppresses_inconsistent_line_ending_alert" => {
+                    Some(settings.general.suppresses_inconsistent_line_ending_alert)
+                }
+                "checks_updates_for_beta" => Some(settings.general.checks_updates_for_beta),
+                "show_line_numbers" => Some(settings.editor.show_line_numbers),
+                "show_invisibles" => Some(settings.editor.show_invisibles),
+                "show_invisible_new_line" => Some(settings.editor.show_invisible_new_line),
+                "show_invisible_tab" => Some(settings.editor.show_invisible_tab),
+                "show_invisible_space" => Some(settings.editor.show_invisible_space),
+                "show_invisible_whitespaces" => Some(settings.editor.show_invisible_whitespaces),
+                "show_invisible_control" => Some(settings.editor.show_invisible_control),
+                "show_indent_guides" => Some(settings.editor.show_indent_guides),
+                "show_page_guide" => Some(settings.editor.show_page_guide),
+                "highlight_current_line" => Some(settings.editor.highlight_current_line),
+                "wrap_lines" => Some(settings.editor.wrap_lines),
+                "enables_hanging_indent" => Some(settings.window.enables_hanging_indent),
+                "auto_expand_tab" => Some(settings.edit.auto_expand_tab),
+                "detects_indent_style" => Some(settings.edit.detects_indent_style),
+                "auto_indent" => Some(settings.edit.auto_indent),
+                "indent_with_tab_key" => Some(settings.edit.indent_with_tab_key),
+                "auto_trims_trailing_whitespace" => {
+                    Some(settings.edit.auto_trims_trailing_whitespace)
+                }
+                "trims_whitespace_only_lines" => Some(settings.edit.trims_whitespace_only_lines),
+                "inserts_comment_delimiters_after_indent" => {
+                    Some(settings.edit.inserts_comment_delimiters_after_indent)
+                }
+                "appends_comment_spacer" => Some(settings.edit.appends_comment_spacer),
+                "auto_link_detection" => Some(settings.edit.auto_link_detection),
+                "highlight_braces" => Some(settings.edit.highlight_braces),
+                "highlight_selection_instance" => Some(settings.edit.highlight_selection_instance),
+                _ => None,
+            };
+            let Some(ours) = ours else { continue };
+            checked += 1;
+            let expected = *value == "true";
+            if ours != expected {
+                problems.push(format!("{key}: upstream {value}, ours {ours}"));
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "defaults drifted from CotEditor's:\n  {}",
+            problems.join("\n  ")
+        );
+        // A checker that silently matches nothing passes everything.
+        assert!(
+            checked >= 25,
+            "only {checked} defaults were compared; the mapping lost its keys"
+        );
+    }
+
     #[test]
     fn defaults_match_coteditor() {
         let settings = Settings::default();
         assert_eq!(settings.tab_width, 4);
-        assert!(settings.uses_spaces_for_indentation);
+        // `autoExpandTab` is false upstream, so a fresh document indents with
+        // tabs until the user says otherwise.
+        assert!(!settings.uses_spaces_for_indentation);
         assert_eq!(settings.default_line_ending, LineEnding::LF);
         assert!(settings.window.show_tab_bar);
         assert!(!settings.window.show_sidebar);
         assert!(settings.editor.show_line_numbers);
-        assert!(!settings.editor.wrap_lines);
+        // Upstream's `wrapLines` default is `true`; this test used to assert the
+        // opposite, so it was guarding a wrong value rather than catching one.
+        assert!(settings.editor.wrap_lines);
         assert_eq!(settings.editor.page_guide_column, 80);
+        // The invisible-character defaults, likewise taken from
+        // `DefaultSettings.swift`: spaces off, the other two on.
+        assert!(!settings.editor.show_invisible_space);
+        assert!(settings.editor.show_invisible_whitespaces);
+        assert!(settings.editor.show_invisible_control);
+        assert!(!settings.editor.highlight_current_line);
+        // Edit pane.
+        assert!(!settings.edit.auto_expand_tab);
+        assert!(!settings.edit.indent_with_tab_key);
+        assert!(!settings.edit.auto_link_detection);
+        assert!(settings.window.enables_hanging_indent);
+        // General pane.
+        assert!(settings.general.quit_always_keeps_windows);
+        assert!(settings.general.enables_autosave_in_place);
         assert_eq!(settings.appearance.line_height, 1.3);
         assert_eq!(settings.appearance.window_alpha, 1.0);
         assert_eq!(
@@ -1660,9 +1761,10 @@ mod tests {
     #[test]
     fn indent_unit_follows_the_spaces_setting() {
         let mut settings = Settings::default();
-        assert_eq!(settings.indent_unit(), "    ");
-        settings.set_indentation(false, 4);
+        // Upstream's `autoExpandTab: false` means the default unit is a tab.
         assert_eq!(settings.indent_unit(), "\t");
+        settings.set_indentation(true, 4);
+        assert_eq!(settings.indent_unit(), "    ");
     }
 
     #[test]
@@ -1735,14 +1837,15 @@ mod tests {
         let mut settings = Settings::default();
         let existing = std::env::current_exe().expect("a current exe");
         settings.last_session_documents = vec![existing.clone(), PathBuf::from("/no/such/file")];
-        // Off by default: nothing restored.
-        assert!(settings.session_paths_to_restore(Vec::new()).is_empty());
-        settings.general.quit_always_keeps_windows = true;
-        // Only files that still exist are restored.
+        // On by default — upstream's `quitAlwaysKeepsWindows` is `true` — and
+        // only files that still exist are restored.
         assert_eq!(
             settings.session_paths_to_restore(Vec::new()),
             vec![existing.clone()]
         );
+        settings.general.quit_always_keeps_windows = false;
+        assert!(settings.session_paths_to_restore(Vec::new()).is_empty());
+        settings.general.quit_always_keeps_windows = true;
         // A path on the command line wins over the session.
         let cli = vec![PathBuf::from("on-the-command-line.txt")];
         assert_eq!(settings.session_paths_to_restore(cli.clone()), cli);
