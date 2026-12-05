@@ -6579,3 +6579,47 @@ fn ctrl_k_then_ctrl_y_kills_and_restores_the_line_tail(cx: &mut TestAppContext) 
         "ctrl-y should put back what ctrl-k killed"
     );
 }
+
+/// A shortcut the user assigns in the Shortcuts pane actually binds and fires.
+///
+/// 29 of the 50 text commands have no default chord — the only way to use them is
+/// to assign one. That goes through a different branch of
+/// `text_bindings_with_overrides` (the explicit-assignment branch) than the
+/// defaults, and until now nothing exercised it end to end: a user could set a
+/// shortcut in the pane and have nothing happen.
+#[gpui_kit::test]
+fn a_custom_text_shortcut_binds_and_runs(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "custom-shortcut", "abc def");
+    install_menu_handlers(cx, window, &workspace);
+
+    // "Move Word Left" has no default chord; give it one and rebuild the keymap the
+    // way the Shortcuts pane does.
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace
+                .settings
+                .text_editing_shortcuts
+                .insert("Move Word Left".to_string(), "ctrl-alt-l".to_string());
+            workspace.rebuild_menus(cx);
+        });
+    });
+
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(4..4, cx); // start of "def"
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("focus");
+
+    cx.simulate_keystrokes(window, "ctrl-alt-l");
+    let caret = cx.update(|cx| editor.read(cx).selected_range().start);
+    assert_eq!(
+        caret, 0,
+        "the assigned chord should run Move Word Left, from 4 back to 0"
+    );
+}
