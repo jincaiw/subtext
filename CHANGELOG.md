@@ -6,6 +6,22 @@
 
 ---
 
+## [0.7.60] — 2026-12-05
+
+### 验证（含一次自我更正）
+
+- **先说我一开始搞错了什么**：我以为 `TEXT_SHORTCUTS`（面板行）与 `TEXT_BINDINGS`（实际
+  绑定）之间没有守卫，少一行会静默消失。加了个测试后发现——**已经有
+  `the_text_table_matches_the_text_bindings` 覆盖了完整性**（每行有绑定、每个绑定有行）。
+  我 grep 时用了 `TEXT_SHORTCUTS.len` 这种模式，没找到它，就下了错误结论。
+
+  保留的新测试改成它实际多做的事：`the_shortcuts_table_keeps_the_binding_order`——只查
+  **顺序**一致（面板的读取顺序与上游声明顺序相同）。完整性不重复测。
+
+- 顺带把「写了但没接上」推广到其它功能区：177 个注册动作都有 dispatch 分支；dispatch
+  有分支但从不注册的只有 `WriteToConsole`（AppleScript sink 调用，有意例外）；3 个无测试
+  的设置按钮都有处理器。
+
 ## [0.7.59] — 2026-12-05
 
 ### 验证

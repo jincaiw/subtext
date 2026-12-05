@@ -1046,6 +1046,29 @@ mod tests {
     /// upstream says `control`. This compares it against the snapshot in
     /// [`crate::text_commands_upstream`], so the claim "all 50 match upstream"
     /// is checked rather than remembered.
+    ///
+    /// The pane lists the commands in the bindings' order.
+    ///
+    /// `the_text_table_matches_the_text_bindings` already checks *completeness*
+    /// (every row has a binding, every binding has a row). This checks the one
+    /// thing it does not: that the two tables agree on order, so the pane reads
+    /// in the same sequence upstream declares the commands.
+    #[test]
+    fn the_shortcuts_table_keeps_the_binding_order() {
+        assert_eq!(
+            TEXT_SHORTCUTS.len(),
+            TEXT_BINDINGS.len(),
+            "the Shortcuts pane must offer exactly the commands that are bound"
+        );
+        for (row, binding) in TEXT_SHORTCUTS.iter().zip(TEXT_BINDINGS) {
+            let command = row.0.rsplit(" > ").next().unwrap_or(row.0);
+            assert_eq!(
+                command, binding.command,
+                "the pane and the bindings disagree on which command this row is"
+            );
+        }
+    }
+
     #[test]
     fn the_table_matches_upstream() {
         use crate::text_commands_upstream::UPSTREAM;
