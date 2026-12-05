@@ -6,6 +6,29 @@
 
 ---
 
+## [0.7.65] — 2026-12-05
+
+### 设置面板对账（第一轮）
+
+方法：以上游每个面板的 `@AppStorage` 键为桥梁，逐个查 SubText 的 `Settings` 字段是否
+存在、以及 `settings_window.rs` 里是否**真的画了对应控件**。字段存在但没控件 = 用户看不到、
+配不了，和没有一样。
+
+**面板数量与顺序**：上游 9 个（general/appearance/window/edit/mode/format/snippets/
+shortcuts/integration），SubText 9 个，顺序完全一致。
+
+**发现 2 个此前完全没记录的功能缺口**：
+
+| 上游设置 | 状态 |
+| --- | --- |
+| `shouldAntialias` / `monospacedShouldAntialias`（字体抗锯齿） | ⚠️ 上游设 `NSGraphicsContext.current?.shouldAntialias`（AppKit 绘制上下文属性），GPUI 用自己的渲染管线，对照 `gpui-base`/`gpui-pre` 源码无 antialias 配置项 |
+| `syncsSettings`（设置 iCloud 同步） | ⚠️ 依赖 `NSUbiquitousKeyValueStore` / iCloud Drive，Apple 专有服务；本地 *Export…* / *Import…* 已实现 |
+
+**误判纠正**：按标签逐字比对会大量误报——`saveUTF8BOM`、`lineEndCharCode`、
+`File Drop` 等都被判为「缺失」，实际是命名或呈现方式不同（`save_utf8_bom` 由编码选择器的
+*with BOM* 项驱动；`default_line_ending` 对应 `lineEndCharCode`；File Drop 有完整 UI）。
+`@AppStorage` 桥梁法把这类误判全部排除了。
+
 ## [0.7.64] — 2026-12-05
 
 ### 修复
