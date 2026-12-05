@@ -3703,6 +3703,7 @@ impl SettingsWindow {
         body.child(
             v_flex()
                 .id("shortcut-scroll")
+                .test_support()
                 // 22 rem, not 28: the pane scrolls as a whole, so a list taller
                 // than the space left under the note pushes the footer past the
                 // window's bottom edge.

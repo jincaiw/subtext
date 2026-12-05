@@ -6623,3 +6623,64 @@ fn a_custom_text_shortcut_binds_and_runs(cx: &mut TestAppContext) {
         "the assigned chord should run Move Word Left, from 4 back to 0"
     );
 }
+
+/// Clicking a text command's row in the Shortcuts pane opens its edit dialog.
+///
+/// The pane's rendering test checks the row exists, and the override tests check
+/// settings that were written directly — neither checks that the row's button
+/// actually opens the editor a user needs. This does, through a real click on the
+/// row after scrolling it into view.
+#[gpui_kit::test]
+fn the_shortcut_dialog_opens_for_a_text_command(cx: &mut TestAppContext) {
+    use subtext_app::settings::SettingsPane;
+    use subtext_app::settings_window::SettingsWindow;
+
+    let (_document, workspace) = open_workspace_with_document(cx, "dialog-shortcut", "abc");
+    let settings = cx.update(|cx| {
+        let weak = workspace.downgrade();
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(760.), px(1200.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| SettingsWindow::new(weak, Some(SettingsPane::Shortcuts), window, cx))
+            },
+        )
+        .expect("open the settings window")
+        .0
+    });
+
+    cx.update_window(settings, |_, window, cx| {
+        window.render_frame(cx);
+        // Text Editing is the last section; scroll toward it until the row is on
+        // screen. A fixed delta would be brittle as the list grows.
+        let target = "edit-text-shortcut:Move Word Left";
+        for _ in 0..40 {
+            if window.try_find(target).is_some_and(|el| el.visible()) {
+                break;
+            }
+            window.scroll(
+                "shortcut-scroll",
+                gpui_kit::ScrollDelta::Lines(gpui_kit::point(0.0, -10.0)),
+                cx,
+            );
+            window.render_frame(cx);
+        }
+        window.click(target, cx);
+    })
+    .expect("click the text command's edit button");
+    cx.run_until_parked();
+
+    cx.update_window(settings, |_, window, cx| {
+        assert!(
+            window.try_find("text-shortcut-ok").is_some(),
+            "clicking a text command's row should open its shortcut dialog"
+        );
+    })
+    .expect("see the dialog");
+}
