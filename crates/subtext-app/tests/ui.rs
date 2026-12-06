@@ -7723,3 +7723,97 @@ fn an_edit_between_kills_ends_the_run(cx: &mut TestAppContext) {
         "only the last kill should come back, not a spliced accumulation"
     );
 }
+
+/// ⌃⌫ removes the text before each caret in its logical line.
+///
+/// CotEditor's `deleteToBeginningOfParagraphWith{Single,Multiple}Cursors`: each
+/// caret deletes back to its line start, and the carets end up at those starts.
+#[gpui_kit::test]
+fn paragraph_back_delete_clears_each_line_prefix(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToBeginningOfParagraph;
+
+    let (window, workspace) =
+        open_workspace_with_document(cx, "para-back", "alpha beta\ngamma delta\nepsilon zeta");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    // Single caret: after "gamma " (byte 17), deleting back to byte 11.
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(17..17, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("single caret");
+    cx.dispatch_action(window, DeleteToBeginningOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("alpha beta\ndelta\nepsilon zeta")
+    );
+    assert_eq!(cx.update(|cx| editor.read(cx).selected_range()), 11..11);
+
+    // Two carets on the original text: byte 17 and byte 31, each clearing its prefix.
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_value("alpha beta\ngamma delta\nepsilon zeta", window, cx);
+            state.set_selected_range(17..17, cx);
+            state.add_selection(31..31, cx);
+        });
+    })
+    .expect("two carets on the restored text");
+    cx.dispatch_action(window, DeleteToBeginningOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("alpha beta\ndelta\nzeta")
+    );
+    let mut ranges = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+    ranges.sort_by_key(|r| r.start);
+    assert_eq!(ranges, vec![11..11, 17..17]);
+}
+
+/// Deleting back at a CRLF line start joins the lines and preserves the full ending for Yank.
+#[gpui_kit::test]
+fn backward_line_kills_remove_whole_crlf_pairs(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{DeleteToBeginningOfLine, DeleteToBeginningOfParagraph, Yank};
+
+    let text = "abc\r\ndef\r\nghi";
+    let (window, workspace) = open_workspace_with_document(cx, "backward-crlf", text);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    for (paragraph, multiple) in [(false, false), (false, true), (true, false), (true, true)] {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_value(text, window, cx);
+                state.set_selected_range(5..5, cx);
+                if multiple {
+                    state.add_selection(10..10, cx);
+                }
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("place carets at CRLF line starts");
+
+        if paragraph {
+            cx.dispatch_action(window, DeleteToBeginningOfParagraph);
+        } else {
+            cx.dispatch_action(window, DeleteToBeginningOfLine);
+        }
+        let (expected_text, expected_ranges) = if multiple {
+            ("abcdefghi", vec![3..3, 6..6])
+        } else {
+            ("abcdef\r\nghi", vec![3..3])
+        };
+        assert_eq!(active_text(cx, &workspace).as_deref(), Some(expected_text));
+        let ranges = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+        assert_eq!(ranges, expected_ranges);
+
+        if !multiple {
+            cx.dispatch_action(window, Yank);
+            assert_eq!(active_text(cx, &workspace).as_deref(), Some(text));
+        }
+    }
+}
