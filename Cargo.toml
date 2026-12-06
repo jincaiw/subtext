@@ -9,7 +9,7 @@ members = [
 default-members = ["crates/subtext-app"]
 
 [workspace.package]
-version = "0.7.73"
+version = "0.7.74"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/jincaiw/subtext"
@@ -106,4 +106,4 @@ ropey = { opt-level = 3 }
 regex = { opt-level = 3 }
 
 [patch.crates-io]
-gpui-base = { git = "https://github.com/jincaiw/gpui-kit", rev = "017529e648832bd0750097db392bd796ad66d557" }
+gpui-base = { git = "https://github.com/jincaiw/gpui-kit", rev = "060dbc074dfab9d0b9820ff2076307202e81c164" }

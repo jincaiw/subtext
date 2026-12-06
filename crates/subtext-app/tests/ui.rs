@@ -6926,3 +6926,43 @@ fn down_keeps_the_visual_column_across_a_soft_wrap(cx: &mut TestAppContext) {
         "the visual column should be preserved: {start} → {after} (row width {per_row})"
     );
 }
+
+/// Backspace inside space indentation removes a whole soft tab.
+///
+/// CotEditor's `rangeForSoftTabDeletion`: with soft tabs on, a backspace in the
+/// leading spaces takes `tabWidth` of them on a tab stop, or the remainder back
+/// to the previous stop — not one space at a time.
+#[gpui_kit::test]
+fn backspace_removes_a_whole_soft_tab(cx: &mut TestAppContext) {
+    for (name, soft_tabs, indent_with_tab, expected) in [
+        ("soft-tab", true, false, "   foo\r\nbar"),
+        ("hard-tab", false, true, "    foo\r\n bar"),
+    ] {
+        let (window, workspace) = open_workspace_with_document(cx, name, "     foo\r\n  bar");
+        let editor = workspace
+            .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+            .expect("active editor");
+        cx.update_window(window, |_, window, cx| {
+            workspace.update(cx, |workspace, cx| {
+                workspace.settings.edit.detects_indent_style = false;
+                workspace.settings.set_indentation(soft_tabs, 2);
+                workspace.settings.edit.indent_with_tab_key = indent_with_tab;
+                workspace.apply_settings(window, cx);
+            });
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(4..4, cx);
+                state.add_selection(12..12, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("position both carets at tab stops");
+
+        cx.simulate_keystrokes(window, "backspace");
+        assert_eq!(
+            active_text(cx, &workspace).as_deref(),
+            Some(expected),
+            "{name}"
+        );
+    }
+}

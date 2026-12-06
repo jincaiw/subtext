@@ -187,6 +187,7 @@
 | 块注释 | `toggle_comment(block only)` | ✅ |
 | 取消注释 | `toggle_comment` | ✅ |
 | 向右 / 向左缩进 | `shift_right` / `shift_left` | ✅ |
+| 软 Tab 退格 | `set_indentation`（决定软/硬 Tab） | ✅ 软 Tab 模式下，光标前全是空格（≥2）时一次退格删到上一处停靠点；硬 Tab 模式仍逐字符删。判据是缩进模式（`M::CODE_EDITOR && !tab.hard_tabs`），不是「按 Tab 缩进选区」开关。fork `060dbc0`，UI 测试 `backspace_removes_a_whole_soft_tab` 同时跑两种缩进，反向验证过 |
 | 缩进转空格 / 转制表符 | `convert_indentation_to_*` | ✅ |
 | 用引号 / 双引号 / 括号 / 花括号 / 方括号包围 | `surround` | ✅ 5 种，包的是**选区**（上游 `String.surround(in:begin:end:)`）；空选区会在光标处插一对 |
 | 自定义包围 | `surround_sheet` | ✅ 上游的 sheet：`Begin:` / `End:` 两个框（`End` 的提示跟着 `Begin`）、begin 为空时 OK 置灰、end 为空表示与 begin 相同；用过的一对记在设置里。两个框**上下排**（上游并排，但 GPUI 的对话框是定宽，并排时 `End` 会被裁掉）；`Cancel` / `OK` 由 sheet 自己画（与上游一样在视图里），Enter 也能确认（§22.24） |
@@ -331,11 +332,11 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 
 | 状态 | 数量 | 占比 |
 | --- | --- | --- |
-| ✅ 完整实现 | 160 | 86% |
+| ✅ 完整实现 | 161 | 85% |
 | 🔁 等价实现（委托或改写） | 23 | 13% |
 | ⚠️ 平台受限（菜单保留） | 6 | 3% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
-| **合计** | **189** | **100%** |
+| **合计** | **190** | **100%** |
 
 数量按本表的行数计（`python3 -c` 数最后一段以状态图标开头的表格行即可复现）。⏳ 归零：
 每个缺口要么已经实现，要么确认是 GPUI 不提供的能力并改记为 ⚠️；两种情况下菜单项都保留。
