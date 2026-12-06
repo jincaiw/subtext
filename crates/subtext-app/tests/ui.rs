@@ -7873,3 +7873,48 @@ fn snippet_lines_take_the_document_ending(cx: &mut TestAppContext) {
         "the caret counts the converted ending"
     );
 }
+
+/// ⌃B / ⌃F step over whole grapheme clusters and CRLF pairs.
+///
+/// CotEditor's `moveBackwardAndForwardOverCompositeCharacters`: "e" + U+0301 is
+/// one cluster and a CRLF is one line ending, so a caret never stops inside
+/// either. (Upstream's offsets are UTF-16; the expectations here are bytes.)
+#[gpui_kit::test]
+fn backward_and_forward_step_over_graphemes_and_crlf(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{MoveLeft, MoveRight};
+
+    // Bytes: "e" 0, U+0301 1..3, "x" 3, "\r" 4, "\n" 5, "y" 6.
+    let (window, workspace) = open_workspace_with_document(cx, "grapheme-move", "e\u{301}x\r\ny");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    let ranges = |cx: &mut TestAppContext| {
+        let mut found = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+        found.sort_by_key(|r| r.start);
+        found
+    };
+    let focus = |cx: &mut TestAppContext, offsets: &[usize]| {
+        let (first, second) = (offsets[0], offsets[1]);
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(first..first, cx);
+                state.add_selection(second..second, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("place the carets");
+    };
+
+    focus(cx, &[3, 6]);
+    cx.dispatch_action(window, MoveLeft);
+    assert_eq!(
+        ranges(cx),
+        vec![0..0, 4..4],
+        "⌃B crosses the cluster and the CRLF"
+    );
+
+    focus(cx, &[0, 4]);
+    cx.dispatch_action(window, MoveRight);
+    assert_eq!(ranges(cx), vec![3..3, 6..6], "⌃F returns over both");
+}

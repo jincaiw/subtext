@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.86] — 2026-12-06
+
+### 修复：⌃F 会停在 CRLF 的两半之间（编辑区对账第十七轮）
+
+上游 `moveBackwardAndForwardOverCompositeCharacters`：光标前进后退都不停在 CRLF 两半之间，
+也不停在组合字符（`e` + U+0301）内部。
+
+SubText 实测：从 `x`（字节 3）前进停在 `\n`（字节 5），应到 `y`（6）。
+
+**fork 修复**（`jincaiw/gpui-kit` 分支 `fix/soft-tab-backspace`，commit `3061816`）：
+`next_boundary` 在 `next_grapheme_boundary` 落到 `\r` 且后跟 `\n` 时再多走一字节。
+
+### 过程中的三次错误，都被测试抓住
+
+1. **条件方向反了**：先查「新位置的前一个字符是 `\r`」，实际新位置**本身就是** `\r`。
+2. **offset 又算错**：U+0301 占 2 字节，`x` 在字节 3 而非 2 —— 这是第 5 次在 UTF-16/UTF-8
+   或字素宽度上算错偏移。用 `char_at` 断言出 `(4, 'x', '\r')` 才看清布局。
+3. **单元测试放错层**：`cx.update` 的闭包参数数量、`set_value` 需要 window，
+   最后照抄邻居测试的 `VisualTestContext` 才编译过。
+
+验证：
+
+- fork 单元测试 `test_next_boundary_crosses_a_crlf_pair`：`next_boundary(0)=3`、`(3)=6`、
+  `previous_boundary(6)=4`
+- UI 测试 `backward_and_forward_step_over_graphemes_and_crlf`：双光标 `[3,6]` →⌃B→ `[0,4]`
+  →⌃F→ `[3,6]`
+- 8 条既有 CRLF 测试全部通过，无回归
+
 ## [0.7.85] — 2026-12-06
 
 ### 修复：snippet 在 CRLF 文档里插入 LF（编辑区对账第十六轮）
