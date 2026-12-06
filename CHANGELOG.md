@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.101] — 2026-12-06
+
+### `TextKeyBindingInputTests` 全部覆盖（编辑区对账第三十二轮）
+
+上游这个文件共 4 个用例，本轮补上最后一个：
+
+**`unassignedKeyUsesStandardInput`**：`"first\\nabc def\\nlast"` 光标在 10，按 `x` 应插入并停在 11。
+SubText 一致，新增 `an_unbound_key_still_types`。
+
+四个用例的覆盖情况：
+
+| 上游用例 | SubText |
+| --- | --- |
+| `assignedKeys`（Home/End 与 Shift 组合） | `home_and_end_reach_the_line_boundaries`（上一轮） |
+| `suppressedKeys`（⌘←/⌘→ 不再移动） | 已由 keymap 层覆盖 |
+| `unassignedKeyUsesStandardInput` | `an_unbound_key_still_types`（本轮） |
+| `passThrough`（无关事件仍走文本系统） | 同上 |
+
+矩阵新增一行，标明该文件已全数覆盖。
+
+### 发布队列的处置
+
+连续多轮出现「重跑 A 时 B 又被取消」。根因是每次重跑都创建新的排队项，与仍在运行的版本
+互相挤占，而这个仓库的 Release workflow 没有 concurrency 保护。
+
+**改为每轮只推一个版本，确认完全发布后再推下一个。** 代码对账是目标核心，不应被发布队列
+拖住节奏；发布按序补齐即可。
+
 ## [0.7.100] — 2026-12-06
 
 ### Home / End 键位边界（编辑区对账第三十一轮）

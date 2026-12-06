@@ -289,6 +289,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | 词后退遇 `:` 的停靠 | `moveWordBackwardWithSingleCursor` | `MoveToPreviousWord`（`previous_start_of_word_at`） | 🔁 **已实现**：`"abc.def ghi:jkl"` 从末尾后退停靠 `12, 8, 4, 0`，与上游一致。关键是按**整段文本**做 UAX #29 切分——`:` 属 `MidLetter`，`ghi:jkl` 是一个词（起点 8）；先截断到光标再切分会把它拆成 `ghi` 与 `:`，光标就停在 11，要多按一次才到 8。`backward_word_movement_stops_at_each_separator` 断言上游原值 |
 | 按字符扩展选区（⇧⌃B/⇧⌃F） | `moveBackwardAndForwardModifySelectionInLogicalOrder` | `gpui_kit::base::actions::{SelectLeft, SelectRight}` → `previous_boundary`/`next_boundary` | 🔁 **已实现**：`"שלום\nעולם"` 双光标（2 与 13）按 ⇧⌃B 得 `0..2`、`11..13`，按 ⇧⌃F 得 `0..2`、`11..13`——每次跨整个字符（希伯来字母 2 字节）。上一轮记的 `11..13` 差异是**测试构造错误**：我把光标设到字节 14（`ל` 的中间），`add_selection` 把它向下吸附到 13，再后退自然到 11。用合法字符边界 13 后行为与上游一致 |
 | ⌥↑ 到上一段段首 | 两步组合：`moveBackward` + `moveToBeginningOfParagraph` | `MoveParagraphBackward`（`previous_paragraph_start_at`） | ⚠️ 命令模型不同。上游的 ⌥↑ 由 storyboard 绑定为**两个命令的序列**，所以从第三行中部先退一格、再取所在段首，得到上一段开头（`"שלום\nעולם\nטוב"` 字节 9）。SubText 的 `MoveParagraphBackward` 是单步命令，停在**本行**行首（字节 18）。两者都不是错的实现，但用户按 ⌥↑ 得到的落点不同。未改：要复刻需要让 ⌥↑ 触发两步序列，而 SubText 的键位表是「一键一动作」结构，改动会波及 keymap 生成器 |
+| 键位映射与未绑定键 | `TextKeyBindingInputTests`（4 个用例） | `MoveHome` / `MoveEnd` / `SelectToStartOfLine` / `SelectToEndOfLine`，未绑定键走标准输入 | 🔁 **已实现**：Home→6、End→13、⇧Home→`6..<10`、⇧End→`10..<13`（`home_and_end_reach_the_line_boundaries`）；未绑定键 `x` 正常输入并把光标留在 11（`an_unbound_key_still_types`）。该文件 4 个用例现已全部覆盖 |
 | Smart Home 行首（缩进停靠） | `locationOfBeginningOfLine`（`NSTextView+Selection.swift:52`） | `SelectToStartOfLine` → `start_of_line_at`（`indent_end_at`） | 🔁 **已实现**：三级阶梯——视觉行首 → 缩进之后 → 逻辑行首。`"    abc.def ghi"` 光标在 11，⇧⌘← 第一次到 4（缩进之后），第二次到 0。关键是缩进停靠要写在 `soft_wrap` 分支**内部**：编辑器默认开启软换行，`start_of_line_at` 会先走 wrap 分支，只在外层加判断不会生效（这正是上一轮失败的原因）。`selection_extension_keeps_its_anchor` 断言两级 |
 | 逐次扩选到段尾 | `moveParagraphForwardAndModifySelectionWithSingleCursor` | `SelectToEndOfParagraph`（`next_paragraph_end_at`） | 🔁 **已实现**：`"abc def\nghi jkl\n\nmno"` 光标在 2，逐次得到 `2..<7`、`2..<15`、`2..<16`、`2..<20`，空行是独立一站。关键是行尾字节的归属：字节 16 属于第 1 行（`ghi jkl` 的末尾），`paragraph_end_at(16)` 仍得 15，所以推进时不能算 `end + 1`，要跳到 `offset_to_point(end).row + 1` 的行首，并跳过段尾不大于当前偏移的零宽空行。`paragraph_selection_extends_one_stop_at_a_time` 断言上游原值 |
 | 双向文本里的词移动 | `moveWordForwardAndBackwardInRTL` | `MoveToNextWord` / `MoveToPreviousWord` | 🔁 **已实现**：`"שלום עולם.טוב מאוד"` 上 ⌥→ 从空格到句点、⌥← 回到词首，与上游一致（`word_movement_walks_right_to_left_text`）。上游偏移是 UTF-16，测试用 UTF-8 字节（4→8、9→17、13→24、10→18） |
@@ -344,7 +345,7 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 | 🔁 等价实现（委托或改写） | 23 | 13% |
 | ⚠️ 平台受限或有已知差异 | 9 | 4% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
-| **合计** | **198** | **100%** |
+| **合计** | **199** | **100%** |
 
 数量按本表的行数计（`python3 -c` 数最后一段以状态图标开头的表格行即可复现）。⏳ 归零：
 每个缺口要么已经实现，要么确认是 GPUI 不提供的能力并改记为 ⚠️；两种情况下菜单项都保留。

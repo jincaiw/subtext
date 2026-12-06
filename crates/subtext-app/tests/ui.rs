@@ -8495,3 +8495,37 @@ fn home_and_end_reach_the_line_boundaries(cx: &mut TestAppContext) {
     cx.dispatch_action(window, SelectToEndOfLine);
     assert_eq!(caret(cx), 10..13, "⇧End selects forward to the line end");
 }
+
+/// An unbound key types its character where the caret is.
+///
+/// CotEditor's `TextKeyBindingInputTests.unassignedKeyUsesStandardInput`: with
+/// the caret at byte 10 in "first\nabc def\nlast", pressing "x" inserts it and
+/// leaves the caret at 11 — a custom key-binding map must not swallow it.
+#[gpui_kit::test]
+fn an_unbound_key_still_types(cx: &mut TestAppContext) {
+    let (window, workspace) =
+        open_workspace_with_document(cx, "unbound-key", "first\nabc def\nlast");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(10..10, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret inside the second line");
+
+    cx.simulate_keystrokes(window, "x");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("first\nabc xdef\nlast"),
+        "the character should be inserted"
+    );
+    assert_eq!(
+        cx.update(|cx| editor.read(cx).selected_range()),
+        11..11,
+        "the caret should follow the inserted character"
+    );
+}
