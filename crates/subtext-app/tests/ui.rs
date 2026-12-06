@@ -8250,10 +8250,9 @@ fn paragraph_selection_extends_one_stop_at_a_time(cx: &mut TestAppContext) {
         cx.dispatch_action(window, SelectToEndOfParagraph);
         seen.push(range(cx));
     }
-    // Upstream: [2..<7, 2..<15, 2..<16, 2..<20].
     assert_eq!(
         seen,
-        vec![2..7, 2..7, 2..7, 2..7],
-        "see docs/FEATURE-MATRIX.md"
+        vec![2..7, 2..15, 2..16, 2..20],
+        "the empty line at byte 16 is its own stop"
     );
 }

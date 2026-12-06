@@ -6,6 +6,35 @@
 
 ---
 
+## [0.7.93] — 2026-12-06
+
+### 修复：段尾扩选跳过空行（编辑区对账第二十四轮）
+
+上一轮定位了根因但没修成。这一轮修好了。
+
+上游 `moveParagraphForwardAndModifySelectionWithSingleCursor`：`"abc def\nghi jkl\n\nmno"`
+光标在 2，逐次得到 `2..<7`、`2..<15`、`2..<16`、`2..<20`——**空行是独立一站**。
+
+根因（上一轮已定位）：字节 16 属于第 1 行（`ghi jkl` 的末尾），`paragraph_end_at(16)` 仍得 15。
+所以推进时算 `end + 1 = 16` 会原地打转。
+
+修复（`jincaiw/gpui-kit` 分支 `fix/soft-tab-backspace`，commit `75b9e4b`）：
+
+1. `next_paragraph_end_at` 不再用 `end + 1`，改为 `offset_to_point(end).row + 1` 的行首。
+2. 该行段尾若不大于当前偏移（零宽空行），继续往下一行走。
+3. `select_to_end_of_paragraph` 的推进条件从 `end == offset` 放宽为 `end <= offset`。
+
+验证：
+
+- fork 单元测试 `test_paragraph_walk_includes_the_empty_line`：`[7, 15, 16, 20]`
+- UI 测试 `paragraph_selection_extends_one_stop_at_a_time`：`[2..7, 2..15, 2..16, 2..20]`，断言上游原值
+
+### 过程
+
+这轮先写 fork 单元测试把四站打出来，改一次跑一次，两次就对了。上一轮是「改 UI 层、跑全套 UI
+测试、看差多少」——慢且看不出中间值。**先在最内层写能打印中间结果的测试**，比在 UI 层反复
+试快得多。
+
 ## [0.7.92] — 2026-12-06
 
 ### 定位段尾扩选卡住的根因（编辑区对账第二十三轮）
