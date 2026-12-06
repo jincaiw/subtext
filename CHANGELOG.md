@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.85] — 2026-12-06
+
+### 修复：snippet 在 CRLF 文档里插入 LF（编辑区对账第十六轮）
+
+上游 `insertSnippetWithCRLF`：CRLF 文档里插入格式为 `"x\n<<<CURSOR>>>y"` 的 snippet，
+应得到 `"x\r\ny"`，光标位置也按转换后的长度算。
+
+SubText 直接插入 snippet 原文，`\n` 原样进入 CRLF 文档，混用了两种行尾。
+
+修复：`Snippet::insertion` 新增 `ending` 参数，拼接时就按文档行尾写入（不是事后替换），
+所以光标偏移天然正确。`Workspace::insert_snippet` 传入 `document.line_ending()`。
+
+测试：
+
+- `a_snippet_takes_the_document_line_ending`（core）：`"x\n<<<CURSOR>>>y"` → `"x\r\ny"`，光标 3
+- `snippet_lines_take_the_document_ending`（UI）：CRLF 文档里插入后得到 `"ax\r\ny\r\nb"`，光标 4
+- 反向验证：回退拼接逻辑，UI 测试失败（`left: "ax\ny\r\nb"`）
+
+### 记录：U+2028 / U+2029 / U+0085 行尾在编辑器里不生效
+
+`subtext_core` 的行模型识别六种行尾（`LineEnding` 含 `NEL`/`LS`/`PS`），但编辑器用的
+gpui-base `display_map` 走 ropey 的 `LineType::LF`，只认 `\n`。`"a\u{2028}b\u{2029}c\u{85}d"`
+在 core 里是 4 行，在编辑器里是 1 行；⌃K 会跨过 U+2028 删掉下一行内容。
+
+ropey 的 `LineType` 只有 `LF` 与 `LF_CR`，没有这两个字符，修法要在 gpui-base 里自建行边界
+（`rope_ext.rs` 5 处 `LineType::LF`），影响光标移动、删除、选区与折行。本轮未动，记进矩阵
+的 ⚠️ 并写明影响面。
+
 ## [0.7.84] — 2026-12-06
 
 ### 修复从 CRLF 行首执行反向删除

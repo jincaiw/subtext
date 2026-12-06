@@ -4935,7 +4935,11 @@ impl Workspace {
             (selected, selection.start, indent)
         };
 
-        let insertion = snippet.insertion(&selected, &indent);
+        // Upstream converts the snippet's line endings to the document's
+        // before inserting: a snippet written with "\n" must not put LF into a
+        // CRLF file (`insertSnippetWithCRLF`).
+        let ending = document.document.line_ending();
+        let insertion = snippet.insertion(&selected, &indent, ending);
         let caret = start + insertion.caret();
         let text = insertion.text;
 

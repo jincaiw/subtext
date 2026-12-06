@@ -7817,3 +7817,59 @@ fn backward_line_kills_remove_whole_crlf_pairs(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// A snippet written with "\n" is inserted with the document's line ending.
+///
+/// CotEditor's `insertSnippetWithCRLF`: in a CRLF document the snippet's own
+/// "x\ny" must land as "x\r\ny", and the caret must be placed counting the
+/// converted ending.
+#[gpui_kit::test]
+fn snippet_lines_take_the_document_ending(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "snippet-crlf", "a\r\nb");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    let id = cx.update(|cx| {
+        workspace.update(cx, |workspace, cx| {
+            let id = 4242;
+            workspace
+                .settings
+                .snippets
+                .push(subtext_core::snippets::Snippet {
+                    id,
+                    name: "probe".to_string(),
+                    scope: None,
+                    shortcut: None,
+                    format: "x\n<<<CURSOR>>>y".to_string(),
+                });
+            workspace.rebuild_menus(cx);
+            id
+        })
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(1..1, cx); // after "a"
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+        workspace.update(cx, |workspace, cx| {
+            assert!(workspace.insert_snippet(id, window, cx), "the snippet runs");
+        });
+    })
+    .expect("insert the snippet");
+
+    cx.run_until_parked();
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("ax\r\ny\r\nb"),
+        "the snippet's LF must become the document's CRLF"
+    );
+    assert_eq!(
+        cx.update(|cx| editor.read(cx).selected_range()),
+        4..4,
+        "the caret counts the converted ending"
+    );
+}

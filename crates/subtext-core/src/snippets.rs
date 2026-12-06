@@ -469,7 +469,12 @@ impl Snippet {
     ///
     /// `selected` is the text the snippet replaces, and `indent` is the
     /// indentation of the line it is inserted on — see [`indent_at`].
-    pub fn insertion(&self, selected: &str, indent: &str) -> Insertion {
+    pub fn insertion(
+        &self,
+        selected: &str,
+        indent: &str,
+        ending: crate::line_ending::LineEnding,
+    ) -> Insertion {
         // Indent first: the cursor offsets are counted over the final text, so
         // everything that lengthens a line has to happen before they are.
         let indented = indent_lines(&self.format, indent);
@@ -482,10 +487,32 @@ impl Snippet {
             if index > 0 {
                 cursors.push(text.len());
             }
-            text.push_str(&part.replace(SELECTION_TOKEN, selected));
+            // The document's line ending is the one the file is written with, so
+            // a snippet authored with "\n" lands correctly in a CRLF document
+            // (CotEditor's `insertSnippetWithCRLF`). Converting here rather than
+            // afterwards keeps the cursor offsets counted over the final text.
+            push_with_ending(&mut text, &part.replace(SELECTION_TOKEN, selected), ending);
         }
 
         Insertion { text, cursors }
+    }
+}
+
+/// Append `part`, rewriting its line endings as `ending`.
+fn push_with_ending(out: &mut String, part: &str, ending: crate::line_ending::LineEnding) {
+    let mut offset = 0;
+    while offset < part.len() {
+        match crate::line_ending::line_ending_at(part, offset) {
+            Some((_, len)) => {
+                out.push_str(ending.as_str());
+                offset += len;
+            }
+            None => {
+                let character = part[offset..].chars().next().unwrap_or('\0');
+                out.push(character);
+                offset += character.len_utf8();
+            }
+        }
     }
 }
 
@@ -1020,7 +1047,11 @@ mod tests {
     /// Upstream's `simpleSnippet`.
     #[test]
     fn a_selection_and_a_cursor_fill_one_line() {
-        let insertion = snippet("<h1><<<SELECTION>>><<<CURSOR>>></h1>").insertion("abc", "");
+        let insertion = snippet("<h1><<<SELECTION>>><<<CURSOR>>></h1>").insertion(
+            "abc",
+            "",
+            crate::line_ending::LineEnding::LF,
+        );
         assert_eq!(insertion.text, "<h1>abc</h1>");
         assert_eq!(insertion.cursors, [7]);
         assert_eq!(insertion.caret(), 7);
@@ -1031,14 +1062,21 @@ mod tests {
     fn a_cursor_token_in_the_selection_stays_literal() {
         // The split happens before the selection is substituted, so a token that
         // is part of the selected text is not treated as a marker.
-        let insertion = snippet("<q><<<SELECTION>>></q>").insertion("a<<<CURSOR>>>b", "");
+        let insertion = snippet("<q><<<SELECTION>>></q>").insertion(
+            "a<<<CURSOR>>>b",
+            "",
+            crate::line_ending::LineEnding::LF,
+        );
         assert_eq!(insertion.text, "<q>a<<<CURSOR>>>b</q>");
         assert!(insertion.cursors.is_empty());
         assert_eq!(insertion.caret(), insertion.text.len());
 
         // The format's own cursor token still works beside it.
-        let insertion =
-            snippet("<q><<<SELECTION>>><<<CURSOR>>></q>").insertion("x<<<CURSOR>>>y", "");
+        let insertion = snippet("<q><<<SELECTION>>><<<CURSOR>>></q>").insertion(
+            "x<<<CURSOR>>>y",
+            "",
+            crate::line_ending::LineEnding::LF,
+        );
         assert_eq!(insertion.text, "<q>x<<<CURSOR>>>y</q>");
         assert_eq!(insertion.cursors, [17]);
     }
@@ -1050,14 +1088,14 @@ mod tests {
 
         // Without indentation the format goes in as written, minus the cursor
         // tokens — those are markers, not text.
-        let insertion = snippet(format).insertion("", "");
+        let insertion = snippet(format).insertion("", "", crate::line_ending::LineEnding::LF);
         assert_eq!(insertion.text, "<ul>\n    <li></li>\n    <li></li>\n</ul>");
         assert_eq!(insertion.cursors, [13, 27]);
 
         // With it, every line break gains the document's indentation — the
         // lines the format already indented included, which is what makes a
         // snippet land inside a block.
-        let insertion = snippet(format).insertion("", "    ");
+        let insertion = snippet(format).insertion("", "    ", crate::line_ending::LineEnding::LF);
         assert_eq!(
             insertion.text,
             "<ul>\n        <li></li>\n        <li></li>\n    </ul>"
@@ -1067,20 +1105,46 @@ mod tests {
 
     #[test]
     fn a_carriage_return_pair_is_one_line_break() {
-        let insertion = snippet("a\r\nb\rc\u{85}d\u{2028}e").insertion("", "  ");
-        assert_eq!(insertion.text, "a\r\n  b\r  c\u{85}  d\u{2028}  e");
+        // All six endings are recognized for indenting, and the result carries
+        // the document's own ending.
+        let insertion = snippet("a\r\nb\rc\u{85}d\u{2028}e").insertion(
+            "",
+            "  ",
+            crate::line_ending::LineEnding::LF,
+        );
+        assert_eq!(insertion.text, "a\n  b\n  c\n  d\n  e");
+    }
+
+    #[test]
+    fn a_snippet_takes_the_document_line_ending() {
+        let insertion =
+            snippet("x\n<<<CURSOR>>>y").insertion("", "", crate::line_ending::LineEnding::CRLF);
+        assert_eq!(insertion.text, "x\r\ny");
+        assert_eq!(
+            insertion.caret(),
+            3,
+            "the caret counts the converted ending"
+        );
     }
 
     #[test]
     fn a_format_without_a_cursor_leaves_the_caret_after_the_text() {
-        let insertion = snippet("<b><<<SELECTION>>></b>").insertion("x", "");
+        let insertion = snippet("<b><<<SELECTION>>></b>").insertion(
+            "x",
+            "",
+            crate::line_ending::LineEnding::LF,
+        );
         assert_eq!(insertion.text, "<b>x</b>");
         assert_eq!(insertion.caret(), 8);
     }
 
     #[test]
     fn a_selection_holding_a_selection_token_is_not_expanded() {
-        let insertion = snippet("[<<<SELECTION>>>]").insertion("<<<SELECTION>>>", "");
+        let insertion = snippet("[<<<SELECTION>>>]").insertion(
+            "<<<SELECTION>>>",
+            "",
+            crate::line_ending::LineEnding::LF,
+        );
         assert_eq!(insertion.text, "[<<<SELECTION>>>]");
     }
 
