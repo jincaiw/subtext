@@ -7083,3 +7083,73 @@ fn delete_to_end_of_line_stops_before_a_crlf_ending(cx: &mut TestAppContext) {
         Some("abc\r\ndef\r\n")
     );
 }
+
+/// Backspace with several carets deletes one character at each, merging
+/// overlapping ranges rather than double-deleting.
+///
+/// CotEditor's `multipleDelete(forward: false)` maps every insertion point to
+/// the character before it, then `.merged` — adjacent carets must not remove
+/// the same character twice.
+#[gpui_kit::test]
+fn backspace_with_multiple_carets_merges_overlapping_ranges(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "multi-backspace", "abcdefgh");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx);
+            state.add_selection(4..4, cx); // adjacent: the two deletions overlap
+            state.add_selection(7..7, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("three carets");
+
+    cx.simulate_keystrokes(window, "backspace");
+    // Caret 3 deletes 'c' (2), caret 4 deletes 'd' (3), caret 7 deletes 'g' (6).
+    // The first two ranges are adjacent, so they merge instead of shifting.
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abefh"),
+        "each caret should delete the character before it, once"
+    );
+}
+
+/// Cutting with several selections removes every selected span and puts their
+/// text on the clipboard, one line per selection — CotEditor's `cut(_:)` merges
+/// all `insertionRanges` into one edit before recomputing the carets.
+#[gpui_kit::test]
+fn cut_with_multiple_selections_removes_every_span(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "multi-cut", "abcdefghij");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(1..3, cx); // "bc"
+            state.add_selection(5..7, cx); // "fg"
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two selections");
+
+    cx.simulate_keystrokes(window, "cmd-x");
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("adehij"),
+        "the two selected spans should be removed"
+    );
+    assert_eq!(
+        cx.read_from_clipboard()
+            .and_then(|item| item.text().map(String::from))
+            .as_deref(),
+        Some("bc\nfg"),
+        "each selection should contribute a line to the clipboard"
+    );
+}
