@@ -2430,7 +2430,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.11.0"
-source = "git+https://github.com/jincaiw/gpui-kit?rev=f5acf375740b07a9de4e179d0471ad76b66ddef8#f5acf375740b07a9de4e179d0471ad76b66ddef8"
+source = "git+https://github.com/jincaiw/gpui-kit?rev=7deccd91cb45b8ae67e205e8755f643d9c74dcb7#7deccd91cb45b8ae67e205e8755f643d9c74dcb7"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -7194,7 +7194,7 @@ dependencies = [
 
 [[package]]
 name = "subtext-app"
-version = "0.7.81"
+version = "0.7.82"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -7222,7 +7222,7 @@ dependencies = [
 
 [[package]]
 name = "subtext-core"
-version = "0.7.81"
+version = "0.7.82"
 dependencies = [
  "encoding_rs",
  "jiff 0.2.38",
@@ -7240,7 +7240,7 @@ dependencies = [
 
 [[package]]
 name = "subtext-syntax"
-version = "0.7.81"
+version = "0.7.82"
 dependencies = [
  "codebook-tree-sitter-latex",
  "fancy-regex",
@@ -7274,7 +7274,7 @@ dependencies = [
 
 [[package]]
 name = "subtext-theme"
-version = "0.7.81"
+version = "0.7.82"
 dependencies = [
  "serde",
  "serde_json",

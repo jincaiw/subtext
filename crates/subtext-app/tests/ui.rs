@@ -7511,3 +7511,100 @@ fn line_end_actions_stay_at_a_soft_wrap(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// Deleting to the line end when the caret is already at a soft-wrap end is a
+/// no-op — the text and the caret both stay put.
+///
+/// CotEditor's `deleteToEndOfSoftWrappedLineEnd`: the wrap boundary is not a line
+/// end, so there is nothing to delete and the caret must not jump to the logical
+/// end of the line.
+#[gpui_kit::test]
+fn delete_to_line_end_at_a_soft_wrap_end_changes_nothing(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::MoveEnd;
+
+    let line = "abcd.efg ".repeat(14) + "end";
+    let text = format!("{line}\n{line}");
+    let (window, workspace) =
+        open_workspace_with_document_sized(cx, "wrap-delete-end", &text, size(px(320.), px(600.)));
+    install_menu_handlers(cx, window, &workspace);
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.text_editing_shortcuts.insert(
+                "Delete to End of Line".to_string(),
+                "ctrl-alt-k".to_string(),
+            );
+            workspace.rebuild_menus(cx);
+        });
+    });
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    // Find the boundary independently of the movement action.
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.window.enables_hanging_indent = false;
+            workspace.apply_settings(window, cx);
+            workspace.set_font_monospaced(cx);
+        });
+        editor.update(cx, |state, cx| {
+            state.set_soft_wrap(true, window, cx);
+            state.set_selected_range(3..3, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("enable wrap and place the caret");
+    let (row_end, next_row_end) = cx.update(|cx| {
+        let state = editor.read(cx);
+        let map = state.display_map();
+        let row = map.offset_to_display_row(3, false);
+        (
+            map.display_row_column_to_offset(row + 1, 0),
+            map.display_row_column_to_offset(row + 2, 0),
+        )
+    });
+    assert!(3 < row_end && row_end < next_row_end && next_row_end < line.len());
+
+    let ranges = |cx: &mut TestAppContext| {
+        cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>())
+    };
+    for multiple in [false, true] {
+        cx.update_window(window, |_, _, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(3..3, cx);
+                if multiple {
+                    let second = line.len() + 1 + 3;
+                    state.add_selection(second..second, cx);
+                }
+            });
+        })
+        .expect("set the carets on the wrapped lines");
+        cx.dispatch_action(window, MoveEnd);
+        let mut expected = vec![row_end..row_end];
+        if multiple {
+            let second = line.len() + 1 + row_end;
+            expected.push(second..second);
+        }
+        assert_eq!(ranges(cx), expected);
+        cx.simulate_keystrokes(window, "ctrl-alt-k");
+        assert_eq!(active_text(cx, &workspace).as_deref(), Some(text.as_str()));
+        assert_eq!(ranges(cx), expected);
+    }
+
+    // Setting a bare byte offset gives it leading affinity. At the same offset
+    // the caret now starts the next visual row, whose contents can be deleted.
+    cx.update_window(window, |_, _, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(row_end..row_end, cx)
+        });
+    })
+    .expect("caret at the next visual row's start");
+    cx.simulate_keystrokes(window, "ctrl-alt-k");
+    let mut expected = text;
+    expected.replace_range(row_end..next_row_end, "");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some(expected.as_str())
+    );
+}
