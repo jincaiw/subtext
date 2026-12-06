@@ -6,6 +6,25 @@
 
 ---
 
+## [0.7.103] — 2026-12-06
+
+### 段落删除的边界用例（编辑区对账第三十四轮）
+
+三条用例，全部与上游一致：
+
+| 上游用例 | 结果 |
+| --- | --- |
+| `deleteToEndOfParagraphPreservesCursorAtDocumentEnd` | `"abc\\ndef"` 双光标（1、7）⌃E 得 `"a\\ndef"`，光标 `1`、`5`——文档末尾的光标保留 |
+| `deleteToBeginningOfParagraphWithSingleCursor` | 光标 17 ⌃U 得 `"alpha beta\\ndelta\\nepsilon zeta"`，光标 11 |
+| `deleteToBeginningOfJoinsLinesWithSingleCursor` | `"abc\\r\\ndef\\r\\nghi"` 光标 5 ⌃U 得 `"abcdef\\r\\nghi"`，光标 3——整个 CRLF 被删 |
+
+新增 `paragraph_end_delete_keeps_a_caret_at_the_document_end`、
+`paragraph_back_delete_removes_to_the_line_start`、
+`paragraph_back_delete_at_a_line_start_joins_lines`。
+
+第二条与第三条合起来说明：⌃U 在行中删到行首、在行首删整个换行——这是同一个命令的两种落点，
+而 CRLF 始终作为整体处理（0.7.84 修的就是这一点）。
+
 ## [0.7.102] — 2026-12-06
 
 ### 段落删除的两条用例（编辑区对账第三十三轮）

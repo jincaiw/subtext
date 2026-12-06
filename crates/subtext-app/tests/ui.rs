@@ -8611,3 +8611,111 @@ fn paragraph_back_delete_handles_two_carets(cx: &mut TestAppContext) {
     ranges.sort_by_key(|r| r.start);
     assert_eq!(ranges, vec![11..11, 17..17], "both carets keep their place");
 }
+
+/// ⌃E keeps a caret that sits at the document end.
+///
+/// CotEditor's `deleteToEndOfParagraphPreservesCursorAtDocumentEnd`: in
+/// "abc\ndef" with carets at 1 and 7, one press leaves "a\ndef" with both
+/// carets — the one at the end has nothing to delete but is not dropped.
+#[gpui_kit::test]
+fn paragraph_end_delete_keeps_a_caret_at_the_document_end(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToEndOfParagraph;
+
+    let (window, workspace) = open_workspace_with_document(cx, "end-caret", "abc\ndef");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(1..1, cx);
+            state.add_selection(7..7, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two carets");
+
+    cx.dispatch_action(window, DeleteToEndOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("a\ndef"),
+        "only the first caret's line tail should go"
+    );
+    let mut ranges = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+    ranges.sort_by_key(|r| r.start);
+    assert_eq!(ranges, vec![1..1, 5..5], "both carets survive");
+}
+
+/// ⌃U with one caret removes the text before it in the logical line.
+///
+/// CotEditor's `deleteToBeginningOfParagraphWithSingleCursor`: from byte 17 in
+/// "alpha beta\ngamma delta\nepsilon zeta" the result is
+/// "alpha beta\ndelta\nepsilon zeta" with the caret at 11.
+#[gpui_kit::test]
+fn paragraph_back_delete_removes_to_the_line_start(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToBeginningOfParagraph;
+
+    let (window, workspace) = open_workspace_with_document(
+        cx,
+        "para-back-single",
+        "alpha beta\ngamma delta\nepsilon zeta",
+    );
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(17..17, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret inside the second line");
+
+    cx.dispatch_action(window, DeleteToBeginningOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("alpha beta\ndelta\nepsilon zeta"),
+        "the text before the caret on its line should go"
+    );
+    assert_eq!(
+        cx.update(|cx| editor.read(cx).selected_range()),
+        11..11,
+        "the caret lands on the line start"
+    );
+}
+
+/// ⌃U at a line start joins the previous line, CRLF and all.
+///
+/// CotEditor's `deleteToBeginningJoinsLinesWithSingleCursor`: in
+/// "abc\r\ndef\r\nghi" with the caret at byte 5 (the start of "def"), the press
+/// removes the whole "\r\n" and leaves "abcdef\r\nghi" with the caret at 3.
+#[gpui_kit::test]
+fn paragraph_back_delete_at_a_line_start_joins_lines(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToBeginningOfParagraph;
+
+    let (window, workspace) = open_workspace_with_document(cx, "join-lines", "abc\r\ndef\r\nghi");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(5..5, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret at the second line's start");
+
+    cx.dispatch_action(window, DeleteToBeginningOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abcdef\r\nghi"),
+        "the whole CRLF should go, not half of it"
+    );
+    assert_eq!(
+        cx.update(|cx| editor.read(cx).selected_range()),
+        3..3,
+        "the caret joins the first line's end"
+    );
+}
