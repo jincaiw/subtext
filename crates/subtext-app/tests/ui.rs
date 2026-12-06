@@ -8390,3 +8390,64 @@ fn modifying_selection_steps_whole_characters(cx: &mut TestAppContext) {
     cx.dispatch_action(window, SelectRight);
     assert_eq!(ranges(cx), vec![0..2, 11..13], "one letter forward again");
 }
+
+/// A second caret does not change what the first one does.
+///
+/// CotEditor's `moveParagraphAndModifySelectionMatchesMultipleCursors`: for any
+/// caret position and any sequence of paragraph-selection commands, the first
+/// caret lands in the same place whether or not a second caret exists.
+#[gpui_kit::test]
+fn a_second_caret_does_not_change_the_first(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{SelectParagraphBackward, SelectParagraphForward};
+
+    let text = "abc def\nghi jkl\n\nmno";
+    let length = text.len();
+    let string = format!("{text}\n\n{text}");
+    let offset = length + 2;
+    let sequences: [&[u8]; 4] = [&[0], &[0, 0], &[1, 0], &[0, 1]];
+
+    let (window, workspace) = open_workspace_with_document(cx, "para-invariant", &string);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    let run = |cx: &mut TestAppContext, location: usize, multiple: bool, sequence: &[u8]| {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_value(&string, window, cx);
+                state.set_selected_range(location..location, cx);
+                if multiple {
+                    state.add_selection(location + offset..location + offset, cx);
+                }
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("place the carets");
+        for step in sequence {
+            if *step == 0 {
+                cx.dispatch_action(window, SelectParagraphForward);
+            } else {
+                cx.dispatch_action(window, SelectParagraphBackward);
+            }
+        }
+        let mut ranges = cx.update(|cx| {
+            let mut found = editor.read(cx).selection_ranges().collect::<Vec<_>>();
+            found.sort_by_key(|r| r.start);
+            found
+        });
+        ranges.into_iter().next().unwrap_or(0..0)
+    };
+
+    // A sample of positions, including both paragraph boundaries.
+    for location in [0, 2, 7, 8, 15, 16, 20] {
+        for sequence in sequences {
+            let single = run(cx, location, false, sequence);
+            let multiple = run(cx, location, true, sequence);
+            assert_eq!(
+                single, multiple,
+                "location {location}, sequence {sequence:?}: a second caret changed the first"
+            );
+        }
+    }
+}
