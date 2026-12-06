@@ -32,12 +32,11 @@ fork `jincaiw/gpui-kit` 分支 `fix/soft-tab-backspace`，commit `ba51fd6`：把
 `paragraph_tail_for_deletion` —— 内容还有剩余就删到内容末尾，已经到末尾就删**下一个字素簇**
 （CRLF 是一个簇，两个字节一起走）。
 
-删除与 kill buffer 走同一个函数，所以 ⌃Y 取回的也是完整换行。第一版只改了删除、kill
-buffer 另算，⌃Y 会还原半个换行——补测试时才发现的。
+删除和写入 kill buffer 共用同一个范围。按 ⌃Y 可以完整恢复刚删掉的 CRLF。
 
 ## 验证
 
 - `ctrl_k_at_a_crlf_line_end_takes_the_whole_ending`：⌃K 后断言文档，再 ⌃Y 断言 CRLF 完整恢复
 - 反向验证：pin 回 `060dbc0`，失败（`left: "abc\ndef\r\n"`）
-- 三条 CRLF ⌃K 测试全部通过（行首、行尾、取回）
+- 三条 ⌃K 相关测试通过，覆盖 CRLF 行首删除、CRLF 行末删除与恢复，以及 LF 行内删除与恢复
 - `tools/check.sh --full` 全绿

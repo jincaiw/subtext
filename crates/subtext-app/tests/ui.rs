@@ -6878,14 +6878,12 @@ fn ctrl_e_in_a_crlf_document_stops_before_the_line_ending(cx: &mut TestAppContex
 /// ↓ moves one *visual* line when a logical line is soft-wrapped, keeping the
 /// column.
 ///
-/// Upstream computes this geometrically — `lowerInsertionLocation` takes the
-/// glyph's bounding rect and looks one point below it — because AppKit's own
-/// movement does not keep the column across a wrap. The behaviour to match is
-/// that ↓ from the middle of a wrapped logical line lands on the same visual
-/// column one row down, not at the start of the next logical line.
+/// CotEditor's `lowerInsertionLocation` uses glyph geometry to keep the
+/// horizontal position when moving one visual row. With a monospaced font and
+/// no hanging indent, the display map can express the same target as a column.
 #[gpui_kit::test]
 fn down_keeps_the_visual_column_across_a_soft_wrap(cx: &mut TestAppContext) {
-    use gpui_kit::base::input::MoveDown;
+    use gpui_kit::base::input::{MoveDown, MoveUp};
 
     // One long logical line that wraps several times in a narrow window.
     let text = "word ".repeat(60);
@@ -6895,6 +6893,13 @@ fn down_keeps_the_visual_column_across_a_soft_wrap(cx: &mut TestAppContext) {
         .read_with(cx, |workspace, _| workspace.active_editor().cloned())
         .expect("active editor");
     cx.update_window(window, |_, window, cx| {
+        // With fixed-width ASCII and no hanging indent, the byte column is also
+        // the visual column on each wrapped row.
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.window.enables_hanging_indent = false;
+            workspace.apply_settings(window, cx);
+            workspace.set_font_monospaced(cx);
+        });
         editor.update(cx, |state, cx| {
             state.set_soft_wrap(true, window, cx);
             state.set_selected_range(6..6, cx);
@@ -6904,26 +6909,38 @@ fn down_keeps_the_visual_column_across_a_soft_wrap(cx: &mut TestAppContext) {
     })
     .expect("enable wrap");
 
-    let start = cx.update(|cx| editor.read(cx).selected_range().start);
+    let (start, expected_row, expected_offset) = cx.update(|cx| {
+        let state = editor.read(cx);
+        let map = state.display_map();
+        let start = state.selected_range().start;
+        let row = map.offset_to_display_row(start, false);
+        let column = start - map.display_row_column_to_offset(row, 0);
+        let next_row = row + 1;
+        assert!(next_row < map.display_row_count(), "fixture must wrap");
+        (
+            start,
+            next_row,
+            map.display_row_column_to_offset(next_row, column),
+        )
+    });
+
     cx.dispatch_action(window, MoveDown);
     cx.run_until_parked();
-    let after = cx.update(|cx| editor.read(cx).selected_range().start);
+    let (row, offset) = cx.update(|cx| {
+        let state = editor.read(cx);
+        let offset = state.selected_range().start;
+        (
+            state.display_map().offset_to_display_row(offset, false),
+            offset,
+        )
+    });
+    assert_eq!((row, offset), (expected_row, expected_offset));
 
-    assert!(after > start, "↓ should move down: {start} → {after}");
-    // One visual row holds a fixed number of characters at this width, so the
-    // advance is that width — far more than a single character, and far less
-    // than the whole logical line.
-    let per_row = after - start;
-    assert!(
-        per_row > 1 && per_row < text.len(),
-        "↓ should advance by one visual row: {start} → {after}"
-    );
-    // Keeping the column means the offset inside the row is the same before and
-    // after: both land at the same place within their wrapped row.
+    cx.dispatch_action(window, MoveUp);
+    cx.run_until_parked();
     assert_eq!(
-        start % per_row,
-        after % per_row,
-        "the visual column should be preserved: {start} → {after} (row width {per_row})"
+        cx.update(|cx| editor.read(cx).selected_range()),
+        start..start
     );
 }
 
