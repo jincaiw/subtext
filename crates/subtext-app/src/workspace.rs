@@ -4408,12 +4408,45 @@ impl Workspace {
         Some(count)
     }
 
-    /// Select the word under the caret, as ⌘D does.
+    /// Select the word under the caret or add the next matching selection.
     pub fn select_word(&mut self, cx: &mut Context<Self>) {
         let Some(text) = self.active_text(cx) else {
             return;
         };
-        let offset = self.active_selection(cx).start.min(text.len());
+        let current = self.active_selection(cx);
+        // Upstream's `selectWord(_:)` extends a non-empty selection to the next
+        // occurrence of the same text, wrapping around from the top. Only an
+        // empty selection picks the word at the caret.
+        if !current.is_empty() {
+            let Some(document) = self.documents.get(self.active) else {
+                return;
+            };
+            let editor = document.editor();
+            editor.update(cx, |state, cx| {
+                let Some(selected) = text.get(current.clone()) else {
+                    return;
+                };
+                let next = text[current.end..]
+                    .match_indices(selected)
+                    .map(|(index, _)| current.end + index)
+                    .chain(
+                        text[..current.start]
+                            .match_indices(selected)
+                            .map(|(index, _)| index),
+                    )
+                    .map(|start| start..start + selected.len())
+                    .find(|candidate| {
+                        state.selection_ranges().all(|range| {
+                            candidate.end <= range.start || range.end <= candidate.start
+                        })
+                    });
+                if let Some(next) = next {
+                    state.add_selection_and_activate(next, cx);
+                }
+            });
+            return;
+        }
+        let offset = current.start.min(text.len());
         // Upstream's `wordRange(at:)` selects one of its `additionalWordSeparators`
         // on its own when the insertion point is on it; otherwise the word stops
         // at such a separator. Selection has to agree with ⌥←/⌥→ (`.,:`).

@@ -7200,3 +7200,43 @@ fn select_word_at_a_punctuation_separator(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// SelectWord extends an existing selection to the next occurrence.
+///
+/// CotEditor's `selectWord(_:)`: an empty selection selects the word at each
+/// caret; a non-empty one appends the next occurrence of the selected text,
+/// wrapping around from the top and skipping ranges already selected.
+#[gpui_kit::test]
+fn select_word_extends_an_existing_selection(cx: &mut TestAppContext) {
+    let (window, workspace) =
+        open_workspace_with_document(cx, "select-next", "foo bar foo baz foo");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(8..11, cx); // The middle occurrence.
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("select the middle foo");
+
+    for expected in [16..19, 0..3] {
+        cx.dispatch_action(window, subtext_app::actions::edit::SelectWord);
+        assert_eq!(cx.update(|cx| editor.read(cx).selected_range()), expected);
+    }
+
+    // All three occurrences are now selected; further calls must not add a
+    // duplicate. The active selection stays where it was.
+    cx.dispatch_action(window, subtext_app::actions::edit::SelectWord);
+    assert_eq!(cx.update(|cx| editor.read(cx).selected_range()), 0..3);
+
+    cx.update_window(window, |_, window, cx| window.input("X", cx))
+        .expect("replace all selected occurrences");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("X bar X baz X")
+    );
+}
