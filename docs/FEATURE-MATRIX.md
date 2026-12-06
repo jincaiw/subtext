@@ -287,6 +287,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | Option 点击打开 / Option+Shift 显示 | `ScriptManager.launchScript` 读 `NSEvent.modifierFlags` | `subtext_core::scripts::Choosing` | 🔁 **已实现**：上游在动作触发时读修饰键（不是读菜单项字段），`ScriptManager.launchScript` 的 `switch NSEvent.modifierFlags` 只有两种非执行分支——`[.option]` 打开脚本、`[.option, .shift]` 在 Finder 中显示。这里从 `Window::modifiers()` 读同一份状态，`Choosing::of` 按上游的**精确集合**匹配：Option → 打开，Option+Shift → 显示，其余（含 Option+Command）→ 执行。3 条测试覆盖两个命中组合与七种不命中组合 |
 | U+2028 / U+2029 / U+0085 行尾 | 六种行尾（`LineEnding::{NEL,LS,PS}`） | 编辑器行模型（gpui-base `LineType::LF`） | ⚠️ **文档模型与编辑器不一致**。`subtext_core::line_ending::split_lines` 识别六种行尾，`LineEnding` 枚举含 `NEL`/`LS`/`PS`；编辑器用的 `display_map` 走 ropey 的 `LineType::LF`，只认 `\n`（`\r` 由 CRLF 隐式处理）。`"a\u{2028}b\u{2029}c\u{85}d"` 在 core 里是 4 行，在编辑器里是 1 行。实测 ⌃K 在 `"abc def\u{2028}ghi\r\nxyz"` 的偏移 5 处会跨过分隔符删掉 `ghi`，上游只删到分隔符前。ropey 的 `LineType` 只有 `LF` 和 `LF_CR`，没有这两个字符，修法要在 gpui-base 里自建行边界（`rope_ext.rs` 中 5 处 `LineType::LF`），影响面覆盖光标移动、删除、选区与折行，本轮未动 |
 | 词后退遇 `:` 的停靠 | `moveWordBackwardWithSingleCursor` | `MoveToPreviousWord`（`previous_start_of_word_at`） | 🔁 **已实现**：`"abc.def ghi:jkl"` 从末尾后退停靠 `12, 8, 4, 0`，与上游一致。关键是按**整段文本**做 UAX #29 切分——`:` 属 `MidLetter`，`ghi:jkl` 是一个词（起点 8）；先截断到光标再切分会把它拆成 `ghi` 与 `:`，光标就停在 11，要多按一次才到 8。`backward_word_movement_stops_at_each_separator` 断言上游原值 |
+| Smart Home 行首（缩进停靠） | `locationOfBeginningOfLine`（`NSTextView+Selection.swift:52`） | `SelectToStartOfLine` → `start_of_line_at` | ⚠️ 已知差异。上游是三级阶梯：视觉行首 → 缩进之后 → 逻辑行首。`"    abc.def ghi"` 光标在 11 时 ⇧⌘← 到 **4**（缩进之后），SubText 直接到 0。试过在 `start_of_line_at` 里加缩进停靠，UI 测试仍得到 0——说明 `select_to_start_of_line` 没有走那条路径（`indent_end_at` 已写好但未生效），本轮未继续追；fork 回到已验证 revision，`selection_extension_keeps_its_anchor` 钉住现状（词扩展 `8..11` 与上游一致，行扩展到 0） |
 | 逐次扩选到段尾 | `moveParagraphForwardAndModifySelectionWithSingleCursor` | `SelectToEndOfParagraph`（`next_paragraph_end_at`） | 🔁 **已实现**：`"abc def\nghi jkl\n\nmno"` 光标在 2，逐次得到 `2..<7`、`2..<15`、`2..<16`、`2..<20`，空行是独立一站。关键是行尾字节的归属：字节 16 属于第 1 行（`ghi jkl` 的末尾），`paragraph_end_at(16)` 仍得 15，所以推进时不能算 `end + 1`，要跳到 `offset_to_point(end).row + 1` 的行首，并跳过段尾不大于当前偏移的零宽空行。`paragraph_selection_extends_one_stop_at_a_time` 断言上游原值 |
 | 双向文本里的词移动 | `moveWordForwardAndBackwardInRTL` | `MoveToNextWord` / `MoveToPreviousWord` | 🔁 **已实现**：`"שלום עולם.טוב מאוד"` 上 ⌥→ 从空格到句点、⌥← 回到词首，与上游一致（`word_movement_walks_right_to_left_text`）。上游偏移是 UTF-16，测试用 UTF-8 字节（4→8、9→17、13→24、10→18） |
 | 双向文本里的词删除 | `BidiSelectionTests.deleteWordForward` | `DeleteToNextWordEnd` | ⚠️ 已知差异。`"abc שלום.עולם def"` 光标在希伯来语段起点时，上游删掉整个连续 RTL 段得到 `"abc def"`（其 `deleteWordForward` 走 AppKit 原生词边界），SubText 按 `.,:` 规则在句点处停下，得到 `"abc .עולם def"`。`forward_word_delete_stops_at_a_dot_inside_rtl_text` 记录当前行为，避免它悄悄变化 |
@@ -339,9 +340,9 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 | --- | --- | --- |
 | ✅ 完整实现 | 161 | 84% |
 | 🔁 等价实现（委托或改写） | 23 | 13% |
-| ⚠️ 平台受限或有已知差异 | 8 | 4% |
+| ⚠️ 平台受限或有已知差异 | 9 | 4% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
-| **合计** | **195** | **100%** |
+| **合计** | **196** | **100%** |
 
 数量按本表的行数计（`python3 -c` 数最后一段以状态图标开头的表格行即可复现）。⏳ 归零：
 每个缺口要么已经实现，要么确认是 GPUI 不提供的能力并改记为 ⚠️；两种情况下菜单项都保留。

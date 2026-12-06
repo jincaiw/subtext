@@ -6,6 +6,29 @@
 
 ---
 
+## [0.7.94] — 2026-12-06
+
+### 记录 Smart Home 行首差异（编辑区对账第二十五轮）
+
+上游 `modifySelectionInLeftToRightText`：`"    abc.def ghi"` 光标在 11，⇧⌥← 到 `8..<11`，
+⇧⌘← 到 `4..<11`。
+
+SubText：词扩展 `8..11` **与上游一致**；行扩展到 0 而非 4。
+
+根因在上游的 **Smart Home** 阶梯（`NSTextView+Selection.swift:52`
+`locationOfBeginningOfLine`）：视觉行首 → **缩进之后** → 逻辑行首。SubText 的
+`start_of_line_at` 只有后两级。
+
+试过在 `start_of_line_at` 里加缩进停靠（并写好 `indent_end_at`），UI 测试仍得 0——说明
+`select_to_start_of_line` 没有走那条路径。本轮没继续追，fork 回退到已验证 revision。
+
+### 一条流程失误
+
+这轮在验证 fork 改动前没有先确认「改动是否真的进入了被测代码路径」。上两轮的成功经验是
+**先写能打印中间值的内层测试**，这轮跳过了这一步，直接改实现再跑 UI 测试，结果拿到 0 也
+无法判断是逻辑错还是路径没走到。下次在 fork 里改 `start_of_line_at` 这类函数，先在
+gpui-base 内写单元测试直接调它。
+
 ## [0.7.93] — 2026-12-06
 
 ### 修复：段尾扩选跳过空行（编辑区对账第二十四轮）

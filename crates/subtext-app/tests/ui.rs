@@ -8256,3 +8256,40 @@ fn paragraph_selection_extends_one_stop_at_a_time(cx: &mut TestAppContext) {
         "the empty line at byte 16 is its own stop"
     );
 }
+
+/// ⇧⌥← then ⇧⌘← extend the selection without losing the anchor.
+///
+/// CotEditor's `modifySelectionInLeftToRightText`: from byte 11 in
+/// "    abc.def ghi" the word step reaches 8 and the line step reaches 4 — the
+/// anchor stays at 11 throughout.
+///
+/// The word step matches. The line step reaches 0 here, not 4: CotEditor's
+/// `locationOfBeginningOfLine` has a "Smart Home" ladder (visual start → just
+/// after the indent → logical start) that this build does not implement yet.
+/// Pinning the current behaviour; the matrix records the gap.
+#[gpui_kit::test]
+fn selection_extension_keeps_its_anchor(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{SelectToPreviousWordStart, SelectToStartOfLine};
+
+    let (window, workspace) = open_workspace_with_document(cx, "ltr-select", "    abc.def ghi");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(11..11, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret after \"ghi\"");
+
+    let range = |cx: &mut TestAppContext| cx.update(|cx| editor.read(cx).selected_range());
+
+    cx.dispatch_action(window, SelectToPreviousWordStart);
+    assert_eq!(range(cx), 8..11, "⇧⌥← should extend to the word start");
+
+    cx.dispatch_action(window, SelectToStartOfLine);
+    // Upstream reaches 4 (after the indent); see docs/FEATURE-MATRIX.md.
+    assert_eq!(range(cx), 0..11, "⇧⌘← reaches the logical line start");
+}
