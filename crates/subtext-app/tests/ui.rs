@@ -8263,10 +8263,8 @@ fn paragraph_selection_extends_one_stop_at_a_time(cx: &mut TestAppContext) {
 /// "    abc.def ghi" the word step reaches 8 and the line step reaches 4 — the
 /// anchor stays at 11 throughout.
 ///
-/// The word step matches. The line step reaches 0 here, not 4: CotEditor's
-/// `locationOfBeginningOfLine` has a "Smart Home" ladder (visual start → just
-/// after the indent → logical start) that this build does not implement yet.
-/// Pinning the current behaviour; the matrix records the gap.
+/// The line step follows CotEditor's "Smart Home" ladder: after the indent
+/// first, then the logical start on a second press.
 #[gpui_kit::test]
 fn selection_extension_keeps_its_anchor(cx: &mut TestAppContext) {
     use gpui_kit::base::input::{SelectToPreviousWordStart, SelectToStartOfLine};
@@ -8290,6 +8288,8 @@ fn selection_extension_keeps_its_anchor(cx: &mut TestAppContext) {
     assert_eq!(range(cx), 8..11, "⇧⌥← should extend to the word start");
 
     cx.dispatch_action(window, SelectToStartOfLine);
-    // Upstream reaches 4 (after the indent); see docs/FEATURE-MATRIX.md.
-    assert_eq!(range(cx), 0..11, "⇧⌘← reaches the logical line start");
+    assert_eq!(range(cx), 4..11, "⇧⌘← should stop after the indent");
+
+    cx.dispatch_action(window, SelectToStartOfLine);
+    assert_eq!(range(cx), 0..11, "a second press reaches the line start");
 }

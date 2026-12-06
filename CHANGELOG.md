@@ -6,6 +6,43 @@
 
 ---
 
+## [0.7.95] — 2026-12-06
+
+### 修复：行首跳转缺少缩进停靠（编辑区对账第二十六轮）
+
+上一轮记录了这条差异就回退了。这一轮修好了。
+
+上游 `modifySelectionInLeftToRightText`：`"    abc.def ghi"` 光标在 11，⇧⌘← 到 `4..<11`
+（缩进之后），再按一次到行首。上游的 `locationOfBeginningOfLine` 是三级阶梯：视觉行首 →
+缩进之后 → 逻辑行首。
+
+**上一轮为什么没修成**：我把缩进停靠加在 `start_of_line_at` 的**外层**，但它默认开启软换行，
+函数先走 `soft_wrap` 分支并在里面 `return visual_start`，外层代码根本执行不到。
+
+这一轮按上一轮的教训，**先在 gpui-base 内写单元测试直接调 `start_of_line_at`**：
+
+```
+start_of_line_at(11, false) == 0   // 期望 4
+```
+
+一个断言就确认「路径没走到」，随后打出 `(is_single_line, soft_wrap, indent_end_at(0))`
+得到 `(false, true, 4)`——`soft_wrap` 是 `true`，问题定位到 wrap 分支。
+
+修复（`jincaiw/gpui-kit` 分支 `fix/soft-tab-backspace`，commit `9ba50eb`）：
+- 新增 `indent_end_at(start)`：返回行首缩进之后的偏移
+- wrap 分支内也应用缩进停靠，外层保留同样判断
+
+验证：
+
+- fork 单元测试 `test_start_of_line_reaches_the_indent`：`11 → 4 → 0`
+- UI 测试 `selection_extension_keeps_its_anchor`：`8..11`（词）→ `4..11`（缩进）→ `0..11`（行首）
+- `extending_to_line_start_merges_a_caret_already_there` 无回归
+
+### 方法确认
+
+「先在最内层写能打印中间值的测试」连续两轮奏效（上一轮段尾扩选、这一轮行首缩进），
+两次都是**一个断言定位根因**。这应当成为改 fork 的固定第一步。
+
 ## [0.7.94] — 2026-12-06
 
 ### 记录 Smart Home 行首差异（编辑区对账第二十五轮）
