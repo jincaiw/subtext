@@ -6,6 +6,26 @@
 
 ---
 
+## [0.7.102] — 2026-12-06
+
+### 段落删除的两条用例（编辑区对账第三十三轮）
+
+**`deleteToEndOfParagraphKeepsKillBufferWithCRLF`：与上游一致。** `"abc def\\r\\nghi"` 光标在 3，
+第一次 ⌃E 得 `"abc\\r\\nghi"`，第二次删掉 CRLF 得 `"abcghi"`，一次 ⌃Y 恢复
+`"abc def\\r\\nghi"`——kill buffer 跨 CRLF 累积。新增
+`paragraph_kills_across_a_crlf_yank_as_one`。
+
+**`deleteToBeginningOfParagraphWithMultipleCursors`：与上游一致。**
+`"alpha beta\\ngamma delta\\nepsilon zeta"` 双光标（17、31）按 ⌃U 得
+`"alpha beta\\ndelta\\nzeta"`，光标 `11` 与 `17`。新增 `paragraph_back_delete_handles_two_carets`。
+
+两条都是既有实现已经正确的行为——补测的意义在于把它们**钉住**，避免将来重构时悄悄改变。
+
+### 发布队列：确认了机制
+
+v0.7.91 重跑后成功，且被 GitHub 标为 **Latest**。这说明之前的取消不是发布失败，而是
+**并发排队被挤掉**。现在采用「一次只重跑一个、等它完成再下一个」的方式，已验证有效。
+
 ## [0.7.101] — 2026-12-06
 
 ### `TextKeyBindingInputTests` 全部覆盖（编辑区对账第三十二轮）

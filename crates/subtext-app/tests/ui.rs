@@ -8529,3 +8529,85 @@ fn an_unbound_key_still_types(cx: &mut TestAppContext) {
         "the caret should follow the inserted character"
     );
 }
+
+/// Two ⌃E presses accumulate for one ⌃Y, CRLF included.
+///
+/// CotEditor's `deleteToEndOfParagraphKeepsKillBufferWithCRLF`: in
+/// "abc def\r\nghi" the first press leaves "abc\r\nghi", the second takes the
+/// CRLF leaving "abcghi", and a single yank restores the whole original.
+#[gpui_kit::test]
+fn paragraph_kills_across_a_crlf_yank_as_one(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{DeleteToEndOfParagraph, Yank};
+
+    let (window, workspace) = open_workspace_with_document(cx, "crlf-kill", "abc def\r\nghi");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret after \"abc\"");
+
+    cx.dispatch_action(window, DeleteToEndOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc\r\nghi"),
+        "the first press takes the rest of the line"
+    );
+
+    cx.dispatch_action(window, DeleteToEndOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abcghi"),
+        "the second press takes the CRLF"
+    );
+
+    cx.dispatch_action(window, Yank);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc def\r\nghi"),
+        "one yank restores both kills"
+    );
+}
+
+/// ⌃U with two carets removes the text before each one.
+///
+/// CotEditor's `deleteToBeginningOfParagraphWithMultipleCursors`: in
+/// "alpha beta\ngamma delta\nepsilon zeta" with carets at 17 and 31, one press
+/// leaves "alpha beta\ndelta\nzeta" with the carets at 11 and 17.
+#[gpui_kit::test]
+fn paragraph_back_delete_handles_two_carets(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToBeginningOfParagraph;
+
+    let (window, workspace) = open_workspace_with_document(
+        cx,
+        "para-back-multi",
+        "alpha beta\ngamma delta\nepsilon zeta",
+    );
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(17..17, cx);
+            state.add_selection(31..31, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two carets");
+
+    cx.dispatch_action(window, DeleteToBeginningOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("alpha beta\ndelta\nzeta"),
+        "each caret should take the text before it"
+    );
+    let mut ranges = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+    ranges.sort_by_key(|r| r.start);
+    assert_eq!(ranges, vec![11..11, 17..17], "both carets keep their place");
+}
