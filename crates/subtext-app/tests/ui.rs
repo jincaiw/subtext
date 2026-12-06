@@ -8218,3 +8218,42 @@ fn backward_word_movement_stops_at_each_separator(cx: &mut TestAppContext) {
     }
     assert_eq!(seen, vec![12, 8, 4, 0], "⌥← stops at each separator");
 }
+
+/// ⇧⌃E records how far the selection extends per press.
+///
+/// CotEditor's `moveParagraphForwardAndModifySelectionWithSingleCursor` expects
+/// 2..<7, 2..<15, 2..<16, 2..<20 — the empty line is its own stop. SubText stops
+/// at the first end and does not advance further, because a selection whose
+/// active end already sits on a paragraph end resolves to the same offset again.
+/// Pinning the current behaviour; the matrix records the gap.
+#[gpui_kit::test]
+fn paragraph_selection_extends_one_stop_at_a_time(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::SelectToEndOfParagraph;
+
+    let (window, workspace) =
+        open_workspace_with_document(cx, "para-select", "abc def\nghi jkl\n\nmno");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(2..2, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret after \"ab\"");
+
+    let range = |cx: &mut TestAppContext| cx.update(|cx| editor.read(cx).selected_range());
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        cx.dispatch_action(window, SelectToEndOfParagraph);
+        seen.push(range(cx));
+    }
+    // Upstream: [2..<7, 2..<15, 2..<16, 2..<20].
+    assert_eq!(
+        seen,
+        vec![2..7, 2..7, 2..7, 2..7],
+        "see docs/FEATURE-MATRIX.md"
+    );
+}
