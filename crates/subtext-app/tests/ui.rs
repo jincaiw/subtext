@@ -8346,3 +8346,47 @@ fn boundary_carets_survive_a_delete(cx: &mut TestAppContext) {
     );
     assert_eq!(carets(cx), vec![0..0, 1..1], "both carets survive");
 }
+
+/// ⇧⌃B / ⇧⌃F step one character in logical order, multi-byte included.
+///
+/// CotEditor's `moveBackwardAndForwardModifySelectionInLogicalOrder`: one step
+/// covers a whole character. In "שלום\nעולם" (bytes: "שלום" 0..8, "\n" 8,
+/// ע 9-10, ו 11-12, ל 13-14, ם 15-16) a caret at 13 backs up to 11 and one at
+/// 11 goes forward to 13 — two bytes each, never one.
+#[gpui_kit::test]
+fn modifying_selection_steps_whole_characters(cx: &mut TestAppContext) {
+    use gpui_kit::base::actions::{SelectLeft, SelectRight};
+
+    let (window, workspace) = open_workspace_with_document(cx, "rtl-modify", "שלום\nעולם");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    let ranges = |cx: &mut TestAppContext| {
+        let mut found = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+        found.sort_by_key(|r| r.start);
+        found
+    };
+    let place = |cx: &mut TestAppContext, offsets: [usize; 2]| {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(offsets[0]..offsets[0], cx);
+                state.add_selection(offsets[1]..offsets[1], cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("place the carets");
+    };
+
+    place(cx, [2, 13]);
+    cx.dispatch_action(window, SelectLeft);
+    assert_eq!(
+        ranges(cx),
+        vec![0..2, 11..13],
+        "one letter back at each caret"
+    );
+
+    place(cx, [0, 11]);
+    cx.dispatch_action(window, SelectRight);
+    assert_eq!(ranges(cx), vec![0..2, 11..13], "one letter forward again");
+}
