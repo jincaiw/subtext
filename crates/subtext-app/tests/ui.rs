@@ -7987,3 +7987,240 @@ fn forward_word_delete_stops_at_a_dot_inside_rtl_text(cx: &mut TestAppContext) {
         "the dot is a separator here; upstream keeps the RTL run together"
     );
 }
+
+/// ⌃K at an offset before a soft-wrap end deletes only the visual row.
+///
+/// CotEditor's `deleteToEndOfSoftWrappedLine`: with one or two carets, each
+/// caret takes the rest of its visual row and no more.
+#[gpui_kit::test]
+fn paragraph_kill_stops_at_the_visual_row_end(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToEndOfLine;
+
+    let line = "abcd.efg ".repeat(14) + "end";
+    let text = format!("{line}\n{line}");
+    let (window, workspace) =
+        open_workspace_with_document_sized(cx, "wrap-kill", &text, size(px(320.), px(600.)));
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.window.enables_hanging_indent = false;
+            workspace.apply_settings(window, cx);
+            workspace.set_font_monospaced(cx);
+        });
+        editor.update(cx, |state, cx| {
+            state.set_soft_wrap(true, window, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("wrapped document");
+
+    let row_end = cx.update(|cx| {
+        let state = editor.read(cx);
+        let map = state.display_map();
+        let row = map.offset_to_display_row(3, false);
+        map.display_row_column_to_offset(row + 1, 0)
+    });
+    assert!(3 < row_end && row_end < line.len());
+
+    let (first, second) = (line.len() + 1 + 3, line.len() + 1 + row_end);
+    for multiple in [false, true] {
+        let expected_text = if multiple {
+            let mut one = line.clone();
+            one.replace_range(3..row_end, "");
+            format!("{one}\n{one}")
+        } else {
+            let mut one = line.clone();
+            one.replace_range(3..row_end, "");
+            format!("{one}\n{line}")
+        };
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_value(&text, window, cx);
+                state.set_selected_range(3..3, cx);
+                if multiple {
+                    state.add_selection(first..first, cx);
+                }
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("place the carets");
+
+        cx.dispatch_action(window, DeleteToEndOfLine);
+        assert_eq!(
+            active_text(cx, &workspace).as_deref(),
+            Some(expected_text.as_str()),
+            "only the visual row should go, multiple={multiple}"
+        );
+        let mut ranges = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+        ranges.sort_by_key(|r| r.start);
+        let expected_carets = if multiple {
+            vec![3..3, first - (row_end - 3)..first - (row_end - 3)]
+        } else {
+            vec![3..3]
+        };
+        assert_eq!(ranges, expected_carets, "each caret stays at its own start");
+    }
+}
+
+/// ⌃K with cursors at line boundaries leaves those cursors alone.
+///
+/// CotEditor's `deleteToEndOfLinePreservesBoundaryCursors`: one caret at a
+/// soft-wrap end, one inside "short", one at the document end. Only the middle
+/// caret's line tail is removed.
+#[gpui_kit::test]
+fn line_end_delete_preserves_boundary_carets(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToEndOfLine;
+
+    let line = "abcd.efg ".repeat(14) + "end";
+    let text = format!("{line}\nshort\n");
+    let (window, workspace) =
+        open_workspace_with_document_sized(cx, "boundary-carets", &text, size(px(320.), px(600.)));
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.window.enables_hanging_indent = false;
+            workspace.apply_settings(window, cx);
+            workspace.set_font_monospaced(cx);
+        });
+        editor.update(cx, |state, cx| {
+            state.set_soft_wrap(true, window, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("wrapped document");
+    let row_end = cx.update(|cx| {
+        let map = editor.read(cx).display_map();
+        let row = map.offset_to_display_row(3, false);
+        map.display_row_column_to_offset(row + 1, 0)
+    });
+
+    // The first caret sits at the visual row end; the other two are inside
+    // "short" and at the end of the document.
+    let second = line.len() + 1 + 2; // inside "short", before "ort"
+    let third = text.len();
+    // Upstream reaches the row end with `moveToEndOfLine` — which leaves the
+    // caret with trailing affinity — and only then sets the other insertion
+    // locations. Placing a bare byte offset there instead would mean the *start*
+    // of the next visual row, which does have text to delete.
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret before the row end");
+    cx.dispatch_action(window, gpui_kit::base::input::MoveEnd);
+    cx.update_window(window, |_, _, cx| {
+        editor.update(cx, |state, cx| {
+            state.add_selection(second..second, cx);
+            state.add_selection(third..third, cx);
+        });
+    })
+    .expect("three carets");
+
+    cx.dispatch_action(window, DeleteToEndOfLine);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some(format!("{line}\nsh\n").as_str()),
+        "only the middle caret's tail should go"
+    );
+    let mut ranges = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+    ranges.sort_by_key(|r| r.start);
+    assert_eq!(
+        ranges,
+        vec![row_end..row_end, second..second, second + 1..second + 1],
+        "the boundary carets stay where they were"
+    );
+}
+
+/// ⌃T at the document end swaps the two characters before the caret.
+///
+/// CotEditor's `transposeAtDocumentEnd`: with the caret at the very end of
+/// "a😀", transpose swaps "a" and the emoji, giving "😀a". The emoji is one
+/// grapheme (4 bytes), so the swap must move whole clusters, not bytes.
+#[gpui_kit::test]
+fn transpose_at_the_document_end_swaps_whole_clusters(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "transpose-end", "a\u{1F600}");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(5..5, cx); // end of "a😀" in bytes
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret at the document end");
+
+    // The command lives in the app's dispatch table, not in gpui-base.
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            assert!(
+                workspace.dispatch("Transpose", window, cx),
+                "Transpose handled"
+            );
+        });
+    })
+    .expect("dispatch Transpose");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("\u{1F600}a"),
+        "the emoji and the letter should swap whole"
+    );
+    assert_eq!(
+        cx.update(|cx| editor.read(cx).selected_range()),
+        5..5,
+        "the caret stays at the end"
+    );
+}
+
+/// ⌥← records where SubText stops in "abc.def ghi:jkl".
+///
+/// CotEditor's `moveWordBackwardWithSingleCursor` expects 12, 8, 4, 0. SubText
+/// gives 12, 11, 8, 4: it steps onto the ":" before reaching "ghi". The cause is
+/// UAX #29: segmenting the whole text makes "ghi:jkl" one word (start 8), while
+/// the truncated text splits off ":" (start 11). Two attempts to reconcile both
+/// (segmenting whole only, then taking the nearer of the two) each fixed this
+/// case and broke `word_movement_stops_at_the_coteditor_delimiters` on
+/// "foo.bar" — the two rules genuinely conflict here, so this test pins the
+/// current behaviour and the matrix records the gap.
+#[gpui_kit::test]
+fn backward_word_movement_stops_at_each_separator(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::MoveToPreviousWord;
+
+    let (window, workspace) = open_workspace_with_document(cx, "word-back", "abc.def ghi:jkl");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(15..15, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret at the end");
+
+    let caret = |cx: &mut TestAppContext| cx.update(|cx| editor.read(cx).selected_range().start);
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        cx.dispatch_action(window, MoveToPreviousWord);
+        seen.push(caret(cx));
+    }
+    // Upstream expects [12, 8, 4, 0]; this pins what SubText does today.
+    assert_eq!(
+        seen,
+        vec![12, 11, 8, 4],
+        "the colon is its own stop here — see docs/FEATURE-MATRIX.md"
+    );
+}

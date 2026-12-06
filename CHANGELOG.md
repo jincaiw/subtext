@@ -6,6 +6,67 @@
 
 ---
 
+## [0.7.89] — 2026-12-06
+
+### 转置与词后退（编辑区对账第二十轮）
+
+**`transposeAtDocumentEnd`：与上游一致。** `"a😀"` 光标在末尾时 ⌃T 交换前两个字符得到
+`"😀a"`，emoji 作为一个字素整体移动。新增 `transpose_at_the_document_end_swaps_whole_clusters`。
+
+**词后退遇 `:`：确认差异，两次尝试均回退。** 上游 `moveWordBackwardWithSingleCursor` 期望
+`"abc.def ghi:jkl"` 从末尾后退停靠 `12, 8, 4, 0`；SubText 是 `12, 11, 8, 4`——先踩到 `:`
+再跨过去。
+
+根因是 UAX #29 的切分对象：
+- 整段切分时 `ghi:jkl` 是一个词（起点 8）
+- 截断到光标处则 `:` 单独成段（起点 11）
+
+试过两种改法，**都顾此失彼**：
+
+| 改法 | `ghi:jkl` | `foo.bar` |
+| --- | --- | --- |
+| 只整段切分 | ✅ 8 | ❌ 从 7 退到 0（应 4） |
+| 取两种切分的较近者 | ✅ 8 | ✅ 4 |
+
+第二种看似都对了，但实际退化成 `12, 11, 8, 4`——`:` 仍然单独占一步。两条规则在这个用例上
+真的冲突，本轮没有找到同时满足的判据，**fork 已回退到上一个已验证的 revision**。
+
+`backward_word_movement_stops_at_each_separator` 钉住现状，矩阵记 ⚠️ 并写明两次尝试与结果。
+
+### 一条自我约束
+
+这轮在词边界上花了过多轮次，每次改动都修好一半、弄坏另一半。当改动的效果只能靠反复试错
+判断时，继续改下去的风险高于收益——回退并记录，比留下一个半对的实现更诚实。
+
+## [0.7.88] — 2026-12-06
+
+### 软换行行尾删除：多光标下的边界光标（编辑区对账第十九轮）
+
+上游 `deleteToEndOfLinePreservesBoundaryCursors`：三个光标分别位于软换行视觉行尾、短行中、
+文档末尾，⌃K 只删短行的 `"ort"`，另两个不动。
+
+SubText 实测把整个视觉行删掉了。根因是 0.7.82 的 guard 用 `self.cursor_line_end_affinity`
+——那是**活动光标**的 affinity，多光标下第一个光标被误判成「下一视觉行行首」。
+
+**fork 修复**（`jincaiw/gpui-kit` 分支 `fix/soft-tab-backspace`，commit `ba457b1`）：
+按 offset 是否等于活动光标来选 affinity——活动光标用它自己的，额外光标用尾随
+（上游设置 `insertionLocations` 时也不带 affinity，同样按视觉行尾处理）。
+
+### 一个测试构造错误，暴露了我对规则的理解不到位
+
+第一版测试用 `set_selected_range(row_end..row_end)` 直接放在视觉行尾，然后期望「不删」。
+但同一个字节偏移，前导 affinity 是**下一视觉行的开头**（有内容可删），尾随才是行尾
+（没内容可删）——0.7.82 的测试正是靠这一点区分两种情况。
+
+上游的构造顺序是先用 `moveToEndOfLine` 到达行尾（留下尾随 affinity），**再**设置额外光标。
+测试照此改写后通过。**这不是实现的问题，是我把两个不同的状态当成了一个。**
+
+验证：
+
+- `line_end_delete_preserves_boundary_carets`：三光标，只删中间那条
+- `delete_to_line_end_at_a_soft_wrap_end_changes_nothing`（0.7.82）：仍通过
+- `paragraph_kill_stops_at_the_visual_row_end`：单光标与多光标都只删视觉行，新增
+
 ## [0.7.87] — 2026-12-06
 
 ### 双向文本的词移动与删除（编辑区对账第十八轮）
