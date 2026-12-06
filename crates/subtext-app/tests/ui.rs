@@ -8451,3 +8451,47 @@ fn a_second_caret_does_not_change_the_first(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// Home / End land on the line boundaries the key-binding tests describe.
+///
+/// CotEditor's `TextKeyBindingInputTests.assignedKeys`: in "first\nabc def\nlast"
+/// with the caret on the second line, Home reaches byte 6 and End reaches 13;
+/// with Shift they select 6..<10 and 10..<13.
+#[gpui_kit::test]
+fn home_and_end_reach_the_line_boundaries(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{MoveEnd, MoveHome};
+
+    let (window, workspace) = open_workspace_with_document(cx, "home-end", "first\nabc def\nlast");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    let caret = |cx: &mut TestAppContext| cx.update(|cx| editor.read(cx).selected_range());
+
+    let place = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(10..10, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("caret inside the second line");
+    };
+
+    place(cx);
+    cx.dispatch_action(window, MoveHome);
+    assert_eq!(caret(cx), 6..6, "Home should reach the line start");
+
+    place(cx);
+    cx.dispatch_action(window, MoveEnd);
+    assert_eq!(caret(cx), 13..13, "End should reach the line end");
+
+    // ⇧Home / ⇧End extend from 10 to the same boundaries.
+    use gpui_kit::base::input::{SelectToEndOfLine, SelectToStartOfLine};
+    place(cx);
+    cx.dispatch_action(window, SelectToStartOfLine);
+    assert_eq!(caret(cx), 6..10, "⇧Home selects back to the line start");
+    place(cx);
+    cx.dispatch_action(window, SelectToEndOfLine);
+    assert_eq!(caret(cx), 10..13, "⇧End selects forward to the line end");
+}
