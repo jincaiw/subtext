@@ -6,6 +6,29 @@
 
 ---
 
+## [0.7.96] — 2026-12-06
+
+### 记录 ⌥↑ 的命令模型差异（编辑区对账第二十七轮）
+
+上游 `moveToBeginningOfPreviousParagraphInRTL` 的注释写得很清楚：它**不是**测一个命令，而是
+「emulate Option-↑ that invokes `moveBackward(_:)` and then `moveToBeginningOfParagraph(_:)`」。
+storyboard 把 ⌥↑ 绑成**两个命令的序列**。
+
+- 上游：从第三行中部先退一格，再取所在段首 → 上一段开头（`"שלום\nעולם\nטוב"` 字节 9）
+- SubText：`MoveParagraphBackward` 是单步命令 → 停在**本行**行首（字节 18）
+
+两者都不是错的实现，但用户按 ⌥↑ 得到的落点不同。
+
+**没有改**：复刻需要让 ⌥↑ 触发两步序列，而 SubText 的键位表是「一键一动作」结构
+（`resources/menu.json` → `tools/generate_menu.py` → `keymap.rs`）。改动会波及生成器与
+50 条文本命令表的一致性测试，超出本轮范围。记进矩阵 ⚠️ 并写明原因。
+
+### 一条自我修正
+
+这轮先写了一条直接 dispatch `MoveParagraphBackward` 的测试，期望 9，得到 18。一度想改实现去
+凑 9——但读了上游注释才发现**测的根本不是同一个东西**。测试构造错了，不是实现错了。
+把测试删掉、改记矩阵，比改实现去迎合一个错误的测试更对。
+
 ## [0.7.95] — 2026-12-06
 
 ### 修复：行首跳转缺少缩进停靠（编辑区对账第二十六轮）
