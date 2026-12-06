@@ -6,6 +6,33 @@
 
 ---
 
+## [0.7.75] — 2026-12-06
+
+### 修复：光标在 CRLF 行尾时 ⌃K 只删掉半个换行（编辑区对账第五轮）
+
+0.7.71 修了「⌃K 在行首删到内容末尾」的情形。这一轮查**光标已经在内容末尾**的那一半：
+`deleteToEndOfParagraph` 的兜底是「向后删一个字符」，而 CRLF 是两个字符 —— 删掉 `\r` 留下
+孤立的 `\n`。
+
+实测 `"abc\r\ndef\r\n"`、光标在 3（`abc` 之后）、⌃K：得到 `"abc\ndef\r\n"`，应为
+`"abcdef\r\n"`。
+
+这正是上游用另一条 AppKit 调用绕开的同一个缺陷（macOS 27，FB25382354）：
+
+```swift
+if … lineContentsEndIndex(at: location) == location, self.isCRLFLine(at: location) {
+    return super.deleteToEndOfLine(sender)
+}
+```
+
+**fork 修复**（`jincaiw/gpui-kit` 分支 `fix/soft-tab-backspace`，commit `ba51fd6`）：
+把删除范围收进 `paragraph_tail_for_deletion` —— 内容还有剩余就删到内容末尾，已经到末尾
+就删**下一个字素簇**（CRLF 是一个簇，两个字节一起走）。删除与 kill buffer 用同一个函数，
+所以 ⌃Y 取回的也是完整的换行。
+
+测试 `ctrl_k_at_a_crlf_line_end_takes_the_whole_ending`：⌃K 后断言文档，再 ⌃Y 断言 CRLF
+完整恢复。反向验证：pin 回 `060dbc0`，失败（`left: "abc\ndef\r\n"`）。
+
 ## [0.7.74] — 2026-12-06
 
 ### 修复：空格缩进里退格删掉整个软 Tab（编辑区对账第四轮）

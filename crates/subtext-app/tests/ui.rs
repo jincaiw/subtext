@@ -6966,3 +6966,41 @@ fn backspace_removes_a_whole_soft_tab(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// ⌃K at the end of a CRLF line takes the whole line ending.
+///
+/// Upstream routes this case through `deleteToEndOfLine` on purpose (macOS 27,
+/// FB25382354): the paragraph's contents end *is* the caret, so the thing to
+/// delete is the line ending — both characters of it, and both go into the kill
+/// buffer for ⌃Y. Deleting one byte would leave a lone `\n`.
+#[gpui_kit::test]
+fn ctrl_k_at_a_crlf_line_end_takes_the_whole_ending(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "crlf-end-kill", "abc\r\ndef\r\n");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret at the end of the first line's contents");
+
+    cx.simulate_keystrokes(window, "ctrl-k");
+
+    let text = active_text(cx, &workspace).unwrap_or_default();
+    assert_eq!(
+        text, "abcdef\r\n",
+        "⌃K at the line end should take both characters of the CRLF"
+    );
+
+    cx.simulate_keystrokes(window, "ctrl-y");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc\r\ndef\r\n"),
+        "⌃Y should restore the complete CRLF from the kill buffer"
+    );
+}
