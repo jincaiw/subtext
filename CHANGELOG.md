@@ -6,6 +6,40 @@
 
 ---
 
+## [0.7.105] — 2026-12-06
+
+### 修复：行尾光标按 ⌃K 不删换行符（编辑区对账第三十六轮）
+
+上游 `deleteToEndOfLineMergesDeletionRanges`：`"abcdef\\nlast"` 光标在 2 和 6（行尾）时，
+⌃K 应得 `"ablast"`——行尾光标的删除范围是**换行符本身**。
+
+SubText 得 `"ab\\nlast"`：换行符留下了。
+
+**根因**：0.7.82 为「软换行行尾删除应无事可做」加的 guard 范围过宽——
+
+```rust
+if soft_wrap && is_code_editor() && line_end_at(offset, affinity, true) == offset {
+    return offset..offset;
+}
+```
+
+它把**逻辑行尾**也算进了「无事可做」。但软换行的行尾与逻辑行尾是两回事：前者确实没有内容可删，
+后者应当删除换行符以合并下一行。
+
+**修复**（`jincaiw/gpui-kit` 分支 `fix/soft-tab-backspace`，commit `879eb70`）：guard 加
+`&& offset < contents_end`，只在「后方还有内容」时返回空范围。
+
+验证：
+
+- fork 单元测试 `test_line_end_caret_deletes_the_ending`：删除范围 `[2..6, 6..7]`
+- UI 测试 `line_end_deletes_merge_at_the_line_end`：LF 与 CRLF 都得 `"ablast"`，光标 `2..2`
+- 0.7.82 / 0.7.88 的三条软换行测试**全部无回归**
+
+### 这条缺陷潜伏了 19 轮
+
+0.7.82（第 9 轮）加那个 guard 时，只测了「软换行行尾删除应无事可做」，没测「逻辑行尾应删换行」。
+两条行为相邻，guard 一写宽就同时命中。**加 guard 时应当同时写出它不该命中的相邻情形。**
+
 ## [0.7.104] — 2026-12-06
 
 ### CRLF 内部的光标位置：等价但机制不同（编辑区对账第三十五轮）

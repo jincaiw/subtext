@@ -8719,3 +8719,92 @@ fn paragraph_back_delete_at_a_line_start_joins_lines(cx: &mut TestAppContext) {
         "the caret joins the first line's end"
     );
 }
+
+/// With a selection, ⌃K takes only the selection — never past it.
+///
+/// CotEditor's `deleteToEndWithSingleSelection` / `deleteToEndWithMultipleSelections`:
+/// selections 0..<3 and 11..<14 in "alpha beta\ngamma delta\nepsilon" leave
+/// "ha beta\nma delta\nepsilon".
+#[gpui_kit::test]
+fn line_end_delete_takes_only_the_selection(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToEndOfLine;
+
+    let (window, workspace) =
+        open_workspace_with_document(cx, "select-delete", "alpha beta\ngamma delta\nepsilon");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    // One selection.
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(0..3, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("one selection");
+    cx.dispatch_action(window, DeleteToEndOfLine);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("ha beta\ngamma delta\nepsilon"),
+        "only the selected text should go"
+    );
+
+    // Two selections, restored first.
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_value("alpha beta\ngamma delta\nepsilon", window, cx);
+            state.set_selected_range(0..3, cx);
+            state.add_selection(11..14, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two selections");
+    cx.dispatch_action(window, DeleteToEndOfLine);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("ha beta\nma delta\nepsilon"),
+        "each selection should go, and nothing more"
+    );
+}
+
+/// Two ⌃K carets, one mid-line and one at the line end, merge into one deletion.
+///
+/// CotEditor's `deleteToEndOfLineMergesDeletionRanges` (LF and CRLF): in
+/// "abcdef<ending>last" with carets at 2 and 6, the press leaves "ablast" with a
+/// single caret at 2 — the line-end caret's deletion is the line ending, which
+/// the mid-line caret's range already reaches.
+#[gpui_kit::test]
+fn line_end_deletes_merge_at_the_line_end(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToEndOfLine;
+
+    for ending in ["\n", "\r\n"] {
+        let text = format!("abcdef{ending}last");
+        let (window, workspace) =
+            open_workspace_with_document(cx, &format!("merge{ending:?}"), &text);
+        let editor = workspace
+            .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+            .expect("active editor");
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(2..2, cx);
+                state.add_selection(6..6, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("two carets");
+
+        cx.dispatch_action(window, DeleteToEndOfLine);
+        assert_eq!(
+            active_text(cx, &workspace).as_deref(),
+            Some("ablast"),
+            "ending {ending:?}: both carets' deletions should merge"
+        );
+        let mut ranges = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+        ranges.sort_by_key(|r| r.start);
+        assert_eq!(ranges, vec![2..2], "ending {ending:?}: one caret remains");
+    }
+}
