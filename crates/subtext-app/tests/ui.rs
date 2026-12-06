@@ -7240,3 +7240,93 @@ fn select_word_extends_an_existing_selection(cx: &mut TestAppContext) {
         Some("X bar X baz X")
     );
 }
+
+/// Forward delete with several carets takes a whole CRLF pair at each.
+///
+/// CotEditor's `multipleDelete(forward: true)` maps each caret to the *next*
+/// grapheme — a CRLF is one grapheme, two characters — then merges the ranges.
+#[gpui_kit::test]
+fn forward_delete_with_multiple_carets_keeps_crlf_whole(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "multi-crlf-delete", "a\r\nb\r\nc");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(1..1, cx); // before the first CRLF
+            state.add_selection(4..4, cx); // before the second CRLF
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two carets");
+
+    cx.simulate_keystrokes(window, "delete");
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc"),
+        "each forward delete should take a complete CRLF"
+    );
+}
+
+/// Backspace with several carets takes a whole CRLF pair at each.
+///
+/// CotEditor's `multipleDelete(forward: false)` at the caret just after `\n`
+/// removes the preceding CRLF as one grapheme, not just the `\n`.
+#[gpui_kit::test]
+fn backward_delete_with_multiple_carets_keeps_crlf_whole(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "multi-crlf-back", "a\r\nb\r\nc");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx); // just after the first CRLF
+            state.add_selection(6..6, cx); // just after the second CRLF
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two carets");
+
+    cx.simulate_keystrokes(window, "backspace");
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc"),
+        "each backspace should take a complete CRLF"
+    );
+}
+
+/// Multi-caret delete removes a whole grapheme cluster, including modifiers.
+///
+/// CotEditor's `multipleDeleteRemovesWholeGraphemeCluster` deletes `👍🏽` (a base
+/// plus skin-tone modifier) as one unit, never leaving the modifier behind.
+#[gpui_kit::test]
+fn multi_caret_delete_keeps_grapheme_clusters_whole(cx: &mut TestAppContext) {
+    // UTF-8 offsets: 🐕 is 4 bytes, 'a' 1, 👍🏽 is 8 bytes.
+    let (window, workspace) = open_workspace_with_document(cx, "multi-grapheme", "🐕a👍🏽");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(0..0, cx); // before 🐕
+            state.add_selection(5..5, cx); // before 👍🏽
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two carets");
+
+    cx.simulate_keystrokes(window, "delete");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("a"),
+        "both emoji clusters should be removed whole"
+    );
+}

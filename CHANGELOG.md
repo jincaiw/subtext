@@ -6,6 +6,29 @@
 
 ---
 
+## [0.7.79] — 2026-12-06
+
+### 多光标删除的边界：整对 CRLF 与整簇字素（编辑区对账第十轮）
+
+上游 `MultiCursorEditingTests` 有三个用例专测多光标删除的边界：前向删除、后向删除都要
+跨过**整对 CRLF** 和**整簇字素**（如 `👍🏽` = 基字符 + 肤色修饰符）。
+
+新增三条 UI 测试，全部通过——**是补覆盖，不是修 bug**：
+
+| 测试 | 场景 |
+| --- | --- |
+| `forward_delete_with_multiple_carets_keeps_crlf_whole` | `"a\r\nb\r\nc"` 两个光标，Delete 后得 `"abc"` |
+| `backward_delete_with_multiple_carets_keeps_crlf_whole` | 同上，Backspace 后得 `"abc"` |
+| `multi_caret_delete_keeps_grapheme_clusters_whole` | `"🐕a👍🏽"`，删除后只剩 `"a"` |
+
+顺带在 fork 里加了「光标位于 CRLF 内部时不删任何东西」的保护（`a051986`），对应上游
+`deleteToEndOfLineBetweenCRAndLF`。
+
+**这一项没做完**：想用 UI 测试验证该保护时发现，`DeleteToEndOfLine` 经由
+`dispatch_action` 与自定义键位两条路径都没走到 `visual_line_tail_for_deletion`（加了探针
+也没有输出，文本却被删了），说明编辑器里还有另一条处理路径。测试装置没搭对，我删掉了那条
+写不成的测试，没有留下假覆盖。CR/LF 之间光标的行为**仍未验证**。
+
 ## [0.7.78] — 2026-12-06
 
 ### 补齐「选择单词」的追加选区语义（编辑区对账第九轮）
