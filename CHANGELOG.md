@@ -6,6 +6,26 @@
 
 ---
 
+## [0.7.83] — 2026-12-06
+
+### 修复：连续 ⌃K 后 ⌃Y 只恢复最后一次（编辑区对账第十四轮）
+
+上游 `deleteToEndOfParagraphKeepsKillBufferWithCRLF`：CRLF 文档里连按两次 ⌃K（先删行尾、
+再删换行符），⌃Y 应恢复**两次删除合起来**的 `"abc def\r\nghi"`。
+
+SubText 实测只恢复第二次的 `"\r\n"`，得到 `"abc\r\nghi"`。`remember_kill` 每次直接
+覆盖 `kill_buffer`，没有累积——Emacs 与 AppKit 的连续 kill 都是累积的。
+
+**fork 修复**（`jincaiw/gpui-kit` 分支 `fix/soft-tab-backspace`，commit `2702394`）：
+新增 `kill_run` 标志。`replace_text_in_range` 在入口清掉它（任何编辑都结束一轮），
+两个 kill 命令在删除后重新置位，因此只有连续的 kill 能接上。
+
+测试：
+
+- `consecutive_paragraph_kills_accumulate_for_yank`：两次 ⌃K 后 ⌃Y 恢复全文
+- `an_edit_between_kills_ends_the_run`：中间输入 `x` 再 ⌃K、⌃Y，只恢复最后一次，
+  不会把两段拼接起来
+
 ## [0.7.82] — 2026-12-06
 
 ### 修复：软换行行尾的「删到行尾」会吃掉一整行

@@ -7608,3 +7608,118 @@ fn delete_to_line_end_at_a_soft_wrap_end_changes_nothing(cx: &mut TestAppContext
         Some(expected.as_str())
     );
 }
+
+/// ⌃K keeps a caret that already sits at the document end.
+///
+/// CotEditor's `deleteToEndOfParagraphPreservesCursorAtDocumentEnd`: the second
+/// caret is at the very end of "abc\ndef", so there is nothing to delete there
+/// and it must not be pushed past the new end of the document.
+#[gpui_kit::test]
+fn paragraph_delete_keeps_a_caret_at_the_document_end(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "para-end", "abc\ndef");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(1..1, cx);
+            state.add_selection(7..7, cx); // end of the document
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two carets");
+
+    cx.dispatch_action(window, gpui_kit::base::input::DeleteToEndOfParagraph);
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("a\ndef"),
+        "the first caret should take \"bc\" and the second should take nothing"
+    );
+    let mut ranges = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+    ranges.sort_by_key(|r| r.start);
+    assert_eq!(
+        ranges,
+        vec![1..1, 5..5],
+        "the trailing caret should stay at the new document end"
+    );
+}
+
+/// Two ⌃K presses in a CRLF document, then ⌃Y, restore the original text.
+///
+/// CotEditor's `deleteToEndOfParagraphKeepsKillBufferWithCRLF`: the first press
+/// takes " def" and leaves the CRLF; the second takes the line ending itself.
+/// Yanking afterwards puts back "abc def\r\nghi" — the kill buffer accumulates
+/// consecutive kills rather than keeping only the last one.
+#[gpui_kit::test]
+fn consecutive_paragraph_kills_accumulate_for_yank(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "para-kill-crlf", "abc def\r\nghi");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret after \"abc\"");
+
+    cx.dispatch_action(window, gpui_kit::base::input::DeleteToEndOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc\r\nghi"),
+        "the first ⌃K takes the line's tail and leaves the CRLF"
+    );
+
+    cx.dispatch_action(window, gpui_kit::base::input::DeleteToEndOfParagraph);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abcghi"),
+        "the second ⌃K takes the CRLF itself"
+    );
+
+    cx.dispatch_action(window, gpui_kit::base::input::Yank);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc def\r\nghi"),
+        "⌃Y should restore both kills, in order"
+    );
+}
+
+/// An edit between two kills ends the run, so ⌃Y restores only the last kill.
+///
+/// Kill accumulation is per run: typing something between the kills must not
+/// make the yank splice the two separated fragments together.
+#[gpui_kit::test]
+fn an_edit_between_kills_ends_the_run(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "kill-run", "abcdef\nsecond");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(1..1, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret after \"a\"");
+
+    cx.dispatch_action(window, gpui_kit::base::input::DeleteToEndOfParagraph); // kills "bcdef"
+    cx.simulate_keystrokes(window, "x"); // an ordinary edit
+    cx.dispatch_action(window, gpui_kit::base::input::DeleteToEndOfParagraph); // kills the newline
+    assert_eq!(active_text(cx, &workspace).as_deref(), Some("axsecond"));
+    cx.dispatch_action(window, gpui_kit::base::input::Yank);
+
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("ax\nsecond"),
+        "only the last kill should come back, not a spliced accumulation"
+    );
+}
