@@ -235,6 +235,19 @@ mod tests {
             assert_eq!(&text[range], ending.as_str());
         }
 
+        // LS and PS are line endings too, and are reported like NEL and CRLF.
+        // They matter more than the others: the editor's own row model only
+        // understands LF/CR, so a file separated by these is one long row to the
+        // caret while this scan still names them (see docs/FEATURE-MATRIX.md).
+        let separators = "dog\u{2028}cow\u{2029}pig";
+        assert_eq!(
+            inconsistent_line_endings(separators, LineEnding::LF),
+            vec![(3..6, LineEnding::LS), (9..12, LineEnding::PS)]
+        );
+        for (range, ending) in inconsistent_line_endings(separators, LineEnding::LF) {
+            assert_eq!(&separators[range], ending.as_str());
+        }
+
         // Nothing but the base ending: nothing to report.
         assert!(inconsistent_line_endings("dog\ncat\n", LineEnding::LF).is_empty());
         // An empty document has no line endings at all.

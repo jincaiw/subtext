@@ -7918,3 +7918,72 @@ fn backward_and_forward_step_over_graphemes_and_crlf(cx: &mut TestAppContext) {
     cx.dispatch_action(window, MoveRight);
     assert_eq!(ranges(cx), vec![3..3, 6..6], "⌃F returns over both");
 }
+
+/// ⌥→ / ⌥← move a word at a time through right-to-left text.
+///
+/// CotEditor's `moveWordForwardAndBackwardInRTL`: word movement follows the
+/// logical order, so from the space after "שלום" the next stop is the space
+/// before "טוב". (Upstream offsets are UTF-16; these are UTF-8 bytes.)
+#[gpui_kit::test]
+fn word_movement_walks_right_to_left_text(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{MoveToNextWord, MoveToPreviousWord};
+
+    // Bytes: "שלום" 0..8, " " 8, "עולם" 9..17, "." 17, "טוב" 18..24, " " 24, "מאוד" 25..33.
+    let (window, workspace) = open_workspace_with_document(cx, "rtl-words", "שלום עולם.טוב מאוד");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    let caret = |cx: &mut TestAppContext| cx.update(|cx| editor.read(cx).selected_range().start);
+
+    // ⌥→ from the space after "שלום" stops at the space before "טוב".
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(8..8, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret on the first space");
+    cx.dispatch_action(window, MoveToNextWord);
+    // Upstream's UTF-16 index 9 is the "." at byte 17 — the separator ends the word.
+    assert_eq!(caret(cx), 17, "⌥→ should stop at the dot after עולם");
+
+    // ⌥← from that space comes back to the start of "טוב".
+    cx.update_window(window, |_, _, cx| {
+        editor.update(cx, |state, cx| state.set_selected_range(24..24, cx));
+    })
+    .expect("caret on the second space");
+    cx.dispatch_action(window, MoveToPreviousWord);
+    assert_eq!(caret(cx), 18, "⌥← should stop at the start of טוב");
+}
+
+/// Forward word delete stops at the "." inside a right-to-left run.
+///
+/// This records SubText's behaviour, which is *not* what CotEditor's
+/// `BidiSelectionTests.deleteWordForward` asserts: upstream deletes the whole
+/// contiguous RTL run "שלום.עולם" and leaves "abc def", because its
+/// `deleteWordForward` routes through AppKit's own word boundaries. SubText
+/// applies the `.,:` separators uniformly, so it stops at the dot and leaves
+/// "abc.עולם def". The difference is tracked in docs/FEATURE-MATRIX.md.
+#[gpui_kit::test]
+fn forward_word_delete_stops_at_a_dot_inside_rtl_text(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "bidi-delete", "abc שלום.עולם def");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(4..4, cx); // start of the Hebrew run
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret before the Hebrew run");
+
+    cx.dispatch_action(window, gpui_kit::base::input::DeleteToNextWordEnd);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc .עולם def"),
+        "the dot is a separator here; upstream keeps the RTL run together"
+    );
+}
