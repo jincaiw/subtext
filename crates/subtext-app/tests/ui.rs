@@ -7449,3 +7449,65 @@ fn extending_to_line_start_merges_a_caret_already_there(cx: &mut TestAppContext)
         "the caret at the line start should merge into the extended selection"
     );
 }
+
+/// Repeating a visual line-end action keeps the caret on the same row.
+#[gpui_kit::test]
+fn line_end_actions_stay_at_a_soft_wrap(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{MoveEnd, SelectToEndOfLine};
+
+    // Wide enough to wrap, narrow enough that one row is well short of the line.
+    let text = "abcd.efg ".repeat(14) + "end";
+    let (window, workspace) =
+        open_workspace_with_document_sized(cx, "wrap-end", &text, size(px(320.), px(600.)));
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.window.enables_hanging_indent = false;
+            workspace.apply_settings(window, cx);
+            workspace.set_font_monospaced(cx);
+        });
+        editor.update(cx, |state, cx| {
+            state.set_soft_wrap(true, window, cx);
+            state.set_selected_range(3..3, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("wrapped line with the caret near its start");
+
+    // The visual row end, read from the display map rather than guessed.
+    let row_end = cx.update(|cx| {
+        let state = editor.read(cx);
+        let map = state.display_map();
+        let row = map.offset_to_display_row(3, false);
+        map.display_row_column_to_offset(row + 1, 0)
+    });
+    assert!(
+        row_end < text.len(),
+        "the fixture must wrap before the logical line ends"
+    );
+
+    for extend in [false, true] {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| state.set_selected_range(3..3, cx));
+            window.render_frame(cx);
+        })
+        .expect("reset before changing action");
+        let expected = if extend { 3..row_end } else { row_end..row_end };
+        for press in 1..=2 {
+            if extend {
+                cx.dispatch_action(window, SelectToEndOfLine);
+            } else {
+                cx.dispatch_action(window, MoveEnd);
+            }
+            cx.run_until_parked();
+            assert_eq!(
+                cx.update(|cx| editor.read(cx).selected_range()),
+                expected,
+                "extend={extend}, press={press}"
+            );
+        }
+    }
+}
