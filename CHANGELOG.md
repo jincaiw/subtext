@@ -20,16 +20,12 @@ v0.7.78 / v0.7.79 的主 CI 在 Linux 和 Windows 的 UI 测试各失败 9 项�
 | `the_movement_chords_*` / `the_paragraph_chords_*` / `the_selection_chords_*` | `ctrl-e` / `ctrl-a` / `ctrl-p` |
 | `pressing_the_transpose_chord_transposes_the_line` | `ctrl-t` |
 | `ctrl_k_*` / `ctrl_e_in_a_crlf_*` | `ctrl-k` / `ctrl-e` |
-| `delete_to_end_of_line_stops_before_a_crlf_ending` | 自定义 `ctrl-alt-k` |
+| `delete_to_end_of_line_stops_before_a_crlf_ending` | 删除后的 `ctrl-y` |
 | `cut_with_multiple_selections_removes_every_span` | `cmd-x` |
 
-GPUI 在非 macOS 上的修饰键映射不同，`simulate_keystrokes` 没有触发对应动作——例如
-`cut_with_multiple_selections` 的文档保持 `"abcdefghij"` 不变（期望 `"adehij"`），
-`ctrl_k_then_ctrl_y` 的文档保持 `"abc def"` 不变（期望 `"ab"`）。**测的是平台键盘映射，
-不是产品行为**，所以给这 9 项加 `#[cfg(target_os = "macos")]`，与文件里已有的门控先例一致。
+SubText 只在 macOS 注册 Emacs 风格的默认文本键位。Linux 和 Windows 的剪切键是 `Ctrl+X`。视觉行尾测试中的自定义删除键已生效，失败发生在随后使用 `Ctrl+Y` 恢复文本时。
 
-macOS 上仍是 155 项全部通过（门控不影响验证强度）。非 macOS 的 UI 测试会跳过这 9 项，
-其余测试正常运行。
+v0.7.80 将这 9 项测试限定在 macOS。后续测试提交恢复了 5 项编辑行为的跨平台覆盖。剪切使用当前平台的默认快捷键，CRLF 光标移动、删除和恢复在 Linux 和 Windows 上通过编辑器动作触发。4 项专门验证 macOS 默认键位的测试继续限定在 macOS。
 
 ## [0.7.79] — 2026-12-06
 

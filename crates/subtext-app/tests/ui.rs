@@ -6579,7 +6579,6 @@ fn the_selection_chords_extend_the_selection(cx: &mut TestAppContext) {
 /// The deletion and yank chords together check the two commands whose effect is a
 /// text edit rather than a caret move, and that they share the kill buffer the way
 /// Emacs-style editing expects.
-#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn ctrl_k_then_ctrl_y_kills_and_restores_the_line_tail(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "chord-kill", "abc def");
@@ -6597,14 +6596,24 @@ fn ctrl_k_then_ctrl_y_kills_and_restores_the_line_tail(cx: &mut TestAppContext) 
     })
     .expect("focus");
 
-    cx.simulate_keystrokes(window, "ctrl-k");
+    if cfg!(target_os = "macos") {
+        cx.simulate_keystrokes(window, "ctrl-k");
+    } else {
+        cx.dispatch_action(window, gpui_kit::base::input::DeleteToEndOfParagraph);
+        cx.run_until_parked();
+    }
     assert_eq!(
         active_text(cx, &workspace).as_deref(),
         Some("ab"),
         "ctrl-k should delete from the caret to the end of the line"
     );
 
-    cx.simulate_keystrokes(window, "ctrl-y");
+    if cfg!(target_os = "macos") {
+        cx.simulate_keystrokes(window, "ctrl-y");
+    } else {
+        cx.dispatch_action(window, gpui_kit::base::input::Yank);
+        cx.run_until_parked();
+    }
     assert_eq!(
         active_text(cx, &workspace).as_deref(),
         Some("abc def"),
@@ -6859,7 +6868,6 @@ fn ctrl_k_in_a_crlf_document_keeps_the_line_ending(cx: &mut TestAppContext) {
 /// Same root cause as the ⌃K test: upstream's `moveToEndOfParagraph` uses
 /// `lineContentsEndIndex`, so the caret lands on the last character of the line
 /// rather than after the CRLF pair.
-#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn ctrl_e_in_a_crlf_document_stops_before_the_line_ending(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "crlf-end", "abc\r\ndef\r\n");
@@ -6876,7 +6884,12 @@ fn ctrl_e_in_a_crlf_document_stops_before_the_line_ending(cx: &mut TestAppContex
     })
     .expect("focus");
 
-    cx.simulate_keystrokes(window, "ctrl-e");
+    if cfg!(target_os = "macos") {
+        cx.simulate_keystrokes(window, "ctrl-e");
+    } else {
+        cx.dispatch_action(window, gpui_kit::base::input::MoveToEndOfParagraph);
+        cx.run_until_parked();
+    }
     let caret = cx.update(|cx| editor.read(cx).selected_range().start);
     assert_eq!(caret, 3, "⌃E should stop after \"abc\", before the CRLF");
 }
@@ -6996,7 +7009,6 @@ fn backspace_removes_a_whole_soft_tab(cx: &mut TestAppContext) {
 /// FB25382354): the paragraph's contents end *is* the caret, so the thing to
 /// delete is the line ending — both characters of it, and both go into the kill
 /// buffer for ⌃Y. Deleting one byte would leave a lone `\n`.
-#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn ctrl_k_at_a_crlf_line_end_takes_the_whole_ending(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "crlf-end-kill", "abc\r\ndef\r\n");
@@ -7013,7 +7025,12 @@ fn ctrl_k_at_a_crlf_line_end_takes_the_whole_ending(cx: &mut TestAppContext) {
     })
     .expect("caret at the end of the first line's contents");
 
-    cx.simulate_keystrokes(window, "ctrl-k");
+    if cfg!(target_os = "macos") {
+        cx.simulate_keystrokes(window, "ctrl-k");
+    } else {
+        cx.dispatch_action(window, gpui_kit::base::input::DeleteToEndOfParagraph);
+        cx.run_until_parked();
+    }
 
     let text = active_text(cx, &workspace).unwrap_or_default();
     assert_eq!(
@@ -7021,7 +7038,12 @@ fn ctrl_k_at_a_crlf_line_end_takes_the_whole_ending(cx: &mut TestAppContext) {
         "⌃K at the line end should take both characters of the CRLF"
     );
 
-    cx.simulate_keystrokes(window, "ctrl-y");
+    if cfg!(target_os = "macos") {
+        cx.simulate_keystrokes(window, "ctrl-y");
+    } else {
+        cx.dispatch_action(window, gpui_kit::base::input::Yank);
+        cx.run_until_parked();
+    }
     assert_eq!(
         active_text(cx, &workspace).as_deref(),
         Some("abc\r\ndef\r\n"),
@@ -7034,7 +7056,6 @@ fn ctrl_k_at_a_crlf_line_end_takes_the_whole_ending(cx: &mut TestAppContext) {
 /// Upstream routes this case through `deleteToEndOfParagraph` on purpose
 /// (macOS 27, 2026-11): AppKit's own `deleteToEndOfLine` also takes the CRLF
 /// when the visual line ends with it, where a user expects the contents only.
-#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn delete_to_end_of_line_stops_before_a_crlf_ending(cx: &mut TestAppContext) {
     let (window, workspace) =
@@ -7071,7 +7092,12 @@ fn delete_to_end_of_line_stops_before_a_crlf_ending(cx: &mut TestAppContext) {
         "visual-line deletion should take the line's contents and leave the CRLF"
     );
 
-    cx.simulate_keystrokes(window, "ctrl-y");
+    if cfg!(target_os = "macos") {
+        cx.simulate_keystrokes(window, "ctrl-y");
+    } else {
+        cx.dispatch_action(window, gpui_kit::base::input::Yank);
+        cx.run_until_parked();
+    }
     assert_eq!(
         active_text(cx, &workspace).as_deref(),
         Some("abc\r\ndef\r\n"),
@@ -7085,7 +7111,12 @@ fn delete_to_end_of_line_stops_before_a_crlf_ending(cx: &mut TestAppContext) {
     .expect("caret at the end of the line's contents");
     cx.simulate_keystrokes(window, "ctrl-alt-k");
     assert_eq!(active_text(cx, &workspace).as_deref(), Some("abcdef\r\n"));
-    cx.simulate_keystrokes(window, "ctrl-y");
+    if cfg!(target_os = "macos") {
+        cx.simulate_keystrokes(window, "ctrl-y");
+    } else {
+        cx.dispatch_action(window, gpui_kit::base::input::Yank);
+        cx.run_until_parked();
+    }
     assert_eq!(
         active_text(cx, &workspace).as_deref(),
         Some("abc\r\ndef\r\n")
@@ -7129,7 +7160,6 @@ fn backspace_with_multiple_carets_merges_overlapping_ranges(cx: &mut TestAppCont
 /// Cutting with several selections removes every selected span and puts their
 /// text on the clipboard, one line per selection — CotEditor's `cut(_:)` merges
 /// all `insertionRanges` into one edit before recomputing the carets.
-#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn cut_with_multiple_selections_removes_every_span(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "multi-cut", "abcdefghij");
@@ -7147,7 +7177,12 @@ fn cut_with_multiple_selections_removes_every_span(cx: &mut TestAppContext) {
     })
     .expect("two selections");
 
-    cx.simulate_keystrokes(window, "cmd-x");
+    let cut = if cfg!(target_os = "macos") {
+        "cmd-x"
+    } else {
+        "ctrl-x"
+    };
+    cx.simulate_keystrokes(window, cut);
 
     assert_eq!(
         active_text(cx, &workspace).as_deref(),
