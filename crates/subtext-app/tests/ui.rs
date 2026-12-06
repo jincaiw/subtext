@@ -6814,3 +6814,63 @@ fn switching_syntax_records_it_as_recent(cx: &mut TestAppContext) {
     let after = cx.update(|cx| workspace.read(cx).settings.recent_syntaxes.clone());
     assert_eq!(after, recent, "None should not enter the recent list");
 }
+
+/// ⌃K in a CRLF document deletes to the end of the line's *contents*.
+///
+/// Upstream overrides `deleteToEndOfParagraph` for exactly this case: AppKit's
+/// default leaves a CRLF line ending behind (macOS 27, FB25382354), so CotEditor
+/// routes it through `deleteToEndOfLine` to get the range — and the kill buffer
+/// text — a user expects. The caret here is at the start of a CRLF line's text,
+/// so the delete must take the contents and leave the line ending.
+#[gpui_kit::test]
+fn ctrl_k_in_a_crlf_document_keeps_the_line_ending(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "crlf-kill", "abc\r\ndef\r\n");
+    install_menu_handlers(cx, window, &workspace);
+
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(0..0, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("focus");
+
+    cx.dispatch_action(window, gpui_kit::base::input::DeleteToEndOfParagraph);
+    cx.run_until_parked();
+
+    let text = active_text(cx, &workspace).unwrap_or_default();
+    assert_eq!(
+        text, "\r\ndef\r\n",
+        "⌃K should delete the line's contents and keep the CRLF ending"
+    );
+}
+
+/// ⌃E in a CRLF document stops before the line ending.
+///
+/// Same root cause as the ⌃K test: upstream's `moveToEndOfParagraph` uses
+/// `lineContentsEndIndex`, so the caret lands on the last character of the line
+/// rather than after the CRLF pair.
+#[gpui_kit::test]
+fn ctrl_e_in_a_crlf_document_stops_before_the_line_ending(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "crlf-end", "abc\r\ndef\r\n");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(0..0, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("focus");
+
+    cx.simulate_keystrokes(window, "ctrl-e");
+    let caret = cx.update(|cx| editor.read(cx).selected_range().start);
+    assert_eq!(caret, 3, "⌃E should stop after \"abc\", before the CRLF");
+}

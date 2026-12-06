@@ -6,6 +6,38 @@
 
 ---
 
+## [0.7.71] — 2026-12-06
+
+### 修复：CRLF 文档里的 ⌃K / ⌃E（编辑区对账第一轮）
+
+上游 `EditorTextView+CursorMovement.swift` 有多处针对 AppKit CRLF 缺陷的自己实现：
+
+| 上游方法 | 特殊处理 |
+| --- | --- |
+| `moveLeftAndModifySelection` 等 | 默认实现无法正确处理 CRLF（macOS 12 起） |
+| `moveToEndOfParagraph` | 用 `lineContentsEndIndex`，停在行尾符之前 |
+| `deleteToEndOfParagraph` | macOS 27 的默认实现删不掉 CRLF，改走 `deleteToEndOfLine`（FB25382354） |
+| `deleteToEndOfLine` | macOS 27 反过来会连 CRLF 一起删，改走 `deleteToEndOfParagraph` |
+
+SubText 的根因是 gpui-base 的 `paragraph_end_at` 用 `line_end_offset`（含行尾符；CRLF 是
+两个字符）。实测：
+
+- ⌃K 在 `"abc\r\ndef\r\n"` 行首 → 得到 `"\ndef\r\n"`，把 `\r` 删掉留下孤立 `\n`
+- ⌃E 停到行尾符之后，而不是最后一个字符
+
+**fork 修复**（`jincaiw/gpui-kit` 分支 `fix/paragraph-end-crlf`，commit `017529e`）：
+`paragraph_end_at` 改为排除尾部 `\r`/`\n`，对应上游的 `lineContentsEndIndex`；这一个改动同时
+对齐光标移动与删除两个语义。pin 从 `7d1af4a` 升到 `017529e`。
+
+两条 UI 测试：`ctrl_k_in_a_crlf_document_keeps_the_line_ending`、
+`ctrl_e_in_a_crlf_document_stops_before_the_line_ending`。
+
+反向验证：把 pin 改回 `7d1af4a`，测试失败（`left: "\ndef\r\n"` `right: "\r\ndef\r\n"`）——
+证明修复真的来自 fork 改动。中途尝试直接改 cargo 缓存里的 checkout 文件做反向验证，cargo
+用内容哈希不重编、测试仍通过，那个方法是无效的；改用换 pin 才验成。
+
+矩阵新增一行：160 完整 / 23 等价 / 6 平台受限，共 189 行。
+
 ## [0.7.70] — 2026-12-06
 
 ### 修复：语法菜单缺「最近使用」分组
