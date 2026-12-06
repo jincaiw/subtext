@@ -7374,3 +7374,78 @@ fn multi_caret_delete_keeps_grapheme_clusters_whole(cx: &mut TestAppContext) {
         "both emoji clusters should be removed whole"
     );
 }
+
+/// ⌃B / ⌃F collapse a selection to its logical bound.
+///
+/// CotEditor's `moveBackward` goes to the selection's start and `moveForward`
+/// to its end, whatever the writing direction — the same rule with one cursor
+/// or several.
+#[gpui_kit::test]
+fn backward_and_forward_collapse_a_selection_in_logical_order(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{MoveLeft, MoveRight};
+
+    let (window, workspace) = open_workspace_with_document(cx, "logical-order", "שלום עולם");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    // The upstream UTF-16 ranges 1..3 and 5..7 are 2..6 and 9..13 in UTF-8.
+    for (multiple, forward, expected) in [
+        (false, false, vec![2..2]),
+        (false, true, vec![6..6]),
+        (true, false, vec![2..2, 9..9]),
+        (true, true, vec![6..6, 13..13]),
+    ] {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(2..6, cx);
+                if multiple {
+                    state.add_selection(9..13, cx);
+                }
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("focus the selected Hebrew text");
+
+        if forward {
+            cx.dispatch_action(window, MoveRight);
+        } else {
+            cx.dispatch_action(window, MoveLeft);
+        }
+        let actual = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+        assert_eq!(actual, expected, "multiple={multiple}, forward={forward}");
+    }
+}
+
+/// ⇧⌘← with a caret already at the line start merges it into the selection.
+///
+/// CotEditor's `moveToBeginningOfLineAndModifySelection` extends every caret to
+/// its line start; a caret that is already there is absorbed by the selection
+/// rather than left as a duplicate zero-length range.
+#[gpui_kit::test]
+fn extending_to_line_start_merges_a_caret_already_there(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::SelectToStartOfLine;
+
+    let (window, workspace) = open_workspace_with_document(cx, "merge-cursors", "ab\ncd");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx); // start of the second line
+            state.add_selection(5..5, cx); // end of the second line
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two carets on the second line");
+
+    cx.dispatch_action(window, SelectToStartOfLine);
+    assert_eq!(
+        cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>()),
+        vec![3..5],
+        "the caret at the line start should merge into the extended selection"
+    );
+}
