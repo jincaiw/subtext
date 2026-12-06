@@ -6,6 +6,30 @@
 
 ---
 
+## [0.7.76] — 2026-12-06
+
+### 修复：CRLF 文档里「删到视觉行尾」会带走换行符（编辑区对账第六轮）
+
+上游 `deleteToEndOfLine` 有一条反方向的 CRLF 特判（2026-11，macOS 27）：
+
+> 默认实现在视觉行尾是 CRLF 时**把 CRLF 也删掉**；这种情况改走 `deleteToEndOfParagraph`，
+> 删的范围一样，但 kill buffer 里放的是用户预期的内容。
+
+SubText 没有这一步。实测 `"abc\r\ndef\r\n"`、光标在 1、自定义键位绑到
+`Delete to End of Line`：得到 `"a\ndef\r\n"`（删了 `bc\r`，留孤立 `\n`），应为
+`"a\r\ndef\r\n"`。
+
+**fork 修复**（`jincaiw/gpui-kit` 分支 `fix/soft-tab-backspace`，commit `9f1aba3`）：
+新增 `visual_line_tail_for_deletion`，当视觉行尾越过内容末尾且该处是 CRLF 时，
+改用内容末尾。删除与 kill buffer 共用这个函数。
+
+测试 `delete_to_end_of_line_stops_before_a_crlf_ending` 覆盖两个位置：① 光标在行内，
+② 光标恰好在 CRLF 之前。第二处最初漏了，测试报 `left: "abc\ndef\r\n"`——条件里的
+`offset < contentsEnd` 把「已经在内容末尾」的情形排除了，于是仍走回删一个字节的分支。
+修掉后两处都保留 CRLF，⌃Y 也只恢复被删的内容。
+
+反向验证：pin 回 `ba51fd6`，第一处失败（`left: "a\ndef\r\n"`）。
+
 ## [0.7.75] — 2026-12-06
 
 ### 修复：光标在 CRLF 行尾时 ⌃K 只删掉半个换行（编辑区对账第五轮）

@@ -7021,3 +7021,65 @@ fn ctrl_k_at_a_crlf_line_end_takes_the_whole_ending(cx: &mut TestAppContext) {
         "⌃Y should restore the complete CRLF from the kill buffer"
     );
 }
+
+/// Visual-line deletion keeps CRLF intact, including when the caret is at its start.
+///
+/// Upstream routes this case through `deleteToEndOfParagraph` on purpose
+/// (macOS 27, 2026-11): AppKit's own `deleteToEndOfLine` also takes the CRLF
+/// when the visual line ends with it, where a user expects the contents only.
+#[gpui_kit::test]
+fn delete_to_end_of_line_stops_before_a_crlf_ending(cx: &mut TestAppContext) {
+    let (window, workspace) =
+        open_workspace_with_document(cx, "crlf-visual-kill", "abc\r\ndef\r\n");
+    install_menu_handlers(cx, window, &workspace);
+    // "Delete to End of Line" ships with no default chord, so assign one the way
+    // the Shortcuts pane does.
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.text_editing_shortcuts.insert(
+                "Delete to End of Line".to_string(),
+                "ctrl-alt-k".to_string(),
+            );
+            workspace.rebuild_menus(cx);
+        });
+    });
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(1..1, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret after the first character");
+
+    cx.simulate_keystrokes(window, "ctrl-alt-k");
+
+    let text = active_text(cx, &workspace).unwrap_or_default();
+    assert_eq!(
+        text, "a\r\ndef\r\n",
+        "visual-line deletion should take the line's contents and leave the CRLF"
+    );
+
+    cx.simulate_keystrokes(window, "ctrl-y");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc\r\ndef\r\n"),
+        "⌃Y should restore just the deleted contents, not the CRLF"
+    );
+
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| state.set_selected_range(3..3, cx));
+        window.render_frame(cx);
+    })
+    .expect("caret at the end of the line's contents");
+    cx.simulate_keystrokes(window, "ctrl-alt-k");
+    assert_eq!(active_text(cx, &workspace).as_deref(), Some("abcdef\r\n"));
+    cx.simulate_keystrokes(window, "ctrl-y");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abc\r\ndef\r\n")
+    );
+}
