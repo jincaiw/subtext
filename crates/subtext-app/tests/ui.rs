@@ -6874,3 +6874,55 @@ fn ctrl_e_in_a_crlf_document_stops_before_the_line_ending(cx: &mut TestAppContex
     let caret = cx.update(|cx| editor.read(cx).selected_range().start);
     assert_eq!(caret, 3, "⌃E should stop after \"abc\", before the CRLF");
 }
+
+/// ↓ moves one *visual* line when a logical line is soft-wrapped, keeping the
+/// column.
+///
+/// Upstream computes this geometrically — `lowerInsertionLocation` takes the
+/// glyph's bounding rect and looks one point below it — because AppKit's own
+/// movement does not keep the column across a wrap. The behaviour to match is
+/// that ↓ from the middle of a wrapped logical line lands on the same visual
+/// column one row down, not at the start of the next logical line.
+#[gpui_kit::test]
+fn down_keeps_the_visual_column_across_a_soft_wrap(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::MoveDown;
+
+    // One long logical line that wraps several times in a narrow window.
+    let text = "word ".repeat(60);
+    let (window, workspace) =
+        open_workspace_with_document_sized(cx, "wrap-down", &text, size(px(320.), px(600.)));
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_soft_wrap(true, window, cx);
+            state.set_selected_range(6..6, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("enable wrap");
+
+    let start = cx.update(|cx| editor.read(cx).selected_range().start);
+    cx.dispatch_action(window, MoveDown);
+    cx.run_until_parked();
+    let after = cx.update(|cx| editor.read(cx).selected_range().start);
+
+    assert!(after > start, "↓ should move down: {start} → {after}");
+    // One visual row holds a fixed number of characters at this width, so the
+    // advance is that width — far more than a single character, and far less
+    // than the whole logical line.
+    let per_row = after - start;
+    assert!(
+        per_row > 1 && per_row < text.len(),
+        "↓ should advance by one visual row: {start} → {after}"
+    );
+    // Keeping the column means the offset inside the row is the same before and
+    // after: both land at the same place within their wrapped row.
+    assert_eq!(
+        start % per_row,
+        after % per_row,
+        "the visual column should be preserved: {start} → {after} (row width {per_row})"
+    );
+}

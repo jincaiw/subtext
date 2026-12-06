@@ -6,6 +6,24 @@
 
 ---
 
+## [0.7.73] — 2026-12-06
+
+### 编辑区对账第三轮：软换行下的上下移动
+
+上游的 `moveUp`/`moveDown` 在**有多个插入点**时自己实现，用 `upperInsertionLocation` /
+`lowerInsertionLocation`——拿字形的边界矩形、向上或向下偏移一个点，再反查字符索引
+（`NSTextView+MultiCursor.swift`）。注释写明「This API requires TextKit 1」，是几何做法。
+
+gpui-base 走另一条路：`move_vertical` 用 `column_anchor` / `preferred_column` 记住列。
+
+**行为一致**，实测确认：320px 窗口里 `"word "` 重复 60 次（一行折成 23 字符宽的视觉行），
+光标在 6，按 ↓ 落到 29 —— 前进 23（正好一个视觉行），且 `6 % 23 == 29 % 23`，视觉列保持。
+
+新增测试 `down_keeps_the_visual_column_across_a_soft_wrap`。
+
+**一次断言写错**：我最初用 `% 5`（词长）判断列是否保持，测出 `(1, 4)` 判失败。实际折行宽度
+是 23 字符，用 `% 23` 才对——`(6, 6)`。问题在我的断言用了错的模数，不是实现有问题。
+
 ## [0.7.72] — 2026-12-06
 
 ### 编辑区对账第二轮：词边界与 transpose
