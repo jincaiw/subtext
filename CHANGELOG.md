@@ -6,6 +6,30 @@
 
 ---
 
+## [未发布] — 2026-12-06
+
+### 修复：Linux/Windows 的 Clippy 报 macOS 专属函数未使用
+
+v0.7.80 之后 CI 的 UI 测试三平台全绿（macOS 155、Linux/Windows 146），但 Clippy 在
+Linux 和 Windows 上失败：
+
+| 位置 | 报错 |
+| --- | --- |
+| `apple_events.rs` | `install` / `is_installed` / `dispatch_event` never used |
+| `applescript.rs` | `escape` never used |
+
+`apple_events` 用 `#[cfg(any(target_os = "macos", test))]` 门控，所以在**非 macOS 的 test
+构建**里也会编译，而那几个 `#[cfg(not(target_os = "macos"))]` 的桩函数没有调用方；
+`applescript::escape` 只在 macOS 构建和测试里被调用。
+
+修复：
+
+- 三个桩函数加 `#[allow(dead_code)]` 并注明理由——它们必须存在，否则
+  `tools/check-cfg-guards.py` 会报「门控函数被未门控代码调用」（我先删掉它们试过，
+  脚本立刻拦下）。
+- `applescript` 模块的声明改成 `#[cfg(any(target_os = "macos", test))]`，与它的调用方
+  和测试对齐。
+
 ## [0.7.80] — 2026-12-06
 
 ### 修复 CI：9 项 chord 测试在非 macOS 上失败（编辑区对账第十一轮）

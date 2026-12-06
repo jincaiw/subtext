@@ -31,6 +31,7 @@
 pub mod actions;
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod apple_events;
+#[cfg(any(target_os = "macos", test))]
 pub(crate) mod applescript;
 pub mod bridge;
 pub mod color_sheet;

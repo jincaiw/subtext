@@ -148,6 +148,7 @@ pub fn install() -> bool {
 
 /// Install the Apple event handler. Always false: no Apple events off macOS.
 #[cfg(not(target_os = "macos"))]
+#[allow(dead_code)] // Kept so ungated callers still type-check; see tools/check-cfg-guards.py.
 pub fn install() -> bool {
     false
 }
@@ -160,6 +161,7 @@ pub fn is_installed() -> bool {
 
 /// Whether a handler is installed. Always false off macOS.
 #[cfg(not(target_os = "macos"))]
+#[allow(dead_code)] // Kept so ungated callers still type-check; see tools/check-cfg-guards.py.
 pub fn is_installed() -> bool {
     false
 }
@@ -185,6 +187,7 @@ pub fn dispatch_event(
 
 /// Run the event scripts subscribed to `event`. Nothing runs off macOS.
 #[cfg(not(target_os = "macos"))]
+#[allow(dead_code)] // Kept so ungated callers still type-check; see tools/check-cfg-guards.py.
 pub fn dispatch_event(
     _event: subtext_core::scripts::ScriptEvent,
     _scripts: &[(String, std::path::PathBuf)],
