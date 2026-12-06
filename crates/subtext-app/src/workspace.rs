@@ -4414,6 +4414,13 @@ impl Workspace {
             return;
         };
         let offset = self.active_selection(cx).start.min(text.len());
+        // Upstream's `wordRange(at:)` selects one of its `additionalWordSeparators`
+        // on its own when the insertion point is on it; otherwise the word stops
+        // at such a separator. Selection has to agree with ⌥←/⌥→ (`.,:`).
+        if let Some(separator @ ('.' | ',' | ':')) = text[offset..].chars().next() {
+            self.set_selection(offset..offset + separator.len_utf8(), cx);
+            return;
+        }
         let is_word = |c: char| c.is_alphanumeric() || c == '_';
         let start = text[..offset]
             .char_indices()

@@ -7153,3 +7153,50 @@ fn cut_with_multiple_selections_removes_every_span(cx: &mut TestAppContext) {
         "each selection should contribute a line to the clipboard"
     );
 }
+
+/// SelectWord at a punctuation separator follows CotEditor's `wordRange(at:)`.
+///
+/// Upstream selects the separator itself when the caret is on `.`/`,`/`:`, and
+/// otherwise stops the word at one of those separators.
+#[gpui_kit::test]
+fn select_word_at_a_punctuation_separator(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace_with_document(cx, "word-selection", "foo.bar,baz:qux");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    // The caret at 3 is on '.', at 7 on ',', at 11 on ':'. AppKit's default
+    // would select "foo.bar" / "bar,baz" / "baz:qux" across the punctuation.
+    for offset in [3usize, 7, 11] {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(offset..offset, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("caret");
+        cx.dispatch_action(window, subtext_app::actions::edit::SelectWord);
+        let range = cx.update(|cx| editor.read(cx).selected_range());
+        assert_eq!(range, offset..offset + 1, "only the separator at {offset}");
+    }
+
+    // On a word, the selection stops at a separator rather than spanning it.
+    for (offset, expected) in [(1usize, 0..3), (5, 4..7), (9, 8..11)] {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(offset..offset, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("caret");
+        cx.dispatch_action(window, subtext_app::actions::edit::SelectWord);
+        let range = cx.update(|cx| editor.read(cx).selected_range());
+        assert_eq!(
+            range, expected,
+            "the word at {offset} should stop at a separator"
+        );
+    }
+}
