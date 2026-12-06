@@ -5055,12 +5055,11 @@ fn word_movement_stops_at_the_coteditor_delimiters(cx: &mut TestAppContext) {
     press(cx, forward);
     assert_eq!(caret(cx), Some(7), "then to the end of `bar`");
 
-    // Backward: 7 → 4 (start of `bar`) → 3 (before the dot) → 0.
+    // Backward: 7 → 4 (the dot still ends the step, as upstream's separator
+    // search does) → 0 (nothing between the caret and the start).
     set_caret(cx, 7);
     press(cx, backward);
     assert_eq!(caret(cx), Some(4), "word-left to the start of `bar`");
-    press(cx, backward);
-    assert_eq!(caret(cx), Some(3), "then before the dot");
     press(cx, backward);
     assert_eq!(caret(cx), Some(0), "then to the start");
 }
@@ -8217,10 +8216,5 @@ fn backward_word_movement_stops_at_each_separator(cx: &mut TestAppContext) {
         cx.dispatch_action(window, MoveToPreviousWord);
         seen.push(caret(cx));
     }
-    // Upstream expects [12, 8, 4, 0]; this pins what SubText does today.
-    assert_eq!(
-        seen,
-        vec![12, 11, 8, 4],
-        "the colon is its own stop here — see docs/FEATURE-MATRIX.md"
-    );
+    assert_eq!(seen, vec![12, 8, 4, 0], "⌥← stops at each separator");
 }

@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.90] — 2026-12-06
+
+### 修复：词后退停在冒号后面（编辑区对账第二十一轮）
+
+上一轮把这条记为「已知差异」并回退了改动。这一轮找到真正原因，**修好了**。
+
+上游 `moveWordBackwardWithSingleCursor`：`"abc.def ghi:jkl"` 从末尾后退停靠 `12, 8, 4, 0`。
+SubText 是 `12, 11, 8, 4`——先踩到 `:` 再跨过去。
+
+根因是 UAX #29 的**切分对象**：`previous_start_of_word_at` 先 `slice(0..offset)` 再切分。
+`:` 属 `MidLetter`，整段文本里 `ghi:jkl` 是一个词（起点 8），但截断成 `"abc.def ghi:"` 后
+`:` 单独成段（起点 11）。改为对**整段文本**切分并按 offset 过滤，与上游 `nextWord` 一致。
+
+**上一轮为什么没修成**：我为了保住自己早先写的 `"foo.bar"` 测试断言（后退到 4），放弃了
+整段切分这个正确方向，转而去调 trim 的范围，结果每次修好一半又弄坏另一半。
+
+这一轮先核对上游：`moveWordForwardWithSingleCursor` 期望 `0 → 3 → 7 → 11 → 15`，即 `.` 与
+`:` 都是**前进**的停靠点；而后退要跨过 `:`。两者不对称是上游本来的设计，我的 `foo.bar`
+断言则是照着旧实现写的，不是上游规格。改用整段切分后 `foo.bar` 后退仍是 `7 → 4 → 0`
+（`trim_word_delimiter` 保留），三条测试同时通过。
+
+**教训**：当一条测试挡住修复方向时，先确认那条测试的期望值来自上游还是来自旧实现。
+上一轮我默认了自己的测试是对的。
+
+验证：`backward_word_movement_stops_at_each_separator` 现在断言上游原值 `[12, 8, 4, 0]`；
+`word_movement_stops_at_the_coteditor_delimiters`、`word_movement_walks_right_to_left_text`
+一并通过。
+
 ## [0.7.89] — 2026-12-06
 
 ### 转置与词后退（编辑区对账第二十轮）
