@@ -6,6 +6,33 @@
 
 ---
 
+## [0.7.72] — 2026-12-06
+
+### 编辑区对账第二轮：词边界与 transpose
+
+**词边界**（⌥←/⌥→）已对齐，无需改动。上游不用 AppKit 的词移动，因为默认实现
+「不停在 `.` 和 `:` 这类标点」（2019-06），它自己定义了
+`additionalWordSeparators = ".,:"`。gpui-base 的 `trim_word_delimiter` 有同样的
+`DELIMITERS: ['.', ',', ':']`，且已有 UI 测试
+`word_movement_stops_at_the_coteditor_delimiters` 覆盖 `0 → 3 → 4 → 7` 的停靠序列。
+
+（我这一轮先写了一条重复的测试，期望值还写错了——已有那条是对的。删掉了。）
+
+**transpose**：上游同样不调 super，为规避 CRLF 缺陷（macOS 27，2026-07）。它的规格在
+`Packages/EditorCore/Tests/TextEditingTests/StringTransposeTests.swift`，5 个精确用例。
+SubText 原有 4 条测试，缺 2 个：
+
+| 上游用例 | 之前 | 现在 |
+| --- | --- | --- |
+| `transposeKeepingCRLF`（`"ab\r\ncd"` 在 CRLF 前转置） | 无覆盖 | 新增，通过 |
+| `transposeWithOverlappingSwap`（`"b😀"`，emoji 整体） | 无覆盖 | 新增，通过 |
+
+两个都通过——CRLF 不被拆开，emoji 整体交换。这两条是**补规格覆盖**，不是修 bug。
+
+顺带记一笔索引差异：上游 `NSRange` 用 UTF-16 偏移，本 crate 用字节偏移。`"b😀"` 的文档末尾
+在上游是 3、在这里是 5。照抄上游数字会写出一个假的失败测试——我第一次就写成了 3，
+测试报「无变化」，看着像 bug，其实是索引单位不同。
+
 ## [0.7.71] — 2026-12-06
 
 ### 修复：CRLF 文档里的 ⌃K / ⌃E（编辑区对账第一轮）

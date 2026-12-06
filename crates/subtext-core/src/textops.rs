@@ -3702,6 +3702,30 @@ mod tests {
         assert_eq!(e.selection, 0..0);
     }
 
+    /// Upstream's `transposeKeepingCRLF`: a CRLF pair is never split.
+    ///
+    /// `StringTransposeTests.transposeKeepingCRLF` transposes `"ab\r\ncd"` with the
+    /// caret just before the CRLF and expects `"ba\r\ncd"` — the two characters
+    /// *before* the line ending swap, and the pair stays whole.
+    #[test]
+    fn transpose_keeps_a_crlf_line_ending_intact() {
+        let e = transpose("ab\r\ncd", &(2..2));
+        assert_eq!(e.text, "ba\r\ncd", "the CRLF must not be split or moved");
+        assert_eq!(e.selection, 2..2);
+    }
+
+    /// Upstream's `transposeWithOverlappingSwap`: a grapheme cluster is one unit.
+    ///
+    /// `StringTransposeTests` transposes `"b😀"` at UTF-16 offset 3 — the document
+    /// end — expecting `"😀b"`. This crate indexes in bytes, so the same place is
+    /// 5: `b` is one byte and the emoji four. The point of the case is that the
+    /// emoji is one unit, never split.
+    #[test]
+    fn transpose_treats_an_emoji_as_one_character() {
+        let e = transpose("b😀", &(5..5));
+        assert_eq!(e.text, "😀b", "the emoji must swap whole");
+    }
+
     #[test]
     fn transpose_never_splits_a_multibyte_character() {
         // "éa" is one char 'é' (2 bytes) then 'a'. Caret after 'a' (end):
