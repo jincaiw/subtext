@@ -8293,3 +8293,56 @@ fn selection_extension_keeps_its_anchor(cx: &mut TestAppContext) {
     cx.dispatch_action(window, SelectToStartOfLine);
     assert_eq!(range(cx), 0..11, "a second press reaches the line start");
 }
+
+/// Deleting at both ends of "ab" keeps both carets and removes one character.
+///
+/// CotEditor's `multipleDeletePreservesBoundaryInsertions`: with carets at 0 and
+/// 2, forward delete takes "a" and backward delete takes "b"; either way the
+/// carets end at 0 and 1 — neither is dropped as redundant.
+#[gpui_kit::test]
+fn boundary_carets_survive_a_delete(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::{Backspace, Delete};
+
+    let (window, workspace) = open_workspace_with_document(cx, "boundary-delete", "ab");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    let carets = |cx: &mut TestAppContext| {
+        let mut found = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+        found.sort_by_key(|r| r.start);
+        found
+    };
+    let place = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(0..0, cx);
+                state.add_selection(2..2, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("carets at both ends");
+    };
+
+    place(cx);
+    cx.dispatch_action(window, Delete);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("b"),
+        "forward delete should take the first character"
+    );
+    assert_eq!(carets(cx), vec![0..0, 1..1], "both carets survive");
+
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| state.set_value("ab", window, cx));
+    })
+    .expect("restore the text");
+    place(cx);
+    cx.dispatch_action(window, Backspace);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("a"),
+        "backward delete should take the last character"
+    );
+    assert_eq!(carets(cx), vec![0..0, 1..1], "both carets survive");
+}

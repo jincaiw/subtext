@@ -287,6 +287,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | Option 点击打开 / Option+Shift 显示 | `ScriptManager.launchScript` 读 `NSEvent.modifierFlags` | `subtext_core::scripts::Choosing` | 🔁 **已实现**：上游在动作触发时读修饰键（不是读菜单项字段），`ScriptManager.launchScript` 的 `switch NSEvent.modifierFlags` 只有两种非执行分支——`[.option]` 打开脚本、`[.option, .shift]` 在 Finder 中显示。这里从 `Window::modifiers()` 读同一份状态，`Choosing::of` 按上游的**精确集合**匹配：Option → 打开，Option+Shift → 显示，其余（含 Option+Command）→ 执行。3 条测试覆盖两个命中组合与七种不命中组合 |
 | U+2028 / U+2029 / U+0085 行尾 | 六种行尾（`LineEnding::{NEL,LS,PS}`） | 编辑器行模型（gpui-base `LineType::LF`） | ⚠️ **文档模型与编辑器不一致**。`subtext_core::line_ending::split_lines` 识别六种行尾，`LineEnding` 枚举含 `NEL`/`LS`/`PS`；编辑器用的 `display_map` 走 ropey 的 `LineType::LF`，只认 `\n`（`\r` 由 CRLF 隐式处理）。`"a\u{2028}b\u{2029}c\u{85}d"` 在 core 里是 4 行，在编辑器里是 1 行。实测 ⌃K 在 `"abc def\u{2028}ghi\r\nxyz"` 的偏移 5 处会跨过分隔符删掉 `ghi`，上游只删到分隔符前。ropey 的 `LineType` 只有 `LF` 和 `LF_CR`，没有这两个字符，修法要在 gpui-base 里自建行边界（`rope_ext.rs` 中 5 处 `LineType::LF`），影响面覆盖光标移动、删除、选区与折行，本轮未动 |
 | 词后退遇 `:` 的停靠 | `moveWordBackwardWithSingleCursor` | `MoveToPreviousWord`（`previous_start_of_word_at`） | 🔁 **已实现**：`"abc.def ghi:jkl"` 从末尾后退停靠 `12, 8, 4, 0`，与上游一致。关键是按**整段文本**做 UAX #29 切分——`:` 属 `MidLetter`，`ghi:jkl` 是一个词（起点 8）；先截断到光标再切分会把它拆成 `ghi` 与 `:`，光标就停在 11，要多按一次才到 8。`backward_word_movement_stops_at_each_separator` 断言上游原值 |
+| 按字符扩展选区（⇧⌃B/⇧⌃F） | `moveBackwardAndForwardModifySelectionInLogicalOrder` | `gpui_kit::base::actions::{SelectLeft, SelectRight}` | ⚠️ 待查。`"שלום\nעולם"` 光标在字节 14，后退一格应得 `13..14`（跨过 `ל` 的 2 字节），实测 `11..13`——跨了 3 字节。第一个光标（拉丁文 `0..2`）正确，说明希伯来文的字素边界处理有问题，可能是 `cursor_boundary` 的 `Bias` 与多字节字符交互。本轮未定位，测试未保留 |
 | ⌥↑ 到上一段段首 | 两步组合：`moveBackward` + `moveToBeginningOfParagraph` | `MoveParagraphBackward`（`previous_paragraph_start_at`） | ⚠️ 命令模型不同。上游的 ⌥↑ 由 storyboard 绑定为**两个命令的序列**，所以从第三行中部先退一格、再取所在段首，得到上一段开头（`"שלום\nעולם\nטוב"` 字节 9）。SubText 的 `MoveParagraphBackward` 是单步命令，停在**本行**行首（字节 18）。两者都不是错的实现，但用户按 ⌥↑ 得到的落点不同。未改：要复刻需要让 ⌥↑ 触发两步序列，而 SubText 的键位表是「一键一动作」结构，改动会波及 keymap 生成器 |
 | Smart Home 行首（缩进停靠） | `locationOfBeginningOfLine`（`NSTextView+Selection.swift:52`） | `SelectToStartOfLine` → `start_of_line_at`（`indent_end_at`） | 🔁 **已实现**：三级阶梯——视觉行首 → 缩进之后 → 逻辑行首。`"    abc.def ghi"` 光标在 11，⇧⌘← 第一次到 4（缩进之后），第二次到 0。关键是缩进停靠要写在 `soft_wrap` 分支**内部**：编辑器默认开启软换行，`start_of_line_at` 会先走 wrap 分支，只在外层加判断不会生效（这正是上一轮失败的原因）。`selection_extension_keeps_its_anchor` 断言两级 |
 | 逐次扩选到段尾 | `moveParagraphForwardAndModifySelectionWithSingleCursor` | `SelectToEndOfParagraph`（`next_paragraph_end_at`） | 🔁 **已实现**：`"abc def\nghi jkl\n\nmno"` 光标在 2，逐次得到 `2..<7`、`2..<15`、`2..<16`、`2..<20`，空行是独立一站。关键是行尾字节的归属：字节 16 属于第 1 行（`ghi jkl` 的末尾），`paragraph_end_at(16)` 仍得 15，所以推进时不能算 `end + 1`，要跳到 `offset_to_point(end).row + 1` 的行首，并跳过段尾不大于当前偏移的零宽空行。`paragraph_selection_extends_one_stop_at_a_time` 断言上游原值 |
@@ -341,9 +342,9 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 | --- | --- | --- |
 | ✅ 完整实现 | 161 | 84% |
 | 🔁 等价实现（委托或改写） | 23 | 13% |
-| ⚠️ 平台受限或有已知差异 | 9 | 4% |
+| ⚠️ 平台受限或有已知差异 | 10 | 4% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
-| **合计** | **197** | **100%** |
+| **合计** | **198** | **100%** |
 
 数量按本表的行数计（`python3 -c` 数最后一段以状态图标开头的表格行即可复现）。⏳ 归零：
 每个缺口要么已经实现，要么确认是 GPUI 不提供的能力并改记为 ⚠️；两种情况下菜单项都保留。
