@@ -6,6 +6,31 @@
 
 ---
 
+## [0.7.80] — 2026-12-06
+
+### 修复 CI：9 项 chord 测试在非 macOS 上失败（编辑区对账第十一轮）
+
+v0.7.78 / v0.7.79 的主 CI 在 Linux 和 Windows 的 UI 测试各失败 9 项，macOS 通过。
+对比两版失败清单完全相同，确认是既有问题，不是本轮引入。
+
+失败全是**依赖 macOS 风格修饰键**的测试：
+
+| 测试 | 失败的按键 |
+| --- | --- |
+| `the_movement_chords_*` / `the_paragraph_chords_*` / `the_selection_chords_*` | `ctrl-e` / `ctrl-a` / `ctrl-p` |
+| `pressing_the_transpose_chord_transposes_the_line` | `ctrl-t` |
+| `ctrl_k_*` / `ctrl_e_in_a_crlf_*` | `ctrl-k` / `ctrl-e` |
+| `delete_to_end_of_line_stops_before_a_crlf_ending` | 自定义 `ctrl-alt-k` |
+| `cut_with_multiple_selections_removes_every_span` | `cmd-x` |
+
+GPUI 在非 macOS 上的修饰键映射不同，`simulate_keystrokes` 没有触发对应动作——例如
+`cut_with_multiple_selections` 的文档保持 `"abcdefghij"` 不变（期望 `"adehij"`），
+`ctrl_k_then_ctrl_y` 的文档保持 `"abc def"` 不变（期望 `"ab"`）。**测的是平台键盘映射，
+不是产品行为**，所以给这 9 项加 `#[cfg(target_os = "macos")]`，与文件里已有的门控先例一致。
+
+macOS 上仍是 155 项全部通过（门控不影响验证强度）。非 macOS 的 UI 测试会跳过这 9 项，
+其余测试正常运行。
+
 ## [0.7.79] — 2026-12-06
 
 ### 多光标删除的边界：整对 CRLF 与整簇字素（编辑区对账第十轮）

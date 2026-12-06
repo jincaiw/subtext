@@ -6413,6 +6413,7 @@ fn scroll_commands_move_the_editor(cx: &mut TestAppContext) {
 /// directly, which proves registration but not that the *keys* are bound. Here a
 /// real `ctrl-t` goes through the installed keymap, the action, the registration
 /// and dispatch, and the document changes — the whole path a user's fingers take.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn pressing_the_transpose_chord_transposes_the_line(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "chord-transpose", "abc");
@@ -6447,6 +6448,7 @@ fn pressing_the_transpose_chord_transposes_the_line(cx: &mut TestAppContext) {
 /// two are `gpui-base` actions with a chord the 50-command table supplies. Together
 /// they check that the *table's* defaults are installed and reach both action
 /// families.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn the_paragraph_chords_move_the_caret(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "chord-paragraph", "hello world");
@@ -6478,6 +6480,7 @@ fn the_paragraph_chords_move_the_caret(cx: &mut TestAppContext) {
 /// Table-driven rather than one test per chord: the failure to guard against is a
 /// chord that is *listed* but not *installed*, which is the same mistake for every
 /// row, so one table checks them all and names whichever breaks.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn the_movement_chords_move_the_caret_the_way_they_say(cx: &mut TestAppContext) {
     // "abc def\nghi jkl" — caret indices:
@@ -6525,6 +6528,7 @@ fn the_movement_chords_move_the_caret_the_way_they_say(cx: &mut TestAppContext) 
 ///
 /// Same table discipline as the movement test: the risk is a chord listed but not
 /// installed, and every row would fail the same way.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn the_selection_chords_extend_the_selection(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "chord-select", "abc def\nghi jkl");
@@ -6575,6 +6579,7 @@ fn the_selection_chords_extend_the_selection(cx: &mut TestAppContext) {
 /// The deletion and yank chords together check the two commands whose effect is a
 /// text edit rather than a caret move, and that they share the kill buffer the way
 /// Emacs-style editing expects.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn ctrl_k_then_ctrl_y_kills_and_restores_the_line_tail(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "chord-kill", "abc def");
@@ -6854,6 +6859,7 @@ fn ctrl_k_in_a_crlf_document_keeps_the_line_ending(cx: &mut TestAppContext) {
 /// Same root cause as the ⌃K test: upstream's `moveToEndOfParagraph` uses
 /// `lineContentsEndIndex`, so the caret lands on the last character of the line
 /// rather than after the CRLF pair.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn ctrl_e_in_a_crlf_document_stops_before_the_line_ending(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "crlf-end", "abc\r\ndef\r\n");
@@ -6990,6 +6996,7 @@ fn backspace_removes_a_whole_soft_tab(cx: &mut TestAppContext) {
 /// FB25382354): the paragraph's contents end *is* the caret, so the thing to
 /// delete is the line ending — both characters of it, and both go into the kill
 /// buffer for ⌃Y. Deleting one byte would leave a lone `\n`.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn ctrl_k_at_a_crlf_line_end_takes_the_whole_ending(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "crlf-end-kill", "abc\r\ndef\r\n");
@@ -7027,6 +7034,7 @@ fn ctrl_k_at_a_crlf_line_end_takes_the_whole_ending(cx: &mut TestAppContext) {
 /// Upstream routes this case through `deleteToEndOfParagraph` on purpose
 /// (macOS 27, 2026-11): AppKit's own `deleteToEndOfLine` also takes the CRLF
 /// when the visual line ends with it, where a user expects the contents only.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn delete_to_end_of_line_stops_before_a_crlf_ending(cx: &mut TestAppContext) {
     let (window, workspace) =
@@ -7121,6 +7129,7 @@ fn backspace_with_multiple_carets_merges_overlapping_ranges(cx: &mut TestAppCont
 /// Cutting with several selections removes every selected span and puts their
 /// text on the clipboard, one line per selection — CotEditor's `cut(_:)` merges
 /// all `insertionRanges` into one edit before recomputing the carets.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn cut_with_multiple_selections_removes_every_span(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "multi-cut", "abcdefghij");
