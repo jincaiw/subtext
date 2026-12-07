@@ -8914,3 +8914,59 @@ fn edit_delete_takes_the_line_prefix(cx: &mut TestAppContext) {
         "from the line end the whole line goes"
     );
 }
+
+/// Deleting with carets around emoji removes whole clusters.
+///
+/// CotEditor's `multipleDeleteRemovesWholeGraphemeCluster`: in "🐕a👍🏽" (bytes:
+/// 🐕 0..4, "a" 4, 👍🏽 5..13) forward delete with carets at 0 and 5 leaves "a".
+#[gpui_kit::test]
+fn deletes_remove_whole_grapheme_clusters(cx: &mut TestAppContext) {
+    let text = "🐕a👍🏽";
+    let (window, workspace) = open_workspace_with_document(cx, "grapheme-delete", text);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(0..0, cx);
+            state.add_selection(5..5, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("carets before the dog and before the thumbs-up");
+
+    // One caret first: does the editor take the whole cluster?
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(0..0, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("one caret before the dog");
+    cx.dispatch_action(window, gpui_kit::base::input::Delete);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("a👍🏽"),
+        "one caret should take the whole dog"
+    );
+
+    // Then the two-caret case the upstream test describes.
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_value(text, window, cx);
+            state.set_selected_range(0..0, cx);
+            state.add_selection(5..5, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two carets");
+    cx.dispatch_action(window, gpui_kit::base::input::Delete);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("a"),
+        "the dog and the thumbs-up should go whole"
+    );
+}
