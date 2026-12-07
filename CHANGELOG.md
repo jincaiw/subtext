@@ -6,6 +6,41 @@
 
 ---
 
+## [0.7.122] — 2026-12-06
+
+### 发现：⌥↑ / ⌥↓ 完全没有绑定（编辑区对账第五十三轮）
+
+盘点剩余 8 条已知差异时，挑出「⌥↑ 两步序列」这条——它是唯一不依赖改造底层模型就能推进的。
+核查过程中发现更严重的问题：**这两个键根本没有绑定**。
+
+证据：
+
+| 检查 | 结果 |
+| --- | --- |
+| `keymap.rs` 里 `alt-up`/`alt-down` | 6 处，**全是** `ctrl-alt-up`/`ctrl-alt-down`（移动行） |
+| `text_commands.rs` | 0 处 |
+| gpui-base 的 `state.rs` | 无 `"alt-up"` 绑定 |
+| SubText `actions.rs` / `bridge.rs` | 未引用 `MoveParagraphBackward` |
+
+所以用户按 ⌥↑ **没有任何反应**。而 gpui-base 其实提供了 `MoveParagraphBackward` /
+`MoveParagraphForward` 动作，只是没接到 SubText 的键位表上。
+
+### 补法（下轮执行）
+
+1. `actions.rs` 加 `MoveParagraphBackward` / `MoveParagraphForward`
+2. `bridge.rs` 注册
+3. `keymap.rs` 绑 ⌥↑ / ⌥↓
+4. dispatch 里实现上游的两步语义（先退一格再取段首）
+
+上游是两步序列（落在**上一段**开头），gpui-base 的单步动作停在**本行**行首。两者不同，
+第 27 轮已实测过（字节 9 vs 18）。
+
+### 一个反思
+
+这条差异我在第 27 轮就记录了，当时写的是「命令模型不同，改动会波及 keymap 生成器」。
+**实际核查下来，问题比记录的更基础——键位压根没绑。** 记录差异时应当核到「用户按下会
+发生什么」这一层，而不是停在「两个实现不同」。
+
 ## [0.7.121] — 2026-12-06
 
 ### 一条不成立的性质测试（编辑区对账第五十二轮）
