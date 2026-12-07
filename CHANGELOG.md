@@ -6,6 +6,36 @@
 
 ---
 
+## [0.7.125] — 2026-12-06
+
+### ⌥↑ 第四条路也没走通（编辑区对账第五十六轮）
+
+上一轮排除了三条路（新增文本命令、给已有命令加键位、改 menu.json）。这一轮试第四条：
+**新增手写模块 `standard_bindings.rs`**，在 `menus.rs` 的安装点追加 ⌥↑/⌥↓ 绑定。
+
+过程：
+
+1. 建模块、注册、在 `menus.rs` 安装 —— 编译通过
+2. 写 UI 测试，`simulate_keystrokes("alt-up")` 光标不动（30→30）
+3. 改为直接 `dispatch_action(MoveToBeginningOfPreviousParagraph)` —— **仍然不动**
+4. 把 `forward_editor_action` 从 `window.defer` 改成同步调用 —— 仍然不动
+
+第 3 步是关键：**动作本身就不生效**，不只是键位没绑上。说明 `cx.dispatch_action` 在 editor
+的 context 上找不到 handler——`MoveParagraphBackward` 是 gpui-base 的 action，但可能没有
+注册到 SubText 的 `bridge::install` 里。
+
+代码已回退到已验证状态，矩阵记下四条路的完整结论与这个待查点。
+
+### 四轮的四条路
+
+| 轮次 | 尝试 | 结果 |
+| --- | --- | --- |
+| 54 | 补动作与接线 | 成功（编译通过、402 测试过） |
+| 55 | 新增文本命令 | 被契约测试拒绝 |
+| 56 | 手写 standard_bindings | 动作本身不生效 |
+
+一条「键位缺失」的差异，花了三轮才把「缺在哪一层」摸清楚。**这类问题的成本不在修，在定位。**
+
 ## [0.7.124] — 2026-12-06
 
 ### ⌥↑ 的来源查清了，但键位仍缺（编辑区对账第五十五轮）
