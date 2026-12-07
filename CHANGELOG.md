@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.110] — 2026-12-06
+
+### ⌘⌫ 的第三个来源（编辑区对账第四十一轮）
+
+上一轮发现「两个 Delete」。这一轮想修 ⌘⌫ 的语义，结果发现了**第三个来源**。
+
+尝试：新增 `textops::delete_to_beginning_of_line`，把 `workspace.delete_backward` 改用它。
+
+实测：`"alpha beta\\ngamma delta"` 光标 17 按 ⌘⌫，得 `"alpha beta\\ndelta"`——删掉的是
+`"gamma "`，**一个词**。既不是单字符（改前）、也不是到行首（改后）。
+
+所以 ⌘⌫ 实际走的既不是 `actions::edit::Delete`，也不是我刚改的路径。查证：
+
+| 绑定位置 | 目标 | 语义 |
+| --- | --- | --- |
+| `keymap.rs:154` | `actions::edit::Delete` | 经 dispatch → `delete_backward` |
+| gpui-base `state.rs:191` | `input::DeleteToBeginningOfLine` | 到行首 |
+| 实际观察 | ？ | **删一个词** |
+
+三条都对不上「删一个词」。改动已回退，矩阵记下这个三方冲突与实测值。
+
+### 一条方法论
+
+这一轮的错误是**在没确认「谁真正处理这个键」之前就改代码**。正确顺序应该是：先加日志或
+用 `dispatch_action` 直接调候选 action，确认哪条路径生效，再改那一条。
+
+前几轮「先打印中间值」的经验在这里同样适用，只是这次的「中间值」是**事件路由**而不是数据。
+
 ## [0.7.109] — 2026-12-06
 
 ### 找到「两个 Delete」——UI 层差异的根因（编辑区对账第四十轮）
