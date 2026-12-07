@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.127] — 2026-12-06
+
+### ⌥↑ 的注册条件也排除了（编辑区对账第五十八轮）
+
+上一轮确认 handler 本身正常、`dispatch_action` 到不了它。这一轮查注册条件：
+
+```rust
+.when(self.is_multi_line(), |this| {
+    this.on_action(window.listener_for(&entity, InputBaseState::move_paragraph_backward))
+})
+```
+
+`move_paragraph_backward` 在**多行模式专属**的注册块里。但 `multi_line` 字段初始化为
+`M::MULTI_LINE`（第 908 行），而 `EditorMode::MULTI_LINE == true`——所以注册应当生效。
+这条线索也排除了。
+
+下一步要在 fork 内打印**焦点路径**与**已注册的 action 列表**，确认 handler 是否真的挂上了。
+四条实现路径（新文本命令 / 改已有命令键位 / 改 menu.json / 手写绑定层）已逐一排除或回退，
+代码保持在已验证状态。
+
+### 发布盘点
+
+| 已发布 | 仍缺 |
+| --- | --- |
+| v0.7.89–v0.7.115 多数、v0.7.121、v0.7.114、v0.7.122 | v0.7.116–v0.7.120、v0.7.123–v0.7.126（9 个） |
+
+已按串行策略派发 v0.7.116。
+
 ## [0.7.126] — 2026-12-06
 
 ### ⌥↑：确认底层 handler 正常，问题在路由（编辑区对账第五十七轮）
