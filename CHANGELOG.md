@@ -6,6 +6,33 @@
 
 ---
 
+## [0.7.126] — 2026-12-06
+
+### ⌥↑：确认底层 handler 正常，问题在路由（编辑区对账第五十七轮）
+
+上一轮发现 `dispatch_action` 不生效，本轮在 fork 内逐级定位：
+
+| 层 | 结果 |
+| --- | --- |
+| handler 注册 | `state.rs:6572` 有 `on_action(...move_paragraph_backward)` |
+| `window.dispatch_action(MoveParagraphBackward)` | 光标 30→30，**不动** |
+| 直接 `state.move_paragraph_backward(...)` | **能动** ✅ |
+
+**handler 本身正确，差异在 focus / 事件路由。**
+
+重建 `standard_bindings.rs` 并在 `menus.rs` 安装后，用真实按键 `simulate_keystrokes("alt-up")`
+仍不动。但同一个测试助手下 `ctrl-e` 能工作——说明测试环境里键位的安装路径和我假设的不同，
+`install_menu_handlers` 只装了 bridge。
+
+代码已回退。矩阵记下完整结论和下一步：先搞清 `dispatch_action` 为什么找不到
+`InputBaseState` 的 handler，再决定键位层怎么接。
+
+### 这轮的判断
+
+前几轮我在「键位表 / 菜单表 / 手写层」之间打转，其实**还没确认最基础的假设**：
+`dispatch_action` 能不能在这个编辑器上触发任何 input action。这轮终于验证了——不能。
+**定位问题要先验证最底层的假设，再往上走。**
+
 ## [0.7.125] — 2026-12-06
 
 ### ⌥↑ 第四条路也没走通（编辑区对账第五十六轮）
