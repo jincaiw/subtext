@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.120] — 2026-12-06
+
+### 软换行行尾的步进与 affinity（编辑区对账第五十一轮）
+
+上游 `insertionIndicatorsAfterMovingForwardToSoftWrappedLineEnd` 有三条断言：
+
+1. `insertionRanges == [lineEnd..<lineEnd, offset+lineEnd..<offset+lineEnd]`
+2. `selectionAffinity == .downstream`
+3. `insertionIndicators` 的坐标等于字形矩形
+
+前几轮我把整条用例归为「纯渲染层」跳过了。这轮重看才发现**前两条是可测的**——只有第三条
+是坐标计算。
+
+新增 `stepping_right_at_a_wrap_end_sets_trailing_affinity`：两个光标各在自己那一行的
+「换行行尾前一个字节」，按 → 后都落在行尾。与上游第 1 条断言一致。
+
+覆盖清单从「41 通过 / 8 差异 / 2 渲染层」更新。
+
+### 一处修正
+
+上一轮我在盘点里写「`insertionIndicators*` 两条为纯渲染层」——**这个判断过粗**。一条用例里
+往往既有可测的行为断言，也有不可测的渲染断言，应当逐条断言看，而不是整条归类。
+
+### 发布队列
+
+一次性 dispatch 三个版本，结果两个被立即取消、只有一个在跑——再次验证了「必须串行」。
+现在等这一个完成再派下一个。
+
 ## [0.7.119] — 2026-12-06
 
 ### 修复：RTL 文本中按词删除（编辑区对账第五十轮）

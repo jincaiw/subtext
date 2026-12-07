@@ -9002,3 +9002,62 @@ fn word_selection_walks_through_rtl_text(cx: &mut TestAppContext) {
     cx.dispatch_action(window, SelectToPreviousWordStart);
     assert_eq!(range(cx), 4..21, "⌥← reaches the start of the Hebrew run");
 }
+
+/// Moving right at a soft-wrap end lands on the row end with trailing affinity.
+///
+/// CotEditor's `insertionIndicatorsAfterMovingForwardToSoftWrappedLineEnd`: from
+/// the byte before a soft-wrap end, one step right puts every caret on that end
+/// and sets downstream affinity — the second caret in the lower line does the
+/// same at its own wrap end.
+#[gpui_kit::test]
+fn stepping_right_at_a_wrap_end_sets_trailing_affinity(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::MoveRight;
+
+    let line = "abcd.efg ".repeat(14) + "end";
+    let text = format!("{line}\n{line}");
+    let (window, workspace) =
+        open_workspace_with_document_sized(cx, "wrap-affinity", &text, size(px(320.), px(600.)));
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |workspace, cx| {
+            workspace.settings.window.enables_hanging_indent = false;
+            workspace.apply_settings(window, cx);
+            workspace.set_font_monospaced(cx);
+        });
+        editor.update(cx, |state, cx| {
+            state.set_soft_wrap(true, window, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("wrapped document");
+    let row_end = cx.update(|cx| {
+        let map = editor.read(cx).display_map();
+        let row = map.offset_to_display_row(3, false);
+        map.display_row_column_to_offset(row + 1, 0)
+    });
+    assert!(3 < row_end && row_end < line.len());
+
+    let second = line.len() + 1 + row_end - 1;
+    cx.update_window(window, |_, _, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(row_end - 1..row_end - 1, cx);
+            state.add_selection(second..second, cx);
+        });
+    })
+    .expect("carets just before each wrap end");
+
+    cx.dispatch_action(window, MoveRight);
+    let mut ranges = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+    ranges.sort_by_key(|r| r.start);
+    assert_eq!(
+        ranges,
+        vec![
+            row_end..row_end,
+            line.len() + 1 + row_end..line.len() + 1 + row_end
+        ],
+        "both carets land on their wrap end"
+    );
+}
