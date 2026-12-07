@@ -289,7 +289,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | 词后退遇 `:` 的停靠 | `moveWordBackwardWithSingleCursor` | `MoveToPreviousWord`（`previous_start_of_word_at`） | 🔁 **已实现**：`"abc.def ghi:jkl"` 从末尾后退停靠 `12, 8, 4, 0`，与上游一致。关键是按**整段文本**做 UAX #29 切分——`:` 属 `MidLetter`，`ghi:jkl` 是一个词（起点 8）；先截断到光标再切分会把它拆成 `ghi` 与 `:`，光标就停在 11，要多按一次才到 8。`backward_word_movement_stops_at_each_separator` 断言上游原值 |
 | 按字符扩展选区（⇧⌃B/⇧⌃F） | `moveBackwardAndForwardModifySelectionInLogicalOrder` | `gpui_kit::base::actions::{SelectLeft, SelectRight}` → `previous_boundary`/`next_boundary` | 🔁 **已实现**：`"שלום\nעולם"` 双光标（2 与 13）按 ⇧⌃B 得 `0..2`、`11..13`，按 ⇧⌃F 得 `0..2`、`11..13`——每次跨整个字符（希伯来字母 2 字节）。上一轮记的 `11..13` 差异是**测试构造错误**：我把光标设到字节 14（`ל` 的中间），`add_selection` 把它向下吸附到 13，再后退自然到 11。用合法字符边界 13 后行为与上游一致 |
 | ⌥↑ 到上一段段首 | 两步组合：`moveBackward` + `moveToBeginningOfParagraph` | `MoveParagraphBackward`（`previous_paragraph_start_at`） | ⚠️ 命令模型不同。上游的 ⌥↑ 由 storyboard 绑定为**两个命令的序列**，所以从第三行中部先退一格、再取所在段首，得到上一段开头（`"שלום\nעולם\nטוב"` 字节 9）。SubText 的 `MoveParagraphBackward` 是单步命令，停在**本行**行首（字节 18）。两者都不是错的实现，但用户按 ⌥↑ 得到的落点不同。未改：要复刻需要让 ⌥↑ 触发两步序列，而 SubText 的键位表是「一键一动作」结构，改动会波及 keymap 生成器 |
-| 多光标删除字素簇 | `multipleDeleteRemovesWholeGraphemeCluster` | `Delete` / `Backspace` | ⚠️ 根因已定位，修法待定。`"🐕a👍🏽"` 双光标 0 与 5，上游得 `"a"`；fork 内 `state.delete(&Delete)` 也得 `"a"`，但 UI 层 `dispatch_action(Delete)` 得 `"🐕"`。原因是两个同名的 `Delete`：UI 走 `actions::edit::Delete` → `bridge.rs` → `dispatch.rs:144` → `self.delete_backward(...)`（单字符后向），而 gpui-base 的 `input::Delete` 是前向。**进一步**：`keymap.rs:154` 给 `actions::edit::Delete` 绑了 ⌘⌫，与 gpui-base 自己给 `DeleteToBeginningOfLine` 的 ⌘⌫ 绑定冲突，SubText 的绑定覆盖了后者。实测 ⌘⌫ 删掉的是一个词（`"alpha beta\ngamma delta"` 光标 17 → `"alpha beta\ndelta"`），既不是单字符也不是到行首——说明还有第三个来源。本轮试过把 `delete_backward` 改为删到行首，实测无变化（该路径未被触发），已回退 |
+| ⌘⌫（Edit ▸ Delete） | `deleteToBeginningOfLine` | `keymap.rs:154` → `actions::edit::Delete` → `dispatch.rs:144` → `delete_backward` → `textops::delete_to_beginning_of_line` | 🔁 **已实现**：`"alpha beta\ngamma delta"` 光标 17 按 ⌘⌫ 得 `"alpha beta\ndelta"`、光标 11；光标 22 得 `"alpha beta\n"`。诊断过程值得记：先误判为「两个同名 Delete」，再用探针逐个 dispatch 才发现 `input::DeleteToBeginningOfLine` 本身是对的——`keymap.rs` 给 `actions::edit::Delete` 绑的 ⌘⌫ 覆盖了它，而 `delete_backward` 走的是 app 自己的 `textops` 路径，与 gpui-base 无关。`edit_delete_takes_the_line_prefix` 断言上游原值 |
 | CRLF 内部的光标位置 | `deleteToEndOfLineBetweenCRAndLF` | `cursor_boundary` 吸附 + `visual_line_tail_for_deletion` 的 CRLF guard | 🔁 **等价实现，机制不同**。上游允许光标停在 `"ab\r\ncd"` 的字节 3（`\r` 与 `\n` 之间），在那里 ⌃K 不删任何东西。SubText 的 `cursor_boundary` 把字节 3 向左吸附到 2，光标**不会进入非法位置**，在 2 处 ⌃K 删掉整个 CRLF。两者都保证不产生半个换行，用户可见结果一致；SubText 的做法更严格（不允许非法光标位置）。测试未保留，因为无法构造上游那个中间态 |
 | 键位映射与未绑定键 | `TextKeyBindingInputTests`（4 个用例） | `MoveHome` / `MoveEnd` / `SelectToStartOfLine` / `SelectToEndOfLine`，未绑定键走标准输入 | 🔁 **已实现**：Home→6、End→13、⇧Home→`6..<10`、⇧End→`10..<13`（`home_and_end_reach_the_line_boundaries`）；未绑定键 `x` 正常输入并把光标留在 11（`an_unbound_key_still_types`）。该文件 4 个用例现已全部覆盖 |
 | Smart Home 行首（缩进停靠） | `locationOfBeginningOfLine`（`NSTextView+Selection.swift:52`） | `SelectToStartOfLine` → `start_of_line_at`（`indent_end_at`） | 🔁 **已实现**：三级阶梯——视觉行首 → 缩进之后 → 逻辑行首。`"    abc.def ghi"` 光标在 11，⇧⌘← 第一次到 4（缩进之后），第二次到 0。关键是缩进停靠要写在 `soft_wrap` 分支**内部**：编辑器默认开启软换行，`start_of_line_at` 会先走 wrap 分支，只在外层加判断不会生效（这正是上一轮失败的原因）。`selection_extension_keeps_its_anchor` 断言两级 |
@@ -345,7 +345,7 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 | --- | --- | --- |
 | ✅ 完整实现 | 161 | 84% |
 | 🔁 等价实现（委托或改写） | 23 | 13% |
-| ⚠️ 平台受限或有已知差异 | 10 | 4% |
+| ⚠️ 平台受限或有已知差异 | 9 | 4% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **201** | **100%** |
 

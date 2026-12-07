@@ -6,6 +6,44 @@
 
 ---
 
+## [0.7.111] — 2026-12-06
+
+### 修复：⌘⌫ 只删一个字符（编辑区对账第四十二轮）
+
+上游菜单项 "Delete" 带 ⌘⌫ 键等价物，行为是 `deleteToBeginningOfLine`——删到**行首**。
+SubText 只删**一个字符**。
+
+### 诊断：上一轮的结论是错的
+
+上一轮我判断「有两个同名的 `Delete`，UI 层走的是后向删除」。这一轮用探针逐个 dispatch：
+
+```
+line="alpha beta\ndelta"  word="alpha beta\ndelta"  key="alpha beta\ndelta"
+```
+
+三条路径**完全一致**。这说明 `input::DeleteToBeginningOfLine` 本身就在删一个词——不对，
+进一步在 fork 内单测才发现它其实是**对的**（`"alpha beta\ngamma delta"` 光标 17 → `"alpha beta\ndelta"`）。
+
+我之前的期望值算错了：光标 17 在 `delta` **之前**，删到行首正好是 `"gamma "`，不是整行。
+
+真正的问题很简单：`keymap.rs:154` 给 `actions::edit::Delete` 绑了 ⌘⌫，覆盖了 gpui-base 自己给
+`DeleteToBeginningOfLine` 的绑定；而 `delete_backward` 走的是 app 自己的 `textops` 路径，
+与 gpui-base 无关。
+
+### 修复
+
+- `textops::delete_to_beginning_of_line`：删到行首；有选区时整体删除
+- `workspace.delete_backward` 改用它
+
+验证：`"alpha beta\ngamma delta"` 光标 17 → `"alpha beta\ndelta"`、光标 11；光标 22 → `"alpha beta\n"`。
+core 单测覆盖行中、行首、文档首、有选区四种情形。
+
+### 教训
+
+这两轮我在「两个 Delete」「三个来源」上绕了很久，真正的原因只是**我的期望值算错了两次**
+（先是把光标位置当成行尾，后是没算准 `delta` 的起点）。**每次下「实现有缺陷」的结论前，
+先把期望值用字节表核对一遍。**
+
 ## [0.7.110] — 2026-12-06
 
 ### ⌘⌫ 的第三个来源（编辑区对账第四十一轮）

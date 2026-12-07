@@ -8494,7 +8494,7 @@ impl Workspace {
     /// standard binding.
     pub fn delete_backward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.text_op(window, cx, |text, selection, _| {
-            textops::delete_backward(text, selection)
+            textops::delete_to_beginning_of_line(text, selection)
         });
     }
 

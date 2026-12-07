@@ -889,6 +889,45 @@ pub fn delete_backward(text: &str, selection: &Range<usize>) -> Edit {
     }
 }
 
+/// Delete from the caret back to the start of its line.
+///
+/// CotEditor's `deleteToBeginningOfLine`, which is what Command-Delete does on
+/// macOS: the menu item named "Delete" carries that key equivalent and its
+/// behaviour is the line prefix, not one character. A selection is deleted
+/// outright, as with every other delete command.
+pub fn delete_to_beginning_of_line(text: &str, selection: &Range<usize>) -> Edit {
+    let (start, end) = if selection.start <= selection.end {
+        (selection.start, selection.end)
+    } else {
+        (selection.end, selection.start)
+    };
+    let start = floor_char_boundary(text, start.min(text.len()));
+    let end = ceil_char_boundary(text, end.min(text.len()));
+
+    if start < end {
+        let mut out = String::with_capacity(text.len());
+        out.push_str(&text[..start]);
+        out.push_str(&text[end..]);
+        return Edit {
+            text: out,
+            selection: start..start,
+        };
+    }
+
+    // The line start: just after the previous newline, or the document start.
+    let line_start = text[..start].rfind('\n').map_or(0, |index| index + 1);
+    if line_start == start {
+        return Edit::unchanged(text.to_string(), selection.clone());
+    }
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..line_start]);
+    out.push_str(&text[start..]);
+    Edit {
+        text: out,
+        selection: line_start..line_start,
+    }
+}
+
 /// Delete every selected line.
 pub fn delete_lines(text: &str, selection: &Range<usize>) -> Edit {
     let (start, end) = (

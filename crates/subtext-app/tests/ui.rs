@@ -8865,3 +8865,52 @@ fn line_end_delete_joins_lines_through_a_crlf(cx: &mut TestAppContext) {
     );
     assert_eq!(carets(cx), vec![3..3, 6..6], "both carets keep their place");
 }
+
+/// ⌘⌫ (Edit ▸ Delete) takes the whole line prefix, not one character.
+///
+/// CotEditor's menu item named "Delete" carries ⌘⌫ and performs
+/// `deleteToBeginningOfLine`: from byte 17 in "alpha beta\ngamma delta" it takes
+/// "gamma " and leaves "alpha beta\ndelta"; from byte 22 the whole line goes.
+#[gpui_kit::test]
+fn edit_delete_takes_the_line_prefix(cx: &mut TestAppContext) {
+    let (window, workspace) =
+        open_workspace_with_document(cx, "edit-delete", "alpha beta\ngamma delta");
+    install_menu_handlers(cx, window, &workspace);
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+
+    let place = |cx: &mut TestAppContext, offset: usize| {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_value("alpha beta\ngamma delta", window, cx);
+                state.set_selected_range(offset..offset, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("place the caret");
+    };
+
+    place(cx, 17);
+    cx.simulate_keystrokes(window, "cmd-backspace");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("alpha beta\ndelta"),
+        "⌘⌫ takes everything back to the line start"
+    );
+    assert_eq!(
+        cx.update(|cx| editor.read(cx).selected_range()),
+        11..11,
+        "the caret lands on the line start"
+    );
+
+    // From the very end of the line the whole line goes.
+    place(cx, 22);
+    cx.simulate_keystrokes(window, "cmd-backspace");
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("alpha beta\n"),
+        "from the line end the whole line goes"
+    );
+}
