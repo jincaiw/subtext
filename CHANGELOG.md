@@ -6,6 +6,44 @@
 
 ---
 
+## [0.7.117] — 2026-12-06
+
+### RTL 词边界：找到正确方向，但作用域弄错了（编辑区对账第四十八轮）
+
+这一轮第一次真正摸到这条差异的修法，虽然没成，但方向确认了。
+
+上游源码里的关键注释：
+
+```swift
+// skip modifying the selection in bidirectional text
+// -> Additional word boundaries may be not so necessary in RTL text.
+guard self.canModifySelectionCharacterwise(...) else { return }
+```
+
+`canModifySelectionCharacterwise` 问的是 `isLeftToRight(in:)`——区间里有没有 RTL 字符。
+
+**实现**：在 `trim_word_delimiter` 里加 RTL guard（用 gpui-base 已依赖的 `unicode-bidi 0.3.18`
+判断 bidi class），区间含 RTL 字符就跳过 `.,:` 修正。
+
+**fork 内单元测试通过**：
+
+- `previous_start_of_word_at(21) == 4`（跨过整个 `שלום.עולם`）✅
+- `previous_start_of_word_at(7) == 4`（`foo.bar` 仍停在点后）✅
+
+**但 UI 层三条 RTL 用例全变**：`⌥→` 从 8 直接跳到 9，而不是 17。
+
+**原因**：上游的 `canModifySelectionCharacterwise` 只出现在 `moveWordAndModifySelection`
+（扩选）里，**纯移动**（`moveWordForward` / `moveWordLeft`）不经过它——纯移动仍按 `.,:`
+断词。我把 guard 放在了共用的 `trim_word_delimiter` 里，等于把扩选的规则套到了移动上。
+
+改动已回退。下一步很清楚：把 guard 限定在扩选路径（`select_to_previous_word_start` 等），
+不动纯移动。
+
+### 说明
+
+这轮虽然回退，但比前几轮的「记录差异」进了一步：**从「不知道怎么写」变成「知道写在哪、写错了作用域」**。
+矩阵已记下这个结论，下一轮可以直接动手。
+
 ## [0.7.116] — 2026-12-06
 
 ### U+2028 行模型：确认局部改动无效（编辑区对账第四十七轮）
