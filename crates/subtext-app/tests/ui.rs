@@ -8808,3 +8808,60 @@ fn line_end_deletes_merge_at_the_line_end(cx: &mut TestAppContext) {
         assert_eq!(ranges, vec![2..2], "ending {ending:?}: one caret remains");
     }
 }
+
+/// ⌃K at a CRLF line end joins the next line, whole ending and all.
+///
+/// CotEditor's `deleteToEndJoinsLinesWithSingleCursor` and
+/// `...WithMultipleCursors`: in "abc\r\ndef\r\nghi" a caret at 3 joins to
+/// "abcdef\r\nghi"; with a second caret at 8 both lines join, giving "abcdefghi"
+/// with the carets at 3 and 6.
+#[gpui_kit::test]
+fn line_end_delete_joins_lines_through_a_crlf(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::DeleteToEndOfLine;
+
+    let (window, workspace) = open_workspace_with_document(cx, "join-end", "abc\r\ndef\r\nghi");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    let carets = |cx: &mut TestAppContext| {
+        let mut found = cx.update(|cx| editor.read(cx).selection_ranges().collect::<Vec<_>>());
+        found.sort_by_key(|r| r.start);
+        found
+    };
+
+    // One caret at the first line's end.
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_selected_range(3..3, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("caret at the first line's end");
+    cx.dispatch_action(window, DeleteToEndOfLine);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abcdef\r\nghi"),
+        "the whole CRLF should go"
+    );
+    assert_eq!(carets(cx), vec![3..3], "the caret stays at the join");
+
+    // Two carets, one at each line end.
+    cx.update_window(window, |_, window, cx| {
+        editor.update(cx, |state, cx| {
+            state.set_value("abc\r\ndef\r\nghi", window, cx);
+            state.set_selected_range(3..3, cx);
+            state.add_selection(8..8, cx);
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+    })
+    .expect("two carets at line ends");
+    cx.dispatch_action(window, DeleteToEndOfLine);
+    assert_eq!(
+        active_text(cx, &workspace).as_deref(),
+        Some("abcdefghi"),
+        "both endings should go"
+    );
+    assert_eq!(carets(cx), vec![3..3, 6..6], "both carets keep their place");
+}
