@@ -6,6 +6,40 @@
 
 ---
 
+## [0.7.124] — 2026-12-06
+
+### ⌥↑ 的来源查清了，但键位仍缺（编辑区对账第五十五轮）
+
+上一轮把段落移动的动作与接线补齐了，这一轮想加键位，被契约测试拦下——**拦得对**。
+
+尝试：在 `text_commands.rs` 新增两条 `TextBinding`（`Move Paragraph Backward` / `Forward`，
+带 `alt-up` / `alt-down`）。
+
+结果：三条契约测试失败，`the_table_matches_upstream` 报 50 vs 52。查上游快照
+（`text_commands_upstream.rs`，由 `tools/snapshot-text-commands.py` 生成）：
+
+```
+moveToBeginningOfParagraph      ← 有（SubText 已实现，绑 ⌃A）
+moveParagraphBackward           ← 没有
+```
+
+**上游的文本命令表里根本没有「段落后退」这个命令。** 我按名字猜了一个，契约测试正确地
+拒绝了它。回退后 402 个测试全部恢复通过。
+
+### ⌥↑ 到底从哪来
+
+既不在文本命令表，也不在 `menu.json`（查过，无 Paragraph 项）。它是 **storyboard 的标准
+AppKit 绑定**——`moveBackward:` + `moveToBeginningOfParagraph:` 两步序列，由 Interface Builder
+写进 nib，不在我们转储的菜单结构里。
+
+所以要补 ⌥↑，需要单独加一层「AppKit 标准键位」绑定，或让生成器收录 storyboard 的标准绑定。
+两条都超出本轮范围，矩阵已写明。
+
+### 这轮的收获
+
+**契约测试的价值在这一轮体现得很直接**：一个凭名字猜测的新命令，被「表必须与上游一致」这条
+测试当场拒绝，没有进入发布版本。如果表是手写的、没有快照对照，这条错误会一直留着。
+
 ## [0.7.123] — 2026-12-06
 
 ### 补上段落移动的接线（编辑区对账第五十四轮）
