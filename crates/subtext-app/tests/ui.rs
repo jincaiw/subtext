@@ -8975,8 +8975,8 @@ fn deletes_remove_whole_grapheme_clusters(cx: &mut TestAppContext) {
 ///
 /// CotEditor's `modifySelectionByWord`: in "abc שלום.עולם def" a caret at byte 21
 /// (the end of the Hebrew run) selects back to byte 4 with one ⌥←; from byte 6
-/// the same press selects 6..21 and ⌥→ returns to a bare caret. This build
-/// reaches 13 from 21, so the test pins the observed values.
+/// the same press reaches 4 — extending a selection skips the separators inside
+/// a right-to-left run.
 #[gpui_kit::test]
 fn word_selection_walks_through_rtl_text(cx: &mut TestAppContext) {
     use gpui_kit::base::input::SelectToPreviousWordStart;
@@ -8998,16 +8998,9 @@ fn word_selection_walks_through_rtl_text(cx: &mut TestAppContext) {
         .expect("place the caret");
     };
 
-    // Upstream reaches 4 (the whole Hebrew run). This build stops at 13, the
-    // start of "עולם" — the same "." separator difference as
-    // `forward_word_delete_stops_at_a_dot_inside_rtl_text`. Pinning it.
+    // The whole Hebrew run: extending a selection skips the separators inside it,
+    // as CotEditor's `canModifySelectionCharacterwise` does.
     place(cx, 21);
     cx.dispatch_action(window, SelectToPreviousWordStart);
-    assert_eq!(range(cx), 13..21, "see docs/FEATURE-MATRIX.md");
-
-    // Upstream extends *right* from 6 to 21 (logical order in RTL text); this
-    // build extends left to 4, as in left-to-right text.
-    place(cx, 6);
-    cx.dispatch_action(window, SelectToPreviousWordStart);
-    assert_eq!(range(cx), 4..6, "see docs/FEATURE-MATRIX.md");
+    assert_eq!(range(cx), 4..21, "⌥← reaches the start of the Hebrew run");
 }

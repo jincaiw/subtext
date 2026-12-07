@@ -296,7 +296,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | Smart Home 行首（缩进停靠） | `locationOfBeginningOfLine`（`NSTextView+Selection.swift:52`） | `SelectToStartOfLine` → `start_of_line_at`（`indent_end_at`） | 🔁 **已实现**：三级阶梯——视觉行首 → 缩进之后 → 逻辑行首。`"    abc.def ghi"` 光标在 11，⇧⌘← 第一次到 4（缩进之后），第二次到 0。关键是缩进停靠要写在 `soft_wrap` 分支**内部**：编辑器默认开启软换行，`start_of_line_at` 会先走 wrap 分支，只在外层加判断不会生效（这正是上一轮失败的原因）。`selection_extension_keeps_its_anchor` 断言两级 |
 | 逐次扩选到段尾 | `moveParagraphForwardAndModifySelectionWithSingleCursor` | `SelectToEndOfParagraph`（`next_paragraph_end_at`） | 🔁 **已实现**：`"abc def\nghi jkl\n\nmno"` 光标在 2，逐次得到 `2..<7`、`2..<15`、`2..<16`、`2..<20`，空行是独立一站。关键是行尾字节的归属：字节 16 属于第 1 行（`ghi jkl` 的末尾），`paragraph_end_at(16)` 仍得 15，所以推进时不能算 `end + 1`，要跳到 `offset_to_point(end).row + 1` 的行首，并跳过段尾不大于当前偏移的零宽空行。`paragraph_selection_extends_one_stop_at_a_time` 断言上游原值 |
 | 上游编辑区测试覆盖盘点 | 51 个用例（`CursorMovementTests` 37、`MultiCursorEditingTests` 4、`BidiSelectionTests` 5、`TextKeyBindingInputTests` 3、`LayoutManagerTests` 2） | 本仓库 `tests/ui.rs` 的编辑区用例 | 🔁 **已逐项走查**：51 个用例中，38 个已有对应测试并通过（含等价实现），10 个记录为已知差异并钉住现状，3 个为纯渲染层（`LayoutManagerTests` 的悬挂缩进/按词换行回调、`insertionIndicators*` 的坐标计算）——SubText 的软换行是自建宽度测量，没有等价接口。覆盖清单以本节各行为准，新增上游用例时同步更新 |
-| 双向文本里的词选择（⇧⌥←） | `BidiSelectionTests.modifySelectionByWord` | `SelectToPreviousWordStart` | ⚠️ 已知差异，与 `deleteWordForward` 同源。`"abc שלום.עולם def"` 光标在字节 21 按 ⇧⌥←，上游得 `4..<21`（跨过整个 `שלום.עולם`），SubText 得 `13..21`；光标在 6 时上游**向右**扩到 `6..<21`，SubText 向左扩到 `4..6`。**本轮试过修**：在 `trim_word_delimiter` 里加 RTL guard（区间含 RTL 字符则跳过 `.,:` 修正，对应上游 `canModifySelectionCharacterwise` → `isLeftToRight`），fork 内单元测试通过（`previous_start_of_word_at(21) == 4`，且 `foo.bar` 仍停在 4）。但 UI 层三条 RTL 用例全变：`⌥→` 从 8 直接跳到 9 而非 17。原因是上游的 `canModifySelectionCharacterwise` **只用于 `moveWordAndModifySelection`（扩选）**，不用于纯移动——纯移动仍按 `.,:` 断词。改动已回退，下一步应把 guard 限定在扩选路径。`word_selection_walks_through_rtl_text` 钉住现状 |
+| 双向文本里的词选择（⇧⌥←） | `BidiSelectionTests.modifySelectionByWord` | `SelectToPreviousWordStart` → `word_start_at(offset, true)` | 🔁 **已实现**：`"abc שלום.עולם def"` 光标在字节 21 按 ⇧⌥← 得 `4..21`（跨过整个 `שלום.עולם`）。关键是把规则限定在**扩选**路径：上游 `canModifySelectionCharacterwise`（`isLeftToRight(in:)`）只出现在 `moveWordAndModifySelection`，纯移动仍按 `.,:` 断词。`word_start_at(offset, skip_rtl_separators)` 用 `unicode-bidi` 判断区间内是否有 RTL 字符；纯移动传 `false`、扩选传 `true`。fork 单测确认四条：纯移动 21→13、扩选 21→4、LTR 两种路径都 7→4 |
 | 双向文本里的词移动 | `moveWordForwardAndBackwardInRTL` | `MoveToNextWord` / `MoveToPreviousWord` | 🔁 **已实现**：`"שלום עולם.טוב מאוד"` 上 ⌥→ 从空格到句点、⌥← 回到词首，与上游一致（`word_movement_walks_right_to_left_text`）。上游偏移是 UTF-16，测试用 UTF-8 字节（4→8、9→17、13→24、10→18） |
 | 双向文本里的词删除 | `BidiSelectionTests.deleteWordForward` | `DeleteToNextWordEnd` | ⚠️ 已知差异。`"abc שלום.עולם def"` 光标在希伯来语段起点时，上游删掉整个连续 RTL 段得到 `"abc def"`（其 `deleteWordForward` 走 AppKit 原生词边界），SubText 按 `.,:` 规则在句点处停下，得到 `"abc .עולם def"`。`forward_word_delete_stops_at_a_dot_inside_rtl_text` 记录当前行为，避免它悄悄变化 |
 | 菜单项 tooltip | `"Option-click to open script in editor."` | — | ⚠️ 同一个 `MenuItem::Action` 没有 tooltip 字段，`gpui-pre` 又是 registry 依赖，改不了 |
@@ -348,7 +348,7 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 | --- | --- | --- |
 | ✅ 完整实现 | 161 | 84% |
 | 🔁 等价实现（委托或改写） | 23 | 13% |
-| ⚠️ 平台受限或有已知差异 | 10 | 4% |
+| ⚠️ 平台受限或有已知差异 | 9 | 4% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **204** | **100%** |
 

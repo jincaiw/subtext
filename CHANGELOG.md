@@ -6,6 +6,34 @@
 
 ---
 
+## [0.7.118] — 2026-12-06
+
+### 修复：RTL 文本中按词扩选（编辑区对账第四十九轮）
+
+上一轮找到了修法但作用域错了。这一轮限定作用域后成功。
+
+上游 `BidiSelectionTests.modifySelectionByWord`：`"abc שלום.עולם def"` 光标在字节 21 按 ⇧⌥←
+应得 `4..<21`（跨过整个 `שלום.עולם`）。
+
+**上一轮错在哪**：把 RTL guard 放在共用的 `trim_word_delimiter` 里，于是纯移动也跳过了
+`.`。上游的 `canModifySelectionCharacterwise`（`isLeftToRight(in:)`）**只出现在
+`moveWordAndModifySelection`**，纯移动仍按 `.,:` 断词。
+
+**修复**（fork `1300111`）：
+
+- `word_start_at(offset, skip_rtl_separators)`：新增参数
+- 用 `unicode-bidi`（gpui-base 已依赖的 0.3.18）判断区间内是否有 RTL 字符
+- 纯移动传 `false`，扩选传 `true`
+
+fork 单测四条全过：纯移动 21→13、扩选 21→4、LTR 文本两条路径都 7→4。
+UI 层 `word_selection_walks_through_rtl_text` 得 `4..21`，LTR 的
+`word_movement_stops_at_the_coteditor_delimiters` 与 `backward_word_movement` 均无回归。
+
+### 两轮的配合
+
+上一轮回退时把结论写清楚了——「guard 只应作用于扩选，不动纯移动」。这一轮直接照着做，
+一次成功。**回退时把「下一步该做什么」写进矩阵，比只写「试过不行」有用得多。**
+
 ## [0.7.117] — 2026-12-06
 
 ### RTL 词边界：找到正确方向，但作用域弄错了（编辑区对账第四十八轮）
