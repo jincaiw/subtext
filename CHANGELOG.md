@@ -6,6 +6,38 @@
 
 ---
 
+## [0.7.116] — 2026-12-06
+
+### U+2028 行模型：确认局部改动无效（编辑区对账第四十七轮）
+
+这是剩余最大的缺口。本轮尝试找一条低风险路径，结论是**没有**。
+
+上游 `deleteToEndOfLineBeforeNonCRLFLineEnding` / `deleteToEndOfParagraphAtNonCRLFLineEnding`
+（参数为 U+2028 与 U+0085）：这两个字符是行尾，⌃K 应停在它们之前。
+
+想法：不改行模型，只让边界计算识别它们。查了依赖链：
+
+```
+paragraph_end_at(offset)
+  → self.text.offset_to_point(offset).row      ← ropey 的 LF 行模型
+  → self.line_contents_end_at(line_end_offset(row))
+```
+
+`line_contents_end_at` 是自建的、只剥离 `\r`/`\n`，看起来可以扩展。但**上一级就不对**：
+U+2028 不构成 ropey 的行边界，`offset_to_point` 把它算在同一行内，`line_end_offset` 返回的是
+整个文本末尾。所以剥离逻辑改得再对，行归属仍是错的。
+
+ropey 的 `LineType` 只有 `LF` 与 `LF_CR`，没有 U+2028/U+0085。真正的修法只能在 gpui-base
+自建行边界——`rope_ext.rs` 里 5 处 `LineType::LF`，其调用方共 144 处（第 17 轮统计）。
+
+矩阵已更新，写明「局部改动无效」的推理链，避免后续轮次重复尝试同一条路。
+
+### 这一轮的价值
+
+没有产出代码，但**排除了一个看似可行的方向**。前几轮的经验是：一个「看起来能局部修」的想法，
+如果不先验证依赖链，会在改完之后才发现无效——那样既浪费改动，也可能引入回归。
+这轮花在阅读依赖链上的时间，省下的是后面更贵的试错。
+
 ## [0.7.115] — 2026-12-06
 
 ### 上游编辑区测试覆盖盘点（编辑区对账第四十六轮）
