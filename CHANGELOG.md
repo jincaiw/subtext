@@ -6,6 +6,46 @@
 
 ---
 
+## [0.7.123] — 2026-12-06
+
+### 补上段落移动的接线（编辑区对账第五十四轮）
+
+上一轮发现 ⌥↑ / ⌥↓ 完全没有绑定。这一轮把**接线**补齐，键位绑定留待下一轮。
+
+新增：
+
+| 层 | 内容 |
+| --- | --- |
+| `actions.rs` | `text::MoveToBeginningOfPreviousParagraph`、`text::MoveToEndOfNextParagraph` |
+| `bridge.rs` | 两个动作 → 命令名 |
+| `dispatch.rs` | 两个命令 → workspace 方法 |
+| `workspace.rs` | `move_to_previous_paragraph` / `move_to_next_paragraph_end` + `forward_editor_action` 辅助函数 |
+
+402 个 app 单元测试全部通过，动作表契约（`the_table_matches_upstream` 等）无回归。
+
+### 两步语义没做成
+
+想同时实现上游的两步行为（`moveBackward` + `moveToBeginningOfParagraph`），在 fork 里试了：
+
+```rust
+let stepped = previous_grapheme_boundary(&self.text, offset);
+self.paragraph_start_at(stepped)
+```
+
+`"שלום\nעולם\nטוב"` 从 20 后退一格得 19，`paragraph_start_at(19)` 仍是 18（本行行首），
+而上游期望 9（上一段开头）。
+
+说明上游的 `moveBackward` 在 RTL 文本里从 20 退到了 **17**（上一行末尾），而不是 19。
+这又是一处 RTL 方向差异。fork 已回退。
+
+### 键位绑定要改生成器
+
+`keymap.rs` 是 `tools/generate_menu.py` 从 `resources/menu.json` 生成的，而 menu.json 里
+**没有**段落移动的记录——这些是文本命令（`text_commands.rs` 的 50 条表），不是菜单项。
+
+所以下一轮要在 `text_commands.rs` 补 `Move Paragraph Backward` / `Forward` 两条（上游快照里
+有 `moveToBeginningOfParagraph` 等），再让它们带 `alt-up` / `alt-down` 默认键位。
+
 ## [0.7.122] — 2026-12-06
 
 ### 发现：⌥↑ / ⌥↓ 完全没有绑定（编辑区对账第五十三轮）

@@ -254,6 +254,10 @@ pub mod text {
     actions!(
         subtext,
         [
+            /// Option-↑: to the beginning of the previous paragraph.
+            MoveToBeginningOfPreviousParagraph,
+            /// Option-↓: to the end of the next paragraph.
+            MoveToEndOfNextParagraph,
             ShowSnippetEditor,
             ToggleComment,
             InlineCommentOut,

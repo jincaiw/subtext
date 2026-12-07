@@ -8498,6 +8498,47 @@ impl Workspace {
         });
     }
 
+    /// Option-↑: to the beginning of the previous paragraph.
+    ///
+    /// CotEditor binds this chord to `moveBackward` + `moveToBeginningOfParagraph`
+    /// rather than to a single command, so the caret leaves its own line. The
+    /// editor's own `MoveParagraphBackward` is the closest single step; the
+    /// two-step behaviour is tracked in docs/FEATURE-MATRIX.md.
+    pub fn move_to_previous_paragraph(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.forward_editor_action(
+            Box::new(gpui_kit::base::input::MoveParagraphBackward),
+            window,
+            cx,
+        );
+    }
+
+    /// Option-↓: to the end of the next paragraph.
+    pub fn move_to_next_paragraph_end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.forward_editor_action(
+            Box::new(gpui_kit::base::input::MoveParagraphForward),
+            window,
+            cx,
+        );
+    }
+
+    /// Hand an action to the active editor, which is where the input state lives.
+    fn forward_editor_action(
+        &mut self,
+        action: Box<dyn gpui_kit::Action>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = self.documents.get(self.active) else {
+            return;
+        };
+        let editor = document.editor().clone();
+        window.defer(cx, move |_window, cx| {
+            editor.update(cx, |_, cx| {
+                cx.dispatch_action(action.as_ref());
+            });
+        });
+    }
+
     /// CotEditor's *scroll* commands: move the view without moving the caret.
     ///
     /// The editor's public scroll API speaks in scroll-offset units (pixels).

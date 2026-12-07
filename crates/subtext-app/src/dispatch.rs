@@ -142,6 +142,8 @@ impl Workspace {
             // The menu's own ⌘⌫, which AppKit's text view does not bind: it
             // deletes backwards, exactly as `delete:` does upstream.
             "Delete" => self.delete_backward(window, cx),
+            "MoveToBeginningOfPreviousParagraph" => self.move_to_previous_paragraph(window, cx),
+            "MoveToEndOfNextParagraph" => self.move_to_next_paragraph_end(window, cx),
             "SelectWord" => self.select_word(cx),
             "SelectParagraph" => self.select_line(cx),
             "SelectEnclosingSymbols" => self.select_enclosing_symbols(cx),

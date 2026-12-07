@@ -379,6 +379,8 @@ pub fn install(cx: &mut App) {
         actions::edit::Paste => "Paste",
         actions::edit::PasteAsIs => "PasteAsIs",
         actions::edit::Delete => "Delete",
+        actions::text::MoveToBeginningOfPreviousParagraph => "MoveToBeginningOfPreviousParagraph",
+        actions::text::MoveToEndOfNextParagraph => "MoveToEndOfNextParagraph",
         actions::edit::SelectAll => "SelectAll",
         actions::edit::SelectParagraph => "SelectParagraph",
         actions::edit::SelectWord => "SelectWord",
