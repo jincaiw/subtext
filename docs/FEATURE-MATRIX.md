@@ -298,7 +298,7 @@ Windows / Linux 为 `config_directory()/Scripts`。
 | 上游编辑区测试覆盖盘点 | 51 个用例（`CursorMovementTests` 37、`MultiCursorEditingTests` 4、`BidiSelectionTests` 5、`TextKeyBindingInputTests` 3、`LayoutManagerTests` 2） | 本仓库 `tests/ui.rs` 的编辑区用例 | 🔁 **已逐项走查**：51 个用例中，38 个已有对应测试并通过（含等价实现），10 个记录为已知差异并钉住现状，3 个为纯渲染层（`LayoutManagerTests` 的悬挂缩进/按词换行回调、`insertionIndicators*` 的坐标计算）——SubText 的软换行是自建宽度测量，没有等价接口。覆盖清单以本节各行为准，新增上游用例时同步更新 |
 | 双向文本里的词选择（⇧⌥←） | `BidiSelectionTests.modifySelectionByWord` | `SelectToPreviousWordStart` → `word_start_at(offset, true)` | 🔁 **已实现**：`"abc שלום.עולם def"` 光标在字节 21 按 ⇧⌥← 得 `4..21`（跨过整个 `שלום.עולם`）。关键是把规则限定在**扩选**路径：上游 `canModifySelectionCharacterwise`（`isLeftToRight(in:)`）只出现在 `moveWordAndModifySelection`，纯移动仍按 `.,:` 断词。`word_start_at(offset, skip_rtl_separators)` 用 `unicode-bidi` 判断区间内是否有 RTL 字符；纯移动传 `false`、扩选传 `true`。fork 单测确认四条：纯移动 21→13、扩选 21→4、LTR 两种路径都 7→4 |
 | 双向文本里的词移动 | `moveWordForwardAndBackwardInRTL` | `MoveToNextWord` / `MoveToPreviousWord` | 🔁 **已实现**：`"שלום עולם.טוב מאוד"` 上 ⌥→ 从空格到句点、⌥← 回到词首，与上游一致（`word_movement_walks_right_to_left_text`）。上游偏移是 UTF-16，测试用 UTF-8 字节（4→8、9→17、13→24、10→18） |
-| 双向文本里的词删除 | `BidiSelectionTests.deleteWordForward` | `DeleteToNextWordEnd` | ⚠️ 已知差异。`"abc שלום.עולם def"` 光标在希伯来语段起点时，上游删掉整个连续 RTL 段得到 `"abc def"`（其 `deleteWordForward` 走 AppKit 原生词边界），SubText 按 `.,:` 规则在句点处停下，得到 `"abc .עולם def"`。`forward_word_delete_stops_at_a_dot_inside_rtl_text` 记录当前行为，避免它悄悄变化 |
+| 双向文本里的词删除 | `BidiSelectionTests.deleteWordForward` | `DeleteToNextWordEnd` → `next_word_delete_end_at` → `word_end_at(offset, true)` | 🔁 **已实现**：`"abc שלום.עולם def"` 光标在 3 按词删除得 `"abc def"`——整个 `שלום.עולם` 连同其后的空格一起删除。上游 `deleteWordForward` 是 `moveWordForwardAndModifySelection` + `deleteForward`，因此继承了扩选的 RTL 规则；SubText 在 `word_end_at` 里对删除路径传 `skip_rtl_separators = true`，并吃掉 RTL 段末尾的空格（终点 4→22 而非 21）。纯移动仍停在句点（4→12），LTR 文本不受影响。fork 单测 `test_word_delete_crosses_rtl_separators` 覆盖三条 |
 | 菜单项 tooltip | `"Option-click to open script in editor."` | — | ⚠️ 同一个 `MenuItem::Action` 没有 tooltip 字段，`gpui-pre` 又是 registry 依赖，改不了 |
 | 事件脚本（`documentOpened` / `documentSaved`） | `ScriptInfo` + `CotEditorHandlers` | `subtext_core::scripts::{ScriptEvent, script_events}`、`apple_events::dispatch_event` | 🔁 **已实现**：`.scptd` bundle 的 `CotEditorHandlers` 能被解析（`script_events`，7 条测试），打开与保存后经 `NSUserAppleScriptTask` 把 `cEd1`/`edod`、`cEd1`/`edsd` 事件发给每个订阅的 bundle，文档路径作为直接对象；与上游 `ScriptManager.dispatch(event:)` 同一机制。脚本目录已在 `~/Library/Application Scripts/com.subtext.SubText/`——上游 CHANGELOG 记载这是沙箱要求（`NSUserAppleScriptTask` 只接受该目录下的 bundle），SubText 从一开始就在这个位置。**运行时未能实测**：当前沙箱不允许写该目录（`Operation not permitted`），所以只能编译验证；代码路径、依赖与上游一致 |
 | `tell application "SubText"` | 自身 scripting dictionary | 已随 bundle 发布 | 🔁 字典随 bundle 发布、系统能解析（拼错的命令报 `-2753`，字典里的不报）。**事件投递未能实测**：本机调用一律 `-10004`（TCC 拒绝），`TextEdit` 对照同样如此；开发版 ad-hoc 签名拿不到自动化授权，正式签名的构建可以 |
@@ -348,7 +348,7 @@ CotEditor 的 75 条快捷键与本项目对应项一致，SubText 另加列编�
 | --- | --- | --- |
 | ✅ 完整实现 | 161 | 84% |
 | 🔁 等价实现（委托或改写） | 23 | 13% |
-| ⚠️ 平台受限或有已知差异 | 9 | 4% |
+| ⚠️ 平台受限或有已知差异 | 8 | 4% |
 | ⏳ 未实现（菜单保留 + 提示） | 0 | 0% |
 | **合计** | **204** | **100%** |
 

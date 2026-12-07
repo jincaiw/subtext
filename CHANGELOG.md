@@ -6,6 +6,36 @@
 
 ---
 
+## [0.7.119] — 2026-12-06
+
+### 修复：RTL 文本中按词删除（编辑区对账第五十轮）
+
+上一轮修好了 RTL 扩选，这一轮把同一规则用到删除上。
+
+上游 `BidiSelectionTests.deleteWordForward`：`"abc שלום.עולם def"` 光标在 3 按词删除应得
+`"abc def"`。上游实现是 `moveWordForwardAndModifySelection` + `deleteForward`——**先扩选再删除**，
+所以继承了扩选的 RTL 规则。
+
+**修复**（fork `df897c3`）：
+
+- `next_end_of_word_at` 拆出 `word_end_at(offset, skip_rtl_separators)`
+- 删除路径（`next_word_delete_end_at`）传 `true`
+- 还要**吃掉 RTL 段末尾的空格**：终点从 21 变 22，否则结果会是 `"abc  def"`（两个空格）
+
+fork 单测三条：删除终点 4→22、纯移动 4→12、LTR 删除 0→3。
+UI 层 `forward_word_delete_crosses_the_rtl_run` 得 `"abc def"`。
+
+### 两轮同一根因，一次比一次快
+
+| 轮次 | 内容 | 结果 |
+| --- | --- | --- |
+| 48 | 找到 RTL guard 的写法 | 作用域错，回退 |
+| 49 | 限定到扩选 | 成功 |
+| **50** | 同一规则用到删除 | 成功，一轮内完成 |
+
+第 48 轮回退时写下的「guard 只应作用于扩选路径」这条结论，让后两轮各自只花一轮。
+**回退时把下一步写清楚，回报是复利的。**
+
 ## [0.7.118] — 2026-12-06
 
 ### 修复：RTL 文本中按词扩选（编辑区对账第四十九轮）

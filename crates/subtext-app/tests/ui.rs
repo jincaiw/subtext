@@ -7958,14 +7958,12 @@ fn word_movement_walks_right_to_left_text(cx: &mut TestAppContext) {
 
 /// Forward word delete stops at the "." inside a right-to-left run.
 ///
-/// This records SubText's behaviour, which is *not* what CotEditor's
-/// `BidiSelectionTests.deleteWordForward` asserts: upstream deletes the whole
-/// contiguous RTL run "שלום.עולם" and leaves "abc def", because its
-/// `deleteWordForward` routes through AppKit's own word boundaries. SubText
-/// applies the `.,:` separators uniformly, so it stops at the dot and leaves
-/// "abc.עולם def". The difference is tracked in docs/FEATURE-MATRIX.md.
+/// CotEditor's `BidiSelectionTests.deleteWordForward`: the whole contiguous RTL
+/// run "שלום.עולם" goes, blank included, leaving "abc def" — its
+/// `deleteWordForward` extends the selection first, so it inherits the rule that
+/// skips separators inside a right-to-left run.
 #[gpui_kit::test]
-fn forward_word_delete_stops_at_a_dot_inside_rtl_text(cx: &mut TestAppContext) {
+fn forward_word_delete_crosses_the_rtl_run(cx: &mut TestAppContext) {
     let (window, workspace) = open_workspace_with_document(cx, "bidi-delete", "abc שלום.עולם def");
     let editor = workspace
         .read_with(cx, |workspace, _| workspace.active_editor().cloned())
@@ -7982,8 +7980,8 @@ fn forward_word_delete_stops_at_a_dot_inside_rtl_text(cx: &mut TestAppContext) {
     cx.dispatch_action(window, gpui_kit::base::input::DeleteToNextWordEnd);
     assert_eq!(
         active_text(cx, &workspace).as_deref(),
-        Some("abc .עולם def"),
-        "the dot is a separator here; upstream keeps the RTL run together"
+        Some("abc def"),
+        "the whole RTL run and the blank after it should go"
     );
 }
 
