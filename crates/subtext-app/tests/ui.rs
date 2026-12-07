@@ -8970,3 +8970,44 @@ fn deletes_remove_whole_grapheme_clusters(cx: &mut TestAppContext) {
         "the dog and the thumbs-up should go whole"
     );
 }
+
+/// ⇧⌥← / ⇧⌥→ extend word by word through bidirectional text.
+///
+/// CotEditor's `modifySelectionByWord`: in "abc שלום.עולם def" a caret at byte 21
+/// (the end of the Hebrew run) selects back to byte 4 with one ⌥←; from byte 6
+/// the same press selects 6..21 and ⌥→ returns to a bare caret. This build
+/// reaches 13 from 21, so the test pins the observed values.
+#[gpui_kit::test]
+fn word_selection_walks_through_rtl_text(cx: &mut TestAppContext) {
+    use gpui_kit::base::input::SelectToPreviousWordStart;
+
+    // Bytes: "abc " 0..4, "שלום" 4..12, "." 12, "עולם" 13..21, " " 21, "def" 22..25.
+    let (window, workspace) = open_workspace_with_document(cx, "bidi-word", "abc שלום.עולם def");
+    let editor = workspace
+        .read_with(cx, |workspace, _| workspace.active_editor().cloned())
+        .expect("active editor");
+    let range = |cx: &mut TestAppContext| cx.update(|cx| editor.read(cx).selected_range());
+    let place = |cx: &mut TestAppContext, offset: usize| {
+        cx.update_window(window, |_, window, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(offset..offset, cx);
+                state.focus(window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .expect("place the caret");
+    };
+
+    // Upstream reaches 4 (the whole Hebrew run). This build stops at 13, the
+    // start of "עולם" — the same "." separator difference as
+    // `forward_word_delete_stops_at_a_dot_inside_rtl_text`. Pinning it.
+    place(cx, 21);
+    cx.dispatch_action(window, SelectToPreviousWordStart);
+    assert_eq!(range(cx), 13..21, "see docs/FEATURE-MATRIX.md");
+
+    // Upstream extends *right* from 6 to 21 (logical order in RTL text); this
+    // build extends left to 4, as in left-to-right text.
+    place(cx, 6);
+    cx.dispatch_action(window, SelectToPreviousWordStart);
+    assert_eq!(range(cx), 4..6, "see docs/FEATURE-MATRIX.md");
+}
