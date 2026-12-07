@@ -6,6 +6,36 @@
 
 ---
 
+## [0.7.109] — 2026-12-06
+
+### 找到「两个 Delete」——UI 层差异的根因（编辑区对账第四十轮）
+
+上一轮把差异缩小到「UI 到 input 之间某一层」。这一轮定位到了：**有两个同名的 `Delete`**。
+
+| 名字 | 位置 | 语义 |
+| --- | --- | --- |
+| `gpui_kit::base::input::Delete` | 编辑器内层 | **前向**删除（`state.delete`），与上游 `deleteForward` 一致 |
+| `actions::edit::Delete` | SubText 自己的 action | 经 `bridge.rs` → `"Delete"` → `dispatch.rs:144` → `self.delete_backward(...)`，**单字符后向**删除 |
+
+测试里 `cx.dispatch_action(window, Delete)` 用的是后者，所以测的根本不是 gpui-base 的删除逻辑。
+这解释了为什么 fork 内 `state.delete(&Delete)` 得 `"a"`、UI 层却得 `"🐕"`。
+
+### 顺带发现一条真实缺陷
+
+`Edit > Delete` 绑定 ⌘⌫（`keymap.rs:154`）。macOS 标准与上游 CotEditor 的 ⌘⌫ 都是**删到行首**
+（`deleteToBeginningOfLine`），而当前实现调用 `delete_backward` 只删**一个字符**。
+
+这条未修：需要先确认 `textops` 是否已有「删到行首」的等价实现（目前只看到 `delete_backward`、
+`delete_lines`、`delete_duplicate_lines`），再决定是补函数还是接 gpui-base 的
+`DeleteToBeginningOfLine`。矩阵已写明。
+
+### 一条方法上的收获
+
+前两轮我一直在 UI 层反复试。这一轮只做了一件事：**读 `bridge.rs` 里那个名字的映射**。
+一个 `grep` 就找到了「同名不同物」这个根因。
+
+**排查差异时，先确认两侧说的是不是同一个东西**——这比在任一侧调参数快得多。
+
 ## [0.7.108] — 2026-12-06
 
 ### 字素簇删除：范围已缩小（编辑区对账第三十九轮）
